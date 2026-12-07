@@ -63,10 +63,20 @@ typedef struct {
  *                 their brightness aligns, parts and realigns; TIMBRE their reach, MOTION the orbits' speed
  *   OSC_ROSETTA   the cosmological rosettes (the mathematical pages): a polygon traced round its circle, 12 corners
  *                 (almost a sine) to 3 (a triangle), between whole numbers a blend; MOTION turns the figure
- *   OSC_BALNEA    the bathing / anatomical pages: a rich source through two connected pools (resonant band-passes,
- *                 the second fed by the first), vowel-like; TIMBRE moves through U O A E I, MOTION ripples them */
+ *   OSC_BALNEA    the anatomical / bathing pages: a human bloodstream. Two oscillators that truly morph sine ->
+ *                 triangle -> saw (sine to triangle: a waveshaper's curve sin(a t)/sin(a) straightening as a -> 0;
+ *                 triangle to saw: its peak moving), cross-modulating each other's phase (phase distortion), the
+ *                 second hard-synced to the first, then four all-pass filters mixed with the dry (notches). A heart
+ *                 beats on the tempo (lub-dub each beat) and pumps the cross-modulation, the sync, the all-passes and
+ *                 a little of the level. The four knobs become the body (the screen names them):
+ *                   SIZE (KNOB 1)      the human larger (lower, slower vessels) or smaller (higher, brighter)
+ *                   THICK (KNOB 2)     thinner (towards saw) or thicker (towards sine)
+ *                   MERIDIAN (KNOB 3)  how far the sound follows a meridian through the body: a figure-of-eight
+ *                                      round left/right (the stereo place) and up/down (the vessels' tuning), one
+ *                                      round every four beats
+ *                   TENSION (KNOB 4)   the muscles tensed: a harder heart, more cross-modulation, narrower vessels
+ *                 (no RHYTHM gate, vibrato or SPACE knob here: those knobs are the body's) */
 enum { OSC_PM, OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA, NOSC };
-#define SPECIES_VERSION 1u                       /* (the table's version: a saved state names it) */
 
 /*                  P   T   M   R   S */
 static const character_t CHARACTERS[] = {
@@ -95,10 +105,10 @@ static const character_t CHARACTERS[] = {
      * high: less fold-back) */
     {"ROSETTA", MODE_MATRIX, LAYOUT_ALL, 0, 16, 4, 60, {45, 20, 0, 64},
      {{0, -24, 0, 0, 20}, {0}, {0}, {0}, {0}}, OSC_ROSETTA},
-    /* BALNEA: the bathing figures in connected pools. Vowel-like pools, bodies that act on each other (ECOSYSTEM);
-     * where a sound sits colours its vowel */
-    {"BALNEA", MODE_ECO, LAYOUT_ALL, 0, 16, 40, 100, {50, 35, 0, 64},
-     {{0, 0, 0, 0, 24}, {0}, {0, 12, 0, 0, 0}, {0}, {0, 16, 0, 0, 0}}, OSC_BALNEA},
+    /* BALNEA: the body. A bloodstream with a heart on the tempo; the knobs are SIZE THICK MERIDIAN TENSION, glided
+     * (MORPH), no couplings: each knob the body itself */
+    {"BALNEA", MODE_MORPH, LAYOUT_ALL, 0, 16, 30, 90, {64, 64, 40, 50},
+     {{0}}, OSC_BALNEA},
 };
 #define CHAR_BOOT 7u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
@@ -152,6 +162,7 @@ enum { ST_OFF, ST_ATK, ST_SUS, ST_REL };
 static const uint8_t RHYTHM_STEPS[6] = {1, 2, 3, 4, 6, 8};   /* 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 */
 
 #define HERB_RAYS 6u
+#define BODY_AP 4u                               /* BALNEA: all-pass stages */
 typedef struct {
     uint8_t stage, note, vel, zones;
     uint32_t cph, mph, inc;                      /* the carrier's and modulator's phases; the note's increment */
@@ -168,7 +179,8 @@ typedef struct {
     uint32_t orb1, orb2;                         /* ASTRA's two orbits; ROSETTA's turn (orb1) */
     uint32_t ray[HERB_RAYS];                     /* HERBARIUM's rays (ray 0: the note, at cph's place) */
     int32_t spacing;                             /* HERBARIUM: the ray spacing now, Q12, gliding to the step's */
-    int32_t p1l, p1b, p2l, p2b;                  /* BALNEA's two pools (state-variable filters: low, band) */
+    int32_t ya, yb;                              /* BALNEA: the two oscillators' last outputs (cross-modulation) */
+    int32_t apx[BODY_AP], apy[BODY_AP];          /* BALNEA: the all-passes' last in and out */
 } voice_t;
 static voice_t voice[NVOICE];
 static uint32_t voice_clock;
@@ -182,6 +194,8 @@ static struct {
     uint32_t beat0, beat_inc;                    /* the shared beat (RHYTHM's grid) at the block's start, per sample */
     int32_t atk_step, rel_shift;
     int32_t herb_spacing, herb_accent;           /* HERBARIUM: the sequence's step now: spacing Q12, accent Q15 */
+    int32_t heart;                               /* BALNEA: the heart now (lub-dub on the beat), 0..32767 */
+    uint32_t round;                              /* BALNEA: the meridian's round (a turn every four beats) */
 } blk;
 static uint32_t synth_beat;                      /* the beat's phase (2^32 a beat); every node's RHYTHM on one grid */
 static int32_t beat_nudge;                       /* COLLECTIVE: the phase correction being taken in (audio side) */
@@ -193,7 +207,7 @@ static int32_t eco_drift[ND];                    /* ECOSYSTEM: the levels' own s
 static uint32_t eco_rnd = 0x1234567u, eco_t;
 /* HERBARIUM's sequence: the last four notes played (oldest first from herb_w), the beats counted for its steps */
 static uint8_t herb_mem[4], herb_vel[4], herb_n, herb_w;
-static uint32_t herb_beats;
+static uint32_t beat_count;                      /* beats since the start (HERBARIUM's steps, BALNEA's meridian) */
 /* the ray spacing per interval over the lowest note, 0..24 semitones: 2^(x/12), Q12 */
 static const uint16_t HERB_SPACING[25] = {4096, 4340, 4598, 4871, 5161, 5468, 5793, 6137, 6502, 6889, 7298, 7732, 8192,
                                           8679, 9195, 9742, 10321, 10935, 11585, 12274, 13004, 13777, 14596, 15464, 16384};
@@ -203,7 +217,7 @@ static const uint8_t HERB_FORM[4][4] = {{0, 1, 2, 3}, {0, 2, 1, 3}, {3, 2, 1, 0}
 /* the step sounding now (core 0, in synth_settle): its spacing and accent into blk */
 static void herb_step(void)
 {
-    uint32_t eighths = herb_beats * 2u + (synth_beat >> 31), i, slot, root = 127;
+    uint32_t eighths = beat_count * 2u + (synth_beat >> 31), i, slot, root = 127;
     if (!herb_n) {                               /* nothing played yet: the harmonic series, full */
         blk.herb_spacing = 4096;
         blk.herb_accent = 32767;
@@ -285,11 +299,7 @@ static void voice_block(voice_t *v, uint32_t *cinc, uint32_t *minc, int32_t *idx
 /* ---- the folios' oscillators: a block's settings (osc_setup), then one sample (osc_sample) ---- */
 #define ORBIT_MIN 467000u                        /* ASTRA: an orbit per block at MOTION 0 (~0.15 Hz) .. */
 #define ORBIT_PER 48000u                         /* .. + this x MOTION (127: ~2 Hz) */
-#define POOL_Q_SHIFT 2                           /* BALNEA: the pools' damping, 1/4 (Q ~4) */
-#define POOL_MAX (1 << 20)                       /* (their state bounded: no run-away whatever comes in) */
-/* BALNEA: the two pools' tuning per vowel, U O A E I (F1, F2 ~ 300/870 .. 300/2300 Hz): 2 sin(pi f / fs), Q15 */
-static const int16_t POOL_F[5][2] = {{1400, 4058}, {2333, 4663}, {3498, 5686}, {2240, 8840}, {1400, 10686}};
-
+#define BODY_AP_MAX 60000                        /* BALNEA: (the all-passes' state bounded) */
 typedef struct {
     uint32_t inc2;                               /* ASTRA's second planet */
     uint32_t rinc[HERB_RAYS];                    /* HERBARIUM: each ray's increment */
@@ -297,11 +307,15 @@ typedef struct {
     int32_t i1, i2;                              /* ASTRA: each planet's reach now, Q15 */
     uint32_t n0, step0, step1;                   /* ROSETTA: corners (n0 and n0 + 1), the angle between corners */
     int32_t nf;                                  /* ROSETTA: the blend towards n0 + 1, 0..255 */
-    int32_t f1, f2;                              /* BALNEA: the pools' tuning, Q15 */
+    uint32_t incb, w16, up_g, dn_g;              /* BALNEA: B's increment; the peak (Q16), the slopes */
+    int32_t kq, invs, xm, amp;                   /* BALNEA: the curve (1 - k, Q15; 0: straight), its gain, the
+                                                  * cross-modulation, the level (Q15) */
+    int32_t ap[BODY_AP];                         /* BALNEA: the all-passes' coefficients, Q15 */
 } osc_t;
 
-static void osc_setup(voice_t *v, osc_t *o, uint32_t cinc)
+static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint32_t *steps)
 {
+    uint32_t cinc = *cincp;
     int32_t tim = v->dim[D_TIMBRE], mot = v->dim[D_MOTION];
     switch (blk.ch->osc) {
     case OSC_HERBARIUM: {
@@ -339,16 +353,34 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t cinc)
         break;
     }
     case OSC_BALNEA: {
-        int32_t pos = tim * 4 * 256 / 127, k = pos >> 8, f = pos & 255, m;
-        if (k >= 4) {
-            k = 3;
-            f = 256;
+        int32_t size = v->dim[D_TIMBRE], thick = v->dim[D_MOTION], mer = v->dim[D_RHYTHM], tens = v->dim[D_SPACE];
+        int32_t hp = blk.heart * (12000 + tens * 162) >> 15;   /* the heart, harder as the muscles tense */
+        int32_t m = (127 - thick) * 65534 / 127;  /* the morph 0 (sine) .. 32767 (triangle) .. 65534 (saw) */
+        int32_t mx = sine_at(blk.round), my = sine_at(blk.round * 2u + 0x40000000u);   /* the meridian: an eight */
+        int32_t f, k;
+        cinc = *cincp = v->inc;                  /* (no vibrato: THICK is the body's) */
+        *steps = 0;                              /* (no RHYTHM gate: MERIDIAN is the body's) */
+        *pan = 16384 + (mx * mer / 127) / 2;     /* left / right along the meridian */
+        o->kq = m < 32767 ? 32767 - m : 0;
+        if (o->kq < 2048)                        /* (all but straight: straight, the curve's gain would be huge) */
+            o->kq = 0;
+        o->invs = o->kq ? (int32_t)(32767LL * 32768 / sine_at((uint32_t)o->kq * 32767u)) : 32768;
+        o->w16 = 32768u + (uint32_t)((m > 32767 ? m - 32767 : 0) * 31457 >> 15);   /* the peak: 0.5 .. ~0.98 */
+        o->up_g = (uint32_t)(65534ull * 65536u / o->w16);
+        o->dn_g = (uint32_t)(65534ull * 65536u / (65536u - o->w16));
+        /* the vessels: B synced to A, its ratio 1 (large) .. 4 (small), stretched by the heart */
+        o->incb = (uint32_t)(((uint64_t)cinc * (uint32_t)(4096 + (127 - size) * 12288 / 127 + (hp * 2048 >> 15))) >> 12);
+        o->xm = tens * 170 + (hp * 8000 >> 15);  /* the cross-modulation: up to ~1/2 turn either way */
+        o->amp = 26000 + (hp * 6767 >> 15);      /* (the heart in the level: a little) */
+        /* the all-passes: 150 Hz (large) .. 1.8 kHz (small), up/down the meridian, the pulse wave, the tension */
+        f = 150 + (127 - size) * (127 - size) * 1650 / 16129;
+        f += f * (my * mer / 127) / 65536;
+        f += f * hp / 81920 + f * tens / 254;
+        for (k = 0; k < (int32_t)BODY_AP; k++) {
+            int32_t wq = clamp(f, 40, 8000) * 23334 / 10000;   /* pi f / fs, Q15 */
+            o->ap[k] = -(32768 - wq) * 32768 / (32768 + wq);   /* (tan - 1) / (tan + 1): its 90 degrees at f */
+            f = f * 13 / 8;                      /* (each stage ~1.6 x the one before) */
         }
-        o->f1 = POOL_F[k][0] + ((POOL_F[k + 1][0] - POOL_F[k][0]) * f >> 8);
-        o->f2 = POOL_F[k][1] + ((POOL_F[k + 1][1] - POOL_F[k][1]) * f >> 8);
-        m = sine_at(v->lfo_ph * 3u + 0x40000000u) * mot / 127;   /* the ripple: up to +-15 % */
-        o->f1 += (int32_t)(((int64_t)o->f1 * m * 4915) >> 30);
-        o->f2 -= (int32_t)(((int64_t)o->f2 * m * 4915) >> 30);
         break;
     }
     default:
@@ -365,8 +397,18 @@ static inline int32_t rosette_at(uint32_t ph, uint32_t n, uint32_t step, uint32_
     return y0 + (((y1 - y0) * (int32_t)fr) >> 15);
 }
 
-static inline int32_t pool_clamp(int32_t x) { return clamp(x, -POOL_MAX, POOL_MAX); }
-static inline int32_t pool_mul(int32_t f, int32_t x) { return (int32_t)(((int64_t)f * x) >> 15); }
+/* BALNEA's morphing wave at phase ph: a triangle with its peak at w16 (0.5: symmetric .. ~1: a saw), through the
+ * curve sin(a t) / sin(a) (a = pi/2 x kq: a sine from the symmetric triangle; kq 0: straight) */
+static inline int32_t body_wave(uint32_t ph, const osc_t *o)
+{
+    uint32_t u = ph >> 16;
+    int32_t t = u < o->w16 ? -32767 + (int32_t)(((uint64_t)u * o->up_g) >> 16)
+                           : 32767 - (int32_t)(((uint64_t)(u - o->w16) * o->dn_g) >> 16);
+    t = clamp(t, -32767, 32767);
+    if (!o->kq)
+        return t;
+    return clamp((int32_t)(((int64_t)sine_at((uint32_t)(t * o->kq)) * o->invs) >> 15), -32767, 32767);
+}
 
 /* the folio's sample (Q15), and its phases moved on */
 static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t minc, int32_t idx)
@@ -397,17 +439,24 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
         v->cph += cinc;
         return c;
     case OSC_BALNEA: {
-        int32_t src = sine_at(v->cph + ((uint32_t)(sine_at(v->mph) * 22000) << 1)), h, in2;   /* a rich, reedy source */
+        uint32_t was = v->cph, k;
+        int32_t x, y;
         v->cph += cinc;
-        v->mph += cinc;
-        v->p1l = pool_clamp(v->p1l + pool_mul(o->f1, v->p1b));             /* the first pool */
-        h = src - v->p1l - (v->p1b >> POOL_Q_SHIFT);
-        v->p1b = pool_clamp(v->p1b + pool_mul(o->f1, h));
-        in2 = src + (v->p1b >> 2);                                         /* the source and a channel from the first */
-        v->p2l = pool_clamp(v->p2l + pool_mul(o->f2, v->p2b));
-        h = in2 - v->p2l - (v->p2b >> POOL_Q_SHIFT);
-        v->p2b = pool_clamp(v->p2b + pool_mul(o->f2, h));
-        return clamp((v->p1b + v->p2b) >> 2, -32767, 32767);
+        if (v->cph < was)                        /* (hard sync: B starts again with A) */
+            v->ph2 = 0;
+        else
+            v->ph2 += o->incb;
+        v->ya = body_wave(v->cph + ((uint32_t)(v->yb * o->xm) << 1), o);   /* each warps the other's phase */
+        v->yb = body_wave(v->ph2 + ((uint32_t)(v->ya * o->xm) << 1), o);
+        x = (v->ya + v->yb) >> 1;
+        y = x;
+        for (k = 0; k < BODY_AP; k++) {          /* y = a x + x[-1] - a y[-1] */
+            int32_t out = clamp((o->ap[k] * y >> 15) + v->apx[k] - (o->ap[k] * v->apy[k] >> 15), -BODY_AP_MAX, BODY_AP_MAX);
+            v->apx[k] = y;
+            v->apy[k] = out;
+            y = out;
+        }
+        return clamp(((x + y) >> 1) * o->amp >> 15, -32767, 32767);
     }
     default: {                                   /* OSC_PM */
         int32_t mo = sine_at(v->mph);
@@ -426,7 +475,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
     int32_t idx, pan, g = v->vel + 1;
     osc_t o;
     voice_block(v, &cinc, &minc, &idx, &pan, &steps);
-    osc_setup(v, &o, cinc);
+    osc_setup(v, &o, &cinc, &pan, &steps);
     for (i = 0; i < n; i++) {
         int32_t c, a, gt;
         if (v->stage == ST_ATK) {
@@ -483,6 +532,19 @@ static void synth_settle(void)
     rel = blk.ch->rel;
     blk.rel_shift = 10 + (int32_t)(rel * 6u / 127u);   /* time constant ~23 ms .. ~1.5 s */
     herb_step();
+    {   /* BALNEA's heart: lub at the beat, dub at 0.28 of it, each a quick rise and a falling curve */
+        uint32_t p = blk.beat0 >> 16, q, L = 9830u;   /* (0.15 of a beat each) */
+        int32_t h = 0;
+        q = p < L ? p : p >= 18350u && p < 18350u + L ? p - 18350u : L;
+        if (q < L) {
+            h = q < L / 8u ? (int32_t)(q * 32767u / (L / 8u))
+                           : (int32_t)((uint64_t)(L - q) * (L - q) * 32767u / ((uint64_t)(L * 7u / 8u) * (L * 7u / 8u)));
+            if (p >= 18350u)
+                h = h * 3 / 5;
+        }
+        blk.heart = clamp(h, 0, 32767);
+        blk.round = ((beat_count & 3u) << 30) + (blk.beat0 >> 2);
+    }
 }
 
 /* HERBARIUM's sequence grows from what the player plays (events.c: the keys, USB, TRS, BLE; not echoes or peers) */
@@ -534,7 +596,9 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
             v->spacing = blk.herb_spacing;
             v->orb1 = 0;
             v->orb2 = 0x40000000u;               /* (ASTRA: the planets start a quarter orbit apart) */
-            v->p1l = v->p1b = v->p2l = v->p2b = 0;
+            v->ya = v->yb = 0;
+            for (j = 0; j < BODY_AP; j++)
+                v->apx[j] = v->apy[j] = 0;
         }
         v->note = (uint8_t)note;
         v->vel = (uint8_t)(vel & 127u);
@@ -599,13 +663,16 @@ static void synth_all_off(void)
 static void synth_kill(void)                     /* (tests) silence at once */
 {
     uint32_t k;
+    uint32_t j;
     for (k = 0; k < NVOICE; k++) {
         voice[k].stage = ST_OFF;
         voice[k].env = 0;
-        voice[k].p1l = voice[k].p1b = voice[k].p2l = voice[k].p2b = 0;
+        voice[k].ya = voice[k].yb = 0;
+        for (j = 0; j < BODY_AP; j++)
+            voice[k].apx[j] = voice[k].apy[j] = 0;
     }
     herb_n = herb_w = 0;                         /* (HERBARIUM's sequence: empty again) */
-    herb_beats = 0;
+    beat_count = 0;
 }
 
 static void synth_render(int32_t *out, uint32_t n)
@@ -675,7 +742,7 @@ static void synth_render(int32_t *out, uint32_t n)
     {
         uint32_t was = synth_beat;
         synth_beat += n * blk.beat_inc;
-        herb_beats += synth_beat < was;          /* (a beat passed: HERBARIUM's steps count them) */
+        beat_count += synth_beat < was;          /* (a beat passed: HERBARIUM's steps count them) */
     }              /* (the beat moves on; COLLECTIVE pulls it in step, an eighth a block) */
     if (beat_req_n != beat_req_seen) {
         beat_req_seen = beat_req_n;
@@ -685,8 +752,8 @@ static void synth_render(int32_t *out, uint32_t n)
         int32_t lim = (int32_t)(n * blk.beat_inc / 8u), d = clamp(beat_nudge, -lim, lim);
         uint32_t was = synth_beat;
         synth_beat += (uint32_t)d;
-        herb_beats += d > 0 && synth_beat < was;
-        herb_beats -= d < 0 && synth_beat > was;
+        beat_count += d > 0 && synth_beat < was;
+        beat_count -= d < 0 && synth_beat > was;
         beat_nudge -= d;
     }
 }

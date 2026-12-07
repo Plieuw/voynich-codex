@@ -621,6 +621,14 @@ static void folio_start(uint32_t ch, uint32_t timbre, uint32_t motion)
     sys.coupling = 0;
     synth_note_on(60, 127, ZONE_ALL);
 }
+static void folio_body(uint32_t ch, uint32_t size, uint32_t thick, uint32_t mer, uint32_t tens)
+{
+    folio_start(ch, size, thick);
+    synth_kill();
+    sys.lvl[2] = (uint8_t)mer;
+    sys.lvl[3] = (uint8_t)tens;
+    synth_note_on(60, 127, ZONE_ALL);
+}
 static void folio_end(void)
 {
     synth_kill();
@@ -716,20 +724,93 @@ static void folio_tests(void)
     check("ROSETTA: the pitch stays the note (C4, ~95 crossings in 0.36 s)", t >= 90u && t <= 100u && folio_xings >= 90u && folio_xings <= 100u);
     folio_end();
     for (ch = 0; ch < NCHAR && CHARACTERS[ch].osc != OSC_BALNEA; ch++) {}
-    folio_start(ch, 0, 0);
-    folio_window(200);
-    a = folio_window(500);
-    folio_end();
-    folio_start(ch, 127, 127);
-    folio_window(200);
-    b2 = folio_window(500);
-    {
-        uint32_t k, in = 1;
-        for (k = 0; k < NVOICE; k++)
-            in &= voice[k].p1b > -POOL_MAX && voice[k].p1b < POOL_MAX && voice[k].p2b > -POOL_MAX && voice[k].p2b < POOL_MAX;
-        check("BALNEA: U (TIMBRE 0) and I (127) sound apart; the pools never at their bound", (b2 > a + 10 || a > b2 + 10) && in);
+    {   /* BALNEA: the body */
+        osc_t o;
+        voice_t vv;
+        uint32_t ph, beats, edges = 0, on = 0, bb, i;
+        int32_t err = 0, terr = 0;
+        uint8_t bpm = sys.bpm;
+        memset(&vv, 0, sizeof vv);
+        sys.character = (uint8_t)ch;
+        synth_settle();
+        vv.inc = NOTE_INC[60];
+        vv.dim[D_TIMBRE] = 64; vv.dim[D_RHYTHM] = 0; vv.dim[D_SPACE] = 0;
+        {
+            uint32_t ci = vv.inc, st; int32_t pn;
+            vv.dim[D_MOTION] = 127;              /* THICK 127: a sine */
+            osc_setup(&vv, &o, &ci, &pn, &st);
+            for (i = 0, ph = 0; i < 256u; i++, ph += 0x01000000u) {
+                int32_t d = body_wave(ph, &o) - sine_at(ph - 0x40000000u);   /* (the triangle starts at its low) */
+                err = d < 0 ? -d > err ? -d : err : d > err ? d : err;
+            }
+            vv.dim[D_MOTION] = 64;               /* THICK 64: the triangle, straight */
+            osc_setup(&vv, &o, &ci, &pn, &st);
+            for (i = 0, ph = 0; i < 256u; i++, ph += 0x01000000u) {
+                int32_t u = (int32_t)(ph >> 16), tri = u < 32768 ? -32767 + u * 2 : 32767 - (u - 32768) * 2, d;
+                d = body_wave(ph, &o) - tri;
+                terr = d < 0 ? -d > terr ? -d : terr : d > terr ? d : terr;
+            }
+        }
+        check("BALNEA: THICK 127 is a sine, 64 a triangle (the morph's ends, within 1 %)", err < 330 && terr < 330);
+        sys.bpm = 120;                           /* the heart: lub-dub on every beat */
+        synth_kill();
+        synth_beat = 0;
+        for (bb = 0; bb < 2u * FS / CTL; bb++) {
+            synth_render(buf, CTL);
+            if (!on && blk.heart > 16000) { on = 1; edges++; }
+            else if (on && blk.heart < 2000) on = 0;
+        }
+        beats = beat_count;
+        check("BALNEA: the heart beats lub-dub on the tempo (120 BPM: 4 beats, 8 pulses in 2 s)", edges == 8u && beats >= 3u && beats <= 4u);
+        sys.bpm = bpm;
+        folio_body(ch, 64, 127, 0, 0);           /* THICK 127 (sine) against THICK 0 (saw): the saw brighter */
+        folio_window(200);
+        a = folio_window(800);
+        folio_end();
+        folio_body(ch, 64, 0, 0, 0);
+        folio_window(200);
+        b2 = folio_window(800);
+        folio_end();
+        check("BALNEA: thinner is brighter (THICK 0 against 127)", b2 > a + 10);
+        {   /* MERIDIAN 127: the sound travels left and right over four beats; 0: it stays */
+            int64_t lr[2][2];
+            uint32_t mm;
+            for (mm = 0; mm < 2u; mm++) {
+                int64_t lo = 1LL << 40, hi = -(1LL << 40);
+                folio_body(ch, 64, 64, mm ? 127u : 0u, 40);
+                for (bb = 0; bb < 16u; bb++) {   /* 16 windows of 1/8 s over two seconds */
+                    int64_t l = 0, r = 0, q;
+                    for (i = 0; i < FS / 8u / CTL; i++) {
+                        uint32_t j;
+                        synth_render(buf, CTL);
+                        for (j = 0; j < CTL; j++) {
+                            l += buf[2 * j] < 0 ? -buf[2 * j] : buf[2 * j];
+                            r += buf[2 * j + 1] < 0 ? -buf[2 * j + 1] : buf[2 * j + 1];
+                        }
+                    }
+                    q = (r - l) * 1000 / (l + r + 1);
+                    lo = q < lo ? q : lo;
+                    hi = q > hi ? q : hi;
+                }
+                lr[mm][0] = lo;
+                lr[mm][1] = hi;
+                folio_end();
+            }
+            check("BALNEA: MERIDIAN moves the sound through the body (left/right), 0 keeps it",
+                  lr[1][1] - lr[1][0] > 300 && lr[0][1] - lr[0][0] < 30);
+        }
+        folio_body(ch, 127, 64, 127, 127);       /* the largest body, tensed: bounded */
+        synth_note_on(36, 127, ZONE_ALL); synth_note_on(84, 127, ZONE_ALL);
+        folio_window(2000);
+        {
+            uint32_t k, j, in = 1;
+            for (k = 0; k < NVOICE; k++)
+                for (j = 0; j < BODY_AP; j++)
+                    in &= voice[k].apy[j] > -BODY_AP_MAX && voice[k].apy[j] < BODY_AP_MAX;
+            check("BALNEA: all at full (size, tension, meridian, three notes): the all-passes stay bounded", in);
+        }
+        folio_end();
     }
-    folio_end();
     sys.coupling = cp;
 }
 

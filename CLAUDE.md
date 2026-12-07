@@ -26,7 +26,8 @@ lines) gets them back. Before anything goes onto an FM-1:
   fills in its direction. Package: `voynich-codex.fwsc` / `voynich-codex-ble.fwsc`. Manual (Dutch): `docs/HANDLEIDING.md`.
 - The folios (synth.c `OSC_*`, PRESETS, CHAR_BOOT = HERBARIUM): HERBARIUM (generative spectral: six rays at
   f(1 + kS), S and accent from a 4-step sequence of the last four played notes, eighths on the tempo; `synth_seed()`
-  from events.c), ASTRA (two planets on golden-ratio orbits), ROSETTA (polygon), BALNEA (two coupled vowel pools).
+  from events.c), ASTRA (two planets on golden-ratio orbits), ROSETTA (polygon), BALNEA (a bloodstream: two true-morph oscs sine->tri->saw, phase-distortion cross-mod,
+  hard sync, four all-passes; a lub-dub heart on the tempo; knobs = SIZE THICK MERIDIAN TENSION, ui.c `zone_name()`).
   Tests: `folio_tests()` in `tests/liminal_test.c`. Hardware: untested.
 
 # LIMINAL (the basis)

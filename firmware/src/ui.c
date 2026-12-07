@@ -130,6 +130,11 @@ static int settings_save(void)           /* 0 = saved */
 /* ------------------------------------------------------------ screen --- */
 static const char *const ZONE_NAME[ND] = {"PITCH", "TIMBRE", "MOTION", "RHYTHM", "SPACE"};
 static const char *const ZONE_CELL[ND] = {"PITCH", "TIMBRE", "MOTION", "RHYTM", "SPACE"};   /* (what fits a cell) */
+/* BALNEA (VOYNICH CODEX): its knobs are the body */
+static const char *const BODY_NAME[ND] = {"PITCH", "SIZE", "THICK", "MERIDIAN", "TENSION"};
+static const char *const BODY_CELL[ND] = {"PITCH", "SIZE", "THICK", "MERID", "TENSE"};
+static const char *zone_name(uint32_t z) { return CHARACTERS[sys.character % NCHAR].osc == OSC_BALNEA ? BODY_NAME[z] : ZONE_NAME[z]; }
+static const char *zone_cell(uint32_t z) { return CHARACTERS[sys.character % NCHAR].osc == OSC_BALNEA ? BODY_CELL[z] : ZONE_CELL[z]; }
 
 static void note_name(char *b, uint32_t n)
 {
@@ -310,7 +315,7 @@ static void draw_top(void)                       /* rows 0 .. 115 */
         cv_frame(x, 74, 47, 38, T_LINE);
         if (lv)
             cv_rect(x + 1, 74 + 37 - lv * 36 / 127, 45, lv * 36 / 127, T_SEL);
-        cv_text(x + ink_in(&AF_S, ZONE_CELL[z], 47), 78, &AF_S, ZONE_CELL[z], lv ? T_TEXT : T_DIM);
+        cv_text(x + ink_in(&AF_S, zone_cell(z), 47), 78, &AF_S, zone_cell(z), lv ? T_TEXT : T_DIM);
         if (z != D_PITCH) {
             fmt_int(v, lv);
             cv_text(x + ink_in(&AF_S, v, 47), 94, &AF_S, v, T_TEXT);
@@ -652,7 +657,7 @@ static void ui_input(void)
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)
         if ((d = panel_enc(EN_K1 + j)) != 0) {
             sys.lvl[j] = (uint8_t)clamp(sys.lvl[j] + d * 2, 0, 127);
-            ui_value(ZONE_NAME[j + 1u], sys.lvl[j]);
+            ui_value(zone_name(j + 1u), sys.lvl[j]);
         }
     if ((d = panel_enc(EN_ALGO)) != 0) {
         if (home) {

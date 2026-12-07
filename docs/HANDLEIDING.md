@@ -75,14 +75,34 @@ Een **veelhoek** die rond de cirkel wordt getekend: de toon is de schaduw van de
 - **MOTION**: de figuur draait (tot ongeveer 0,4 omwenteling per seconde).
 - Hogere noten krijgen minder hoeken, dus blijven ze zuiver.
 
-### BALNEA — de baden (anatomie)
+### BALNEA — de mens (anatomie)
 
-Een rijke, rietachtige bron stroomt door **twee verbonden poelen** (resonerende filters). De tweede poel krijgt de bron
-en een stroom uit de eerste. Het resultaat klinkt als een stem.
+Een oscillator die de **bloedbaan van een mens** nadoet, met een **kloppend hart op de BPM**.
 
-- **TIMBRE**: de klinker, van U via O, A en E naar I.
-- **MOTION**: rimpeling in het water (de poelen bewegen tot 15 %).
-- De modus is ECOSYSTEM: stemmen beïnvloeden elkaar, zoals figuren in hetzelfde bad.
+**De bron: twee oscillatoren die echt morphen** van sinus via driehoek naar zaagtand. Het is geen crossfade tussen
+golfvormen, de vorm zelf verandert:
+
+- van sinus naar driehoek trekt de kromming van de golf langzaam recht;
+- van driehoek naar zaagtand schuift de top van de driehoek naar het einde van de periode.
+
+**De bloedsomloop.** De twee oscillatoren vervormen elkaars fase (**kruismodulatie via phase distortion**). De tweede
+is **hard gesynct** aan de eerste, als bloed dat door een vat wordt geperst. Daarna gaat het signaal door **vier
+all-pass-filters** (de vaten), gemengd met het droge signaal. Dat geeft bewegende holtes in de klank.
+
+**Het hart** klopt op het tempo (ALGORITHM): elke tel een lub-dub. Bij elke slag pompt het in de kruismodulatie, rekt
+het de sync op, schuiven de all-pass-filters mee en zwelt het volume een beetje.
+
+**De knoppen worden het lichaam.** Het scherm toont dan SIZE, THICK, MERID en TENSE:
+
+| Knop | Wat |
+| --- | --- |
+| KNOB 1 SIZE | de mens **vergroten** (lager, trager, wijde vaten) of **verkleinen** (hoger, helderder, kleine vaten) |
+| KNOB 2 THICK | **verdunnen** (naar zaagtand: scherp) of **verdikken** (naar sinus: rond). In het midden een driehoek |
+| KNOB 3 MERIDIAN | de klank **volgt de meridianen**: in een liggende acht door het lichaam, links-rechts (stereo) en boven-onder (de vaten), één rondgang per 4 tellen. 0 is stil in het hart, 127 is het hele lichaam rond |
+| KNOB 4 TENSION | de **spieren aanspannen**: het hart klopt harder, meer kruismodulatie, nauwere vaten |
+
+Bij BALNEA zijn er geen RHYTHM-pulsen, geen vibrato en geen SPACE-knop: die knoppen zijn hier het lichaam. Het hart
+geeft het ritme. De modus is MORPH, dus klinkende noten volgen de knoppen.
 
 ## Bediening
 
@@ -124,7 +144,9 @@ sequence van HERBARIUM. SYNAPTIC (GLO 2×) laat twee FM-1's samenspelen, met dez
 ## Getest en niet getest
 
 - **Op de computer getest**: alle folio's klinken zonder te clippen, de sequence van HERBARIUM pakt de vier gespeelde
-  noten en stapt per 1/8 op het tempo, en twee cores geven bit voor bit hetzelfde als één.
+  noten en stapt per 1/8 op het tempo. Het hart van BALNEA klopt lub-dub op de tel, de morph is aan de uiteinden een
+  echte sinus en driehoek, MERIDIAN beweegt de klank door het stereobeeld en de filters blijven begrensd. Twee cores
+  geven bit voor bit hetzelfde als één.
 - **Nog niet op de FM-1 getest**: deze hele beta. Let op de CPU-belasting onderin het scherm. De folio's rekenen meer
   dan de gewone FM-stem (HERBARIUM is de zwaarste, met zes stralen per stem). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
