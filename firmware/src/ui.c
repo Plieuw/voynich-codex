@@ -133,8 +133,22 @@ static const char *const ZONE_CELL[ND] = {"PITCH", "TIMBRE", "MOTION", "RHYTM", 
 /* BALNEA (VOYNICH CODEX): its knobs are the body */
 static const char *const BODY_NAME[ND] = {"PITCH", "SIZE", "THICK", "MERIDIAN", "TENSION"};
 static const char *const BODY_CELL[ND] = {"PITCH", "SIZE", "THICK", "MERID", "TENSE"};
-static const char *zone_name(uint32_t z) { return CHARACTERS[sys.character % NCHAR].osc == OSC_BALNEA ? BODY_NAME[z] : ZONE_NAME[z]; }
-static const char *zone_cell(uint32_t z) { return CHARACTERS[sys.character % NCHAR].osc == OSC_BALNEA ? BODY_CELL[z] : ZONE_CELL[z]; }
+/* ASTRA (VOYNICH CODEX): KNOB 1 the entropy, KNOB 2 its drift */
+static const char *const ASTRA_NAME[ND] = {"PITCH", "ENTROPY", "DRIFT", "RHYTHM", "SPACE"};
+static const char *const ASTRA_CELL[ND] = {"PITCH", "ENTRO", "DRIFT", "RHYTM", "SPACE"};
+/* ROSETTA (VOYNICH CODEX): the string's strike point, its mirror, its re-strike */
+static const char *const STRING_NAME[ND] = {"PITCH", "POSITION", "MIRROR", "PLUCK", "SPACE"};
+static const char *const STRING_CELL[ND] = {"PITCH", "POS", "MIRROR", "PLUCK", "SPACE"};
+static const char *zone_name(uint32_t z)
+{
+    uint8_t o = CHARACTERS[sys.character % NCHAR].osc;
+    return o == OSC_BALNEA ? BODY_NAME[z] : o == OSC_ASTRA ? ASTRA_NAME[z] : o == OSC_ROSETTA ? STRING_NAME[z] : ZONE_NAME[z];
+}
+static const char *zone_cell(uint32_t z)
+{
+    uint8_t o = CHARACTERS[sys.character % NCHAR].osc;
+    return o == OSC_BALNEA ? BODY_CELL[z] : o == OSC_ASTRA ? ASTRA_CELL[z] : o == OSC_ROSETTA ? STRING_CELL[z] : ZONE_CELL[z];
+}
 
 static void note_name(char *b, uint32_t n)
 {
@@ -657,7 +671,15 @@ static void ui_input(void)
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)
         if ((d = panel_enc(EN_K1 + j)) != 0) {
             sys.lvl[j] = (uint8_t)clamp(sys.lvl[j] + d * 2, 0, 127);
-            ui_value(zone_name(j + 1u), sys.lvl[j]);
+            if (j == 0u && CHARACTERS[sys.character % NCHAR].osc == OSC_ROSETTA) {   /* (the strike point: k/24) */
+                char b[24], n[8];
+                str_cpy(b, "POSITION ", sizeof b);
+                fmt_int(n, (int32_t)rosetta_pos(sys.lvl[0]));
+                ui_cat(b, sizeof b, n);
+                ui_cat(b, sizeof b, "/24");
+                ui_say(b);
+            } else
+                ui_value(zone_name(j + 1u), sys.lvl[j]);
         }
     if ((d = panel_enc(EN_ALGO)) != 0) {
         if (home) {

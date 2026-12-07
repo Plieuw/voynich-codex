@@ -59,10 +59,22 @@ typedef struct {
  *                 sets S (unison 1: the harmonic series, octave 2: odd rays only, a fifth 1.5: a shimmer between),
  *                 its velocity the accent; each bar the order grows into the next form (forward, branching,
  *                 backward, spiral). TIMBRE how far the rays reach (their tilt); loudness kept even
- *   OSC_ASTRA     the astronomical pages: two planets (modulators at 1:1 and 3:2) on orbits in golden ratio, so
- *                 their brightness aligns, parts and realigns; TIMBRE their reach, MOTION the orbits' speed
- *   OSC_ROSETTA   the cosmological rosettes (the mathematical pages): a polygon traced round its circle, 12 corners
- *                 (almost a sine) to 3 (a triangle), between whole numbers a blend; MOTION turns the figure
+ *   OSC_ASTRA     the astronomical pages: from entropy to harmony. A clock at D x the note, its every tick jittered
+ *                 by noise, counts a divider (D = 2 .. 256: one to eight dividers in series); the count is a
+ *                 staircase, one step a tick. ENTROPY (KNOB 1) runs the descent: at the top two divisions, a wildly
+ *                 jittered clock and every step a random level (sample-and-hold noise); going down, more dividers in
+ *                 series, less jitter, fewer random steps, until at the bottom a clean saw on the note. The pitch is
+ *                 the note's on average all the way (the dividers average the jitter out). DRIFT (KNOB 2) lets the
+ *                 entropy wander slowly by itself, like a twinkling star (no vibrato here)
+ *   OSC_ROSETTA   the rosettes (the mathematical pages): a mathematical string, the sum of its first 24 modes (the
+ *                 harmonics 1..24, each dying away, the higher ones sooner). The string is divided in 24: POSITION
+ *                 (KNOB 1) strikes it at k/24, k = 1..23, and every harmonic with a node there falls silent (12/24:
+ *                 the even ones, 8/24: every third ...), so the harmonics' relations are heard. MIRROR (KNOB 2)
+ *                 strikes it at the mirrored point 1 - k/24 as well: the same way (127) only the odd harmonics
+ *                 sound, the opposite way (0) only the even ones, 64 no mirror. PLUCK (KNOB 3) strikes it again on
+ *                 the tempo's grid (no RHYTHM gate here). Position and mirror act on the sounding string too.
+ *                 Mode n's amplitude: sin(n pi p) (1 + m (-1)^(n+1)) / n; the modes by the recursion
+ *                 sin((n+1)x) = 2 cos(x) sin(nx) - sin((n-1)x)
  *   OSC_BALNEA    the anatomical / bathing pages: a human bloodstream. Two oscillators that truly morph sine ->
  *                 triangle -> saw (sine to triangle: a waveshaper's curve sin(a t)/sin(a) straightening as a -> 0;
  *                 triangle to saw: its peak moving), cross-modulating each other's phase (phase distortion), the
@@ -98,13 +110,13 @@ static const character_t CHARACTERS[] = {
     /* HERBARIUM: the plants. Leaves unfold on a stem; higher notes lusher, timbre sets the wind going */
     {"HERBARIUM", MODE_MORPH, LAYOUT_ALL, 0, 16, 30, 90, {70, 30, 0, 64},
      {{0, 16, 0, 0, 30}, {0, 0, 12, 0, 0}, {0}, {0}, {0}}, OSC_HERBARIUM},
-    /* ASTRA: the star and zodiac pages. Two planets on golden-ratio orbits; brighter planets wander further */
-    {"ASTRA", MODE_MORPH, LAYOUT_ALL, 0, 16, 20, 100, {80, 40, 0, 64},
-     {{0, 0, 0, 0, 24}, {0, 0, 0, 0, 20}, {0, 10, 0, 0, 0}, {0}, {0}}, OSC_ASTRA},
-    /* ROSETTA: the rosettes, circles and figures. Polygons, exact (MATRIX); higher notes rounder (fewer corners up
-     * high: less fold-back) */
-    {"ROSETTA", MODE_MATRIX, LAYOUT_ALL, 0, 16, 4, 60, {45, 20, 0, 64},
-     {{0, -24, 0, 0, 20}, {0}, {0}, {0}, {0}}, OSC_ROSETTA},
+    /* ASTRA: the star pages. Entropy to harmony through dividers in series; ENTROPY and DRIFT on KNOB 1 and 2 */
+    {"ASTRA", MODE_MORPH, LAYOUT_ALL, 0, 16, 10, 90, {64, 30, 0, 64},
+     {{0, 0, 0, 0, 24}}, OSC_ASTRA},
+    /* ROSETTA: the rosettes. A mathematical string of 24 modes, struck at k/24 and its mirror; MORPH (the knobs act
+     * on the sounding string), no couplings; POSITION 1/5 of the way (5/24), no mirror */
+    {"ROSETTA", MODE_MORPH, LAYOUT_ALL, 0, 16, 0, 70, {23, 64, 0, 64},
+     {{0}}, OSC_ROSETTA},
     /* BALNEA: the body. A bloodstream with a heart on the tempo; the knobs are SIZE THICK MERIDIAN TENSION, glided
      * (MORPH), no couplings: each knob the body itself */
     {"BALNEA", MODE_MORPH, LAYOUT_ALL, 0, 16, 30, 90, {64, 64, 40, 50},
@@ -162,6 +174,7 @@ enum { ST_OFF, ST_ATK, ST_SUS, ST_REL };
 static const uint8_t RHYTHM_STEPS[6] = {1, 2, 3, 4, 6, 8};   /* 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 */
 
 #define HERB_RAYS 6u
+#define STR_MODES 24u                            /* ROSETTA: the string's modes */
 #define BODY_AP 4u                               /* BALNEA: all-pass stages */
 typedef struct {
     uint8_t stage, note, vel, zones;
@@ -175,8 +188,11 @@ typedef struct {
     int32_t walk;                                /* CHAOS: its random walk, Q15 */
     int32_t gate_g;                              /* RHYTHM: the gate's gain, Q15 */
     /* the folios' oscillators (reset when a voice starts from silence; grow at every note on) */
-    uint32_t ph2;                                /* ASTRA's second planet */
-    uint32_t orb1, orb2;                         /* ASTRA's two orbits; ROSETTA's turn (orb1) */
+    uint32_t ph2;                                /* BALNEA's second oscillator */
+    int32_t mdec[STR_MODES];                     /* ROSETTA: each mode's decay since the strike, Q15 */
+    uint32_t pluck;                              /* ROSETTA: the grid step it was last struck on (PLUCK) */
+    uint32_t clk, rate, cnt;                     /* ASTRA: the jittered clock, its rate till the next tick, the count */
+    int32_t level;                               /* ASTRA: the staircase's level now, Q15 */
     uint32_t ray[HERB_RAYS];                     /* HERBARIUM's rays (ray 0: the note, at cph's place) */
     int32_t spacing;                             /* HERBARIUM: the ray spacing now, Q12, gliding to the step's */
     int32_t ya, yb;                              /* BALNEA: the two oscillators' last outputs (cross-modulation) */
@@ -297,21 +313,23 @@ static void voice_block(voice_t *v, uint32_t *cinc, uint32_t *minc, int32_t *idx
 }
 
 /* ---- the folios' oscillators: a block's settings (osc_setup), then one sample (osc_sample) ---- */
-#define ORBIT_MIN 467000u                        /* ASTRA: an orbit per block at MOTION 0 (~0.15 Hz) .. */
-#define ORBIT_PER 48000u                         /* .. + this x MOTION (127: ~2 Hz) */
 #define BODY_AP_MAX 60000                        /* BALNEA: (the all-passes' state bounded) */
 typedef struct {
-    uint32_t inc2;                               /* ASTRA's second planet */
+    uint32_t base, div, step;                    /* ASTRA: the clock's mean rate, the division D, the staircase's step */
+    int32_t jit, prand;                          /* ASTRA: the jitter (Q15 of the rate), the chance a step is random
+                                                  * (of 65536) */
     uint32_t rinc[HERB_RAYS];                    /* HERBARIUM: each ray's increment */
     int32_t ramp[HERB_RAYS];                     /* HERBARIUM: each ray's level, Q15 after the loudness norm */
-    int32_t i1, i2;                              /* ASTRA: each planet's reach now, Q15 */
-    uint32_t n0, step0, step1;                   /* ROSETTA: corners (n0 and n0 + 1), the angle between corners */
-    int32_t nf;                                  /* ROSETTA: the blend towards n0 + 1, 0..255 */
+    uint32_t nm;                                 /* ROSETTA: the modes below half the sample rate */
+    int32_t mamp[STR_MODES];                     /* ROSETTA: each mode's amplitude now, Q15, summing to <= 32767 */
     uint32_t incb, w16, up_g, dn_g;              /* BALNEA: B's increment; the peak (Q16), the slopes */
     int32_t kq, invs, xm, amp;                   /* BALNEA: the curve (1 - k, Q15; 0: straight), its gain, the
                                                   * cross-modulation, the level (Q15) */
     int32_t ap[BODY_AP];                         /* BALNEA: the all-passes' coefficients, Q15 */
 } osc_t;
+
+/* ROSETTA's strike point: k of 24 (1..23) from POSITION 0..127 (the screen shows it too) */
+static uint32_t rosetta_pos(int32_t lvl) { return 1u + (uint32_t)clamp(lvl, 0, 127) * 22u / 127u; }
 
 static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint32_t *steps)
 {
@@ -334,22 +352,57 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         break;
     }
     case OSC_ASTRA: {
-        uint32_t rate = ORBIT_MIN + (uint32_t)mot * ORBIT_PER;
-        int32_t reach = tim * 258;               /* 0..32766, each planet up to pi (both together 2 pi) */
-        v->orb1 += rate;
-        v->orb2 += rate + (rate * 158u >> 8);    /* the second orbit 1.618 times as fast */
-        o->inc2 = cinc + (cinc >> 1);            /* the second planet at 3:2 */
-        o->i1 = reach * ((sine_at(v->orb1) + 32767) >> 1) >> 15;
-        o->i2 = reach * ((sine_at(v->orb2) + 32767) >> 1) >> 15;
+        int32_t x, d;                            /* x: the entropy now, 0 (harmony) .. 32767 (noise) */
+        uint32_t dmax;
+        cinc = *cincp = v->inc;                  /* (no vibrato: MOTION is the drift here) */
+        v->walk += (int32_t)(lcg(&v->rnd) >> 22) - 512;   /* DRIFT: a slow, leaky random walk of the entropy */
+        v->walk -= v->walk >> 8;
+        x = clamp(tim * 258 + (int32_t)((int64_t)clamp(v->walk, -32767, 32767) * mot / 127 / 2), 0, 32767);
+        /* the dividers: D = 2^(1 + 7 (1 - x)), 2 .. 256, as fine as whole numbers allow; the clock at most half the
+         * sample rate (high notes: fewer dividers) */
+        d = (32767 - x) * 7 / 32767;             /* whole octaves of division .. */
+        o->div = (2u << d) + (uint32_t)(((uint64_t)(2u << d) * (uint32_t)(((32767 - x) * 7) % 32767)) / 32767u);   /* .. and between */
+        dmax = 0x7FFFFFFFu / (cinc ? cinc : 1u);
+        if (o->div > dmax)
+            o->div = dmax < 2u ? 2u : dmax;
+        o->base = cinc * o->div;
+        o->step = 65534u / (o->div - 1u);
+        o->jit = (int32_t)((int64_t)x * x >> 15) * 19661 >> 15;   /* the jitter, up to 0.6 of a tick either way */
+        o->prand = (int32_t)(((int64_t)x * x >> 15) * x >> 14);   /* random steps: x^3, all of them at the top */
+        if (v->cnt >= o->div)
+            v->cnt = 0;
+        if (!v->rate)
+            v->rate = o->base;
         break;
     }
     case OSC_ROSETTA: {
-        int32_t nq = (12 << 8) - tim * 9 * 256 / 127;   /* corners x 256: 12 at TIMBRE 0 .. 3 at 127 */
-        o->n0 = (uint32_t)(nq >> 8);             /* n0 corners blended with n0 + 1 by the fraction */
-        o->nf = nq & 255;
-        o->step0 = 0xFFFFFFFFu / o->n0;
-        o->step1 = 0xFFFFFFFFu / (o->n0 + 1u);
-        v->orb1 += (uint32_t)mot * 12000u;       /* the figure turns (MOTION 127: ~0.4 turns a second) */
+        uint32_t k = rosetta_pos(tim), n, st, tms;
+        int32_t m = clamp((mot - 64) * 32767 / 63, -32767, 32767), exc[STR_MODES], sum = 0;
+        if (*steps) {                            /* PLUCK: struck again on each step of the tempo's grid */
+            st = (uint32_t)(((uint64_t)blk.beat0 * *steps) >> 32) + beat_count * *steps;
+            if (st != v->pluck) {
+                v->pluck = st;
+                for (n = 0; n < STR_MODES; n++)
+                    v->mdec[n] = 32767;
+            }
+        }
+        *steps = 0;                              /* (no RHYTHM gate: PLUCK is the string's) */
+        o->nm = cinc ? 0x7FFFFFFFu / cinc : STR_MODES;   /* (modes at or above half the sample rate: silent) */
+        if (o->nm > STR_MODES)
+            o->nm = STR_MODES;
+        /* the string's ring: ~4 s at C4, shorter up high; mode n's (1 + 0.08 n) times shorter */
+        tms = (uint32_t)clamp(4000 - ((int32_t)v->note - 60) * 40, 600, 8000);
+        for (n = 0; n < STR_MODES; n++) {
+            int32_t sn = sine_at((uint32_t)((n + 1u) * k) * (0xFFFFFFFFu / 48u));   /* sin((n+1) pi k / 24) */
+            int32_t g = 32768 + (n & 1u ? -m : m);   /* the mirror: (1 + m (-1)^(n+1)), n + 1 the harmonic */
+            exc[n] = n < o->nm ? (int32_t)((int64_t)sn * g >> 15) / (int32_t)(n + 1u) : 0;
+            sum += exc[n] < 0 ? -exc[n] : exc[n];
+            v->mdec[n] = v->mdec[n] * (32767 - (int32_t)(164000u * (100u + 8u * n) / 100u / tms)) >> 15;
+        }
+        if (sum < 4096)                          /* (a struck node: nothing much rings; not blown up) */
+            sum = 4096;
+        for (n = 0; n < STR_MODES; n++)
+            o->mamp[n] = (int32_t)((int64_t)exc[n] * v->mdec[n] / sum);
         break;
     }
     case OSC_BALNEA: {
@@ -388,15 +441,6 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
     }
 }
 
-/* one polygon's height at phase ph: the corners on the circle (turned by rot), straight lines between them */
-static inline int32_t rosette_at(uint32_t ph, uint32_t n, uint32_t step, uint32_t rot)
-{
-    uint64_t s = (uint64_t)ph * n;
-    uint32_t k = (uint32_t)(s >> 32), fr = (uint32_t)s >> 17, a = k * step + rot;
-    int32_t y0 = sine_at(a), y1 = sine_at(k + 1u >= n ? rot : a + step);
-    return y0 + (((y1 - y0) * (int32_t)fr) >> 15);
-}
-
 /* BALNEA's morphing wave at phase ph: a triangle with its peak at w16 (0.5: symmetric .. ~1: a saw), through the
  * curve sin(a t) / sin(a) (a = pi/2 x kq: a sine from the symmetric triangle; kq 0: straight) */
 static inline int32_t body_wave(uint32_t ph, const osc_t *o)
@@ -425,19 +469,33 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
         return c;
     }
     case OSC_ASTRA: {
-        int32_t t = ((sine_at(v->mph) * o->i1) >> 1) + ((sine_at(v->ph2) * o->i2) >> 1);
-        c = sine_at(v->cph + ((uint32_t)t << 2));
-        v->cph += cinc;
-        v->mph += minc;
-        v->ph2 += o->inc2;
-        return c;
+        uint32_t was = v->clk;
+        v->clk += v->rate;
+        if (v->clk < was) {                      /* a tick: the divider counts, the next interval is drawn */
+            uint32_t r = lcg(&v->rnd);
+            int32_t rn = (int32_t)(r >> 17) - 16384;   /* -16384 .. 16383 */
+            if (++v->cnt >= o->div)
+                v->cnt = 0;
+            v->level = (int32_t)(r & 0xFFFFu) < o->prand ? (int32_t)(lcg(&v->rnd) >> 16) - 32768   /* a random step */
+                                                          : -32767 + (int32_t)(v->cnt * o->step);
+            v->rate = o->base + (uint32_t)(((int64_t)o->base * o->jit >> 15) * rn >> 14);
+            if (v->rate > 0x7FFFFFFFu)
+                v->rate = 0x7FFFFFFFu;
+        }
+        return clamp(v->level, -32767, 32767);
     }
-    case OSC_ROSETTA:
-        c = rosette_at(v->cph, o->n0, o->step0, v->orb1);
-        if (o->nf)
-            c += ((rosette_at(v->cph, o->n0 + 1u, o->step1, v->orb1) - c) * o->nf) >> 8;
+    case OSC_ROSETTA: {                          /* the modes by sin((n+1)x) = 2 cos(x) sin(nx) - sin((n-1)x) */
+        int32_t s1 = sine_at(v->cph), c2 = sine_at(v->cph + 0x40000000u), sp = 0, sn = s1, acc = 0, t;
+        uint32_t n;
+        for (n = 0; n < o->nm; n++) {
+            acc += sn * o->mamp[n] >> 15;
+            t = ((c2 * sn + 8192) >> 14) - sp;
+            sp = sn;
+            sn = clamp(t, -32767, 32767);
+        }
         v->cph += cinc;
-        return c;
+        return clamp(acc, -32767, 32767);
+    }
     case OSC_BALNEA: {
         uint32_t was = v->cph, k;
         int32_t x, y;
@@ -594,12 +652,15 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
             for (j = 0; j < HERB_RAYS; j++)
                 v->ray[j] = 0;
             v->spacing = blk.herb_spacing;
-            v->orb1 = 0;
-            v->orb2 = 0x40000000u;               /* (ASTRA: the planets start a quarter orbit apart) */
+            v->clk = v->rate = v->cnt = 0;
+            v->level = 0;
             v->ya = v->yb = 0;
             for (j = 0; j < BODY_AP; j++)
                 v->apx[j] = v->apy[j] = 0;
         }
+        for (j = 0; j < STR_MODES; j++)          /* (ROSETTA: every note strikes the string) */
+            v->mdec[j] = 32767;
+        v->pluck = 0xFFFFFFFFu;
         v->note = (uint8_t)note;
         v->vel = (uint8_t)(vel & 127u);
         v->zones = (uint8_t)(zones | ZONE_PITCH);
@@ -668,6 +729,7 @@ static void synth_kill(void)                     /* (tests) silence at once */
         voice[k].stage = ST_OFF;
         voice[k].env = 0;
         voice[k].ya = voice[k].yb = 0;
+        voice[k].pluck = 0xFFFFFFFFu;
         for (j = 0; j < BODY_AP; j++)
             voice[k].apx[j] = voice[k].apy[j] = 0;
     }

@@ -589,16 +589,19 @@ static void synaptic_tests(void)
 
 /* VOYNICH CODEX: the folios' oscillators. A held C4 per folio: sounding, within range, and doing what its page says */
 static uint32_t folio_xings;                     /* (upward zero crossings in the last window) */
+static uint32_t folio_peak;                      /* (the largest sample in the last window) */
 static int64_t folio_window(uint32_t blocks)     /* first-difference energy x 1000 / energy: how bright */
 {
     int64_t d = 0, e = 0;
     int32_t prev = 0;
     uint32_t b, i;
     folio_xings = 0;
+    folio_peak = 0;
     for (b = 0; b < blocks; b++) {
         synth_render(buf, CTL);
         for (i = 0; i < CTL; i++) {
             int32_t x = buf[2 * i] + buf[2 * i + 1];
+            folio_peak = (uint32_t)(x < 0 ? -x : x) > folio_peak ? (uint32_t)(x < 0 ? -x : x) : folio_peak;
             if (prev < 0 && x >= 0)
                 folio_xings++;
             d += x - prev < 0 ? prev - x : x - prev;
@@ -656,9 +659,7 @@ static void folio_tests(void)
             folio_start(ch, t, 127);
             a = folio_window(3000);
             {
-                uint32_t i, pk = 0;
-                for (i = 0; i < 2u * CTL; i++)
-                    pk = (uint32_t)(buf[i] < 0 ? -buf[i] : buf[i]) > pk ? (uint32_t)(buf[i] < 0 ? -buf[i] : buf[i]) : pk;
+                uint32_t pk = folio_peak;
                 if (folio_xings < 30u || pk < 500u || a < 0) {
                     printf("  (%s TIMBRE %u: %u crossings, peak %u)\n", CHARACTERS[ch].name, t, folio_xings, pk);
                     ok = 0;
@@ -700,29 +701,106 @@ static void folio_tests(void)
         folio_end();
     }
     for (ch = 0; ch < NCHAR && CHARACTERS[ch].osc != OSC_ASTRA; ch++) {}
-    {   /* ASTRA: the planets' brightness waxes and wanes */
-        int64_t lo = 1 << 30, hi = 0, x;
-        folio_start(ch, 127, 64);
-        for (t = 0; t < 40u; t++) {
-            x = folio_window(100);
-            lo = x < lo ? x : lo;
-            hi = x > hi ? x : hi;
+    {   /* ASTRA: from entropy to harmony. The self-similarity a note period apart (A4: 100.3 samples) */
+        static int32_t mono[8192];
+        int64_t corr[3];
+        uint32_t e, k, i, xs;
+        static const uint32_t ENT[3] = {0, 64, 127};
+        for (e = 0; e < 3u; e++) {
+            int64_t num = 0, den = 0;
+            folio_start(ch, ENT[e], 0);
+            synth_kill();
+            synth_note_on(69, 127, ZONE_ALL);
+            folio_window(300);
+            for (k = 0; k < 8192u / CTL; k++) {
+                synth_render(buf, CTL);
+                for (i = 0; i < CTL; i++)
+                    mono[k * CTL + i] = buf[2 * i] + buf[2 * i + 1];
+            }
+            for (i = 0; i + 100u < 8192u; i++) {
+                num += (int64_t)mono[i] * mono[i + 100u];
+                den += (int64_t)mono[i] * mono[i];
+            }
+            corr[e] = den ? num * 1000 / den : 0;
+            if (e == 0u) {
+                for (i = 1, xs = 0; i < 8192u; i++)
+                    xs += mono[i - 1] < 0 && mono[i] >= 0;
+                check("ASTRA: ENTROPY 0 is the note (A4: ~82 periods in 8192 samples)", xs >= 80u && xs <= 84u);
+            }
+            folio_end();
         }
-        check("ASTRA: the orbits move the brightness (aligning and parting)", hi > lo + lo / 4);
-        folio_end();
+        check("ASTRA: ENTROPY 0 a clean wave (a period apart alike), 127 noise", corr[0] > 900 && corr[2] < 300);
+        check("ASTRA: the descent is gradual (64 between the two)", corr[1] < corr[0] && corr[1] > corr[2]);
     }
     for (ch = 0; ch < NCHAR && CHARACTERS[ch].osc != OSC_ROSETTA; ch++) {}
-    folio_start(ch, 0, 0);
-    folio_window(100);
-    a = folio_window(500);
-    t = folio_xings;
-    folio_end();
-    folio_start(ch, 127, 0);
-    folio_window(100);
-    b2 = folio_window(500);
-    check("ROSETTA: a triangle (TIMBRE 127) brighter than the 12-gon (0)", b2 > a + 5);
-    check("ROSETTA: the pitch stays the note (C4, ~95 crossings in 0.36 s)", t >= 90u && t <= 100u && folio_xings >= 90u && folio_xings <= 100u);
-    folio_end();
+    {   /* ROSETTA: the string. Each mode's strength from the block's amplitudes (the knobs' effect, exactly) */
+        osc_t o;
+        voice_t vv;
+        uint32_t ci, st, n, okn = 1, ok_odd = 1, ok_even = 1, ok3 = 1;
+        int32_t pn, err = 0;
+        memset(&vv, 0, sizeof vv);
+        sys.character = (uint8_t)ch;
+        synth_settle();
+        vv.inc = NOTE_INC[48];
+        vv.note = 48;
+        for (n = 0; n < STR_MODES; n++)
+            vv.mdec[n] = 32767;
+        vv.dim[D_TIMBRE] = 127 * 11 / 22 + 1;    /* POSITION 12/24: the middle */
+        vv.dim[D_MOTION] = 64;
+        ci = vv.inc; st = 0;
+        osc_setup(&vv, &o, &ci, &pn, &st);
+        check("ROSETTA: POSITION reads k/24 (the middle: 12/24)", rosetta_pos(vv.dim[D_TIMBRE]) == 12u);
+        for (n = 1; n < STR_MODES; n += 2)       /* harmonics 2, 4, 6 ...: a node in the middle */
+            okn &= o.mamp[n] > -40 && o.mamp[n] < 40;
+        check("ROSETTA: struck in the middle, the even harmonics are silent", okn && o.mamp[0] > 4000);
+        vv.dim[D_TIMBRE] = 127 * 7 / 22 + 1;     /* 8/24 = 1/3: every third harmonic silent */
+        osc_setup(&vv, &o, &ci, &pn, &st);
+        for (n = 2; n < STR_MODES; n += 3)
+            ok3 &= o.mamp[n] > -40 && o.mamp[n] < 40;
+        check("ROSETTA: struck at 8/24 (a third), every third harmonic is silent", rosetta_pos(vv.dim[D_TIMBRE]) == 8u && ok3);
+        vv.dim[D_TIMBRE] = 23; vv.dim[D_MOTION] = 127;   /* the mirror, same way: odd harmonics only */
+        osc_setup(&vv, &o, &ci, &pn, &st);
+        for (n = 1; n < STR_MODES; n += 2)
+            ok_odd &= o.mamp[n] > -40 && o.mamp[n] < 40;
+        vv.dim[D_MOTION] = 0;                    /* the opposite way: even harmonics only */
+        osc_setup(&vv, &o, &ci, &pn, &st);
+        for (n = 0; n < STR_MODES; n += 2)
+            ok_even &= o.mamp[n] > -40 && o.mamp[n] < 40;
+        check("ROSETTA: MIRROR 127 leaves the odd harmonics, 0 the even ones", ok_odd && ok_even && o.mamp[1] > 1000);
+        {   /* the recursion against the table: all 24 harmonics of a low note, a whole period */
+            uint32_t ph;
+            for (ph = 0; ph < 0xFF000000u; ph += 0x00800000u) {
+                int32_t s1 = sine_at(ph), c2 = sine_at(ph + 0x40000000u), sp = 0, sn = s1, t;
+                for (n = 0; n < STR_MODES; n++) {
+                    int32_t d = sn - sine_at(ph * (n + 1u));
+                    err = d < 0 ? (-d > err ? -d : err) : (d > err ? d : err);
+                    t = ((c2 * sn + 8192) >> 14) - sp;
+                    sp = sn;
+                    sn = clamp(t, -32767, 32767);
+                }
+            }
+            check("ROSETTA: the modes' recursion stays within 5 % of the true harmonics", err < 1640);
+        }
+    }
+    {   /* the string rings and dies away; PLUCK strikes it again on the tempo */
+        int64_t e1, e2, e3;
+        uint8_t bpm = sys.bpm;
+        sys.bpm = 120;
+        folio_start(ch, 23, 64);
+        folio_window(100);
+        e1 = 0; folio_window(400); e1 = folio_peak;
+        folio_window(2400);
+        e2 = 0; folio_window(400); e2 = folio_peak;
+        check("ROSETTA: a struck string dies away (2 s later quieter)", e2 < e1 / 2);
+        synth_kill();
+        sys.lvl[2] = 127;                        /* PLUCK at its fastest */
+        synth_note_on(60, 127, ZONE_ALL);
+        folio_window(2500);
+        e3 = 0; folio_window(400); e3 = folio_peak;
+        check("ROSETTA: PLUCK strikes it again on the tempo (2 s later as strong)", e3 > e1 * 3 / 4);
+        sys.bpm = bpm;
+        folio_end();
+    }
     for (ch = 0; ch < NCHAR && CHARACTERS[ch].osc != OSC_BALNEA; ch++) {}
     {   /* BALNEA: the body */
         osc_t o;
