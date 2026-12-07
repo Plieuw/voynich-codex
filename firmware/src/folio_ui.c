@@ -143,7 +143,7 @@ static void folio_herbarium(uint32_t t)
             continue;
         bxq = sx[si];
         byq = sy[si];
-        ang = (side > 0 ? 0xE0000000u : 0xA0000000u) + (uint32_t)fu_sin(t * 3000000u + (uint32_t)k * 0x30000000u, sway * 2) * 0x00400000u;
+        ang = (side > 0 ? 0xE0000000u : 0xA0000000u) + (uint32_t)fu_sin(t * 3000000u + (uint32_t)k * 0x30000000u, sway * 2) * 4194301u;   /* (not 2^22: build.py reads a mask of 0xFFC00000 as a ROM address) */
         dx = fu_cos(ang, L * 16);
         dy = fu_sin(ang, L * 16);
         nx = -dy * 3 / 10;                       /* (the leaf's half width at its middle) */
