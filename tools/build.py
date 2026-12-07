@@ -297,18 +297,23 @@ def check(img, syms, dis, rt):
         errors.append(".c1_text: the second core's waiting loop is missing (firmware/hal/fm1_cpu1.h fm1_c1_main)")
     else:
         notes.append(f".c1_text: {c1_insns} insns, only its job called")
-    fn = "?"
+    fns = sorted((int(m.group(1), 16), m.group(2)) for m in
+                 re.finditer(r"^([0-9a-f]{8}) .*\sF\s.*\s(\S+)$", syms, re.M))
+    def fn_at(a):                   # (the function an address is in, so a failure says where)
+        name = "?"
+        for at, n in fns:
+            if at > a:
+                break
+            name = n
+        return name
     for ln in dis.splitlines():     # nothing may call or load an address in the chip ROM
-        mf = re.match(r"^[0-9a-f]+ <([^>]+)>:", ln)
-        if mf:
-            fn = mf.group(1)        # (the function, so a failure says where)
         mm = LINE.match(ln)
         if not mm:
             continue
         for v in re.findall(r"= (-?\d+) <|call -?\d+ <[^:>]*: ([0-9a-f]+) >", mm.group(3)):
             val = (int(v[0]) & 0xFFFFFFFF) if v[0] else int(v[1], 16) & 0xFFFFFFFF
             if 0xFFC00000 <= val < 0xFFD00000:
-                errors.append(f"reference to ROM address {val:#010x} in {fn}: {mm.group(3).strip()[:60]}")
+                errors.append(f"reference to ROM address {val:#010x} in {fn_at(int(mm.group(1), 16))}: {mm.group(3).strip()[:40]}")
     if len(img) > APP_SLOT:
         errors.append(f"image {len(img)} B exceeds the app slot")
 
