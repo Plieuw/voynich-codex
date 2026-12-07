@@ -1,20 +1,5 @@
 # LIMINAL — volgende stappen
 
-> **Nieuw uitgangspunt (5 dec. 2026, avond):** `docs/engineering/LIMINAL_FM1_FEASIBILITY_IMPLEMENTATION_BLUEPRINT.md`.
-> Wat gebouwd is en hoe ver het getest is: `docs/engineering/FEATURE_MATRIX.md`. De hardware-audit:
-> `docs/engineering/FM1_HARDWARE_PROFILE.md` (meten met de DIAG-view, GLO 3×). Onderstaande tekst is de eerdere stand.
-
-## Sprint 1 van de blauwdruk (§15), stand v0.3.0
-
-1. Hardware-audit: DIAG-view en profieldocument met testmatrix (meten op de FM-1: open).
-2. Regressietest note-lifecycle: lifecycle-fuzz over alle bronnen; vond en repareerde drie manieren waarop noten
-   konden blijven hangen (herhaalde note-on per bron, FLUX zonder glide, opgeruimde late note-offs).
-3. World/Species-schema: velden in `character_t` (speelmodel, visuele wereld, seed, versie in de opslag).
-4. HERBARIUM, TESLA, MYCELIUM als parameterconfiguraties op de bestaande synth, zonder nieuwe DSP.
-5. Meten, daarna pas één DSP-primitive: wacht op de DIAG-metingen.
-Daarbij Memory MVP (fase 5): het opgeslagen record met versie en CRC.
-
-
 Stand 5 december 2026. Dit document legt de LIMINAL-basis (deze repo) naast het werkdocument v2.0
 (`LIMINAL_WORKDOCUMENT_v2.0.md`) en het BLE-MIDI-werk in HAWK CHUA (`docs/ble/`, gekopieerd van de branch
 `feature/ble-midi-felucca`, commit 70519e9). Feiten uit code en documenten staan als feit; aannames zijn gemarkeerd.

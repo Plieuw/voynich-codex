@@ -19,11 +19,10 @@
  *             BLE say so)
  *   GLO 2x    the SYNAPTIC view: the other nodes and how they are reached (a line: direct; dotted: through others),
  *             PRESETS the peer, KNOB 1 MODE (PLAY, ECHO, CALL, MUTATION, GRAFT), KNOB 2 SEND, KNOB 3 RECEIVE (NONE,
- *             NOTES, LEVELS, ALL), KNOB 4 INFLUENCE (synnet.c)
- *   GLO 3x    the DIAG view: the hardware audit's numbers (KNOB 1 clears the peaks). GLO 4x: back */
+ *             NOTES, LEVELS, ALL), KNOB 4 INFLUENCE (synnet.c). GLO 3x: back */
 #define UI_VERSION FELUCCA_VERSION
 #define UI_PALETTE 4u                    /* VIOLET (build/gen/ui_palettes.h) */
-#define SET_MAGIC 0x4C494D32u            /* "LIM2": v0.1 .. v0.2 (read, moved over) */
+#define SET_MAGIC 0x4C494D32u            /* "LIM2" */
 
 static uint8_t fm1_emu;                  /* an emulated FM-1 (a browser's): the main loop paces slower */
 static uint8_t ui_force = 1;             /* redraw everything (after the splash, the update screen) */
@@ -53,45 +52,15 @@ static void style_apply(void)
 }
 
 /* ---------------------------------------------------------- settings --- */
-/* The saved state (Musical Memory MVP, blueprint §6): one versioned record, checked by a CRC, written only by SAVE
- * (main loop, never the audio side). Older records are read and moved over; a damaged one is ignored (the defaults
- * play). tests/ui_shot.c: round trip, a damaged CRC, an older version, a cut-off record, LIM2. */
-#define SET_MAGIC3 0x4C494D33u           /* "LIM3" */
-#define SET_VERSION 3u
 typedef struct {
-    uint32_t magic;
-    uint16_t version, size;              /* SET_VERSION, sizeof: a later firmware reads what it knows */
-    int8_t octave;
-    uint8_t character, species_version, mode;
-    uint8_t lvl[4];
-    uint8_t bpm, coupling, model, world;
-    uint16_t node_id, pad;
-    uint32_t seed;
-    uint32_t crc;                        /* CRC-32 of everything before it */
-} settings_t;
-typedef struct {                         /* LIM2 (v0.1 .. v0.2): read, never written */
     uint32_t magic;
     int8_t octave;
     uint8_t character, mode, bpm;
     uint8_t lvl[4];
     uint8_t coupling, pad[3];
-    uint16_t node_id;                    /* (v0.2 only) */
-    uint8_t model, world;                /* (v0.2 only) */
-} settings2_t;
-static uint32_t settings_from;           /* the record found at power-on: 0 none, 2 LIM2, 3 LIM3, 0xBAD damaged */
-static uint32_t fl_jedec_id;             /* the flash chip's JEDEC ID (the DIAG view) */
-
-static uint32_t crc32(const void *p, uint32_t n)
-{
-    const uint8_t *b = (const uint8_t *)p;
-    uint32_t c = 0xFFFFFFFFu, k;
-    while (n--) {
-        c ^= *b++;
-        for (k = 0; k < 8u; k++)
-            c = c >> 1 ^ (0xEDB88320u & (0u - (c & 1u)));
-    }
-    return ~c;
-}
+    uint16_t node_id;                            /* SYNAPTIC: this node (0: none yet; LIM2 saved before it: 0) */
+    uint8_t model, world;                        /* (LIM2 saved before them: 0, KEYS and CONSTELLATION) */
+} settings_t;
 
 static void character_load(uint32_t ch)          /* its levels and mode (the knobs then change them) */
 {
@@ -101,71 +70,33 @@ static void character_load(uint32_t ch)          /* its levels and mode (the kno
     sys.mode = CHARACTERS[ch].mode;
     for (j = 0; j < 4u; j++)
         sys.lvl[j] = CHARACTERS[ch].lvl[j];
-    if (CHARACTERS[ch].model_p1)                 /* (a species: its play model, its world, its seed) */
-        sys.model = (uint8_t)(CHARACTERS[ch].model_p1 - 1u);
-    if (CHARACTERS[ch].world_p1)
-        sys.world = (uint8_t)(CHARACTERS[ch].world_p1 - 1u);
-    sys.seed = CHARACTERS[ch].seed ? CHARACTERS[ch].seed : 0x9E3779B9u * (ch + 1u);
 }
 
 static void settings_boot(void)          /* power-on, before the audio */
 {
+    settings_t s;
     uint32_t f = irq_save();
-    fl_jedec_id = FL_FAR(fl_jedec_ram)();
-    flash_ok = fl_id_ok(fl_jedec_id);    /* (either flash chip the FM-1 ships with: fm1_flash.h) */
+    flash_ok = fl_id_ok(FL_FAR(fl_jedec_ram)());   /* (either flash chip the FM-1 ships with: fm1_flash.h) */
     if (fl_emulated())
         fm1_emu = 1;
     irq_restore(f);
-    sys.octave = 0;                      /* the defaults (what plays when nothing good is saved) */
-    sys.bpm = 120;
-    sys.coupling = 100;
-    sys.model = 0;
-    sys.world = 0;
     character_load(0);
-    settings_from = 0;
     syn_id = 0;
     if (flash_ok) {
-        union { settings_t v3; settings2_t v2; uint8_t raw[64]; } r;
-        int n;
-        memset(&r, 0, sizeof r);
-        n = st_load(OBJ_SETTINGS, &r, sizeof r);
-        uint32_t want = 0;
-        if (n >= (int)sizeof(settings_t) && r.v3.size >= sizeof(settings_t) && r.v3.size <= (uint32_t)n)
-            memcpy(&want, r.raw + r.v3.size - 4u, 4);    /* (the CRC sits last; memcpy: any alignment) */
-        if (n >= (int)sizeof(settings_t) && r.v3.magic == SET_MAGIC3 && r.v3.size >= sizeof(settings_t) &&
-            r.v3.size <= (uint32_t)n && crc32(&r.v3, r.v3.size - 4u) == want) {
-            /* (a later, longer record: its first fields are these) */
-            uint32_t j;
-            settings_from = 3;
-            sys.octave = (int8_t)clamp(r.v3.octave, OCT_MIN, OCT_MAX);
-            character_load(r.v3.character % NCHAR);
-            sys.mode = (uint8_t)(r.v3.mode % NMODES);
-            for (j = 0; j < 4u; j++)
-                sys.lvl[j] = r.v3.lvl[j] & 127u;
-            sys.bpm = (uint8_t)clamp(r.v3.bpm, 40, 240);
-            sys.coupling = r.v3.coupling & 127u;
-            sys.model = (uint8_t)(r.v3.model % NPM);
-            sys.world = (uint8_t)(r.v3.world % 3u);
-            syn_id = r.v3.node_id & 0x3FFFu;
-            if (r.v3.seed)
-                sys.seed = r.v3.seed;
-        } else if (n >= 16 && r.v2.magic == SET_MAGIC) {   /* LIM2: moved over (no CRC to check: every field clamped) */
-            uint32_t j;
-            settings_from = 2;
-            sys.octave = (int8_t)clamp(r.v2.octave, OCT_MIN, OCT_MAX);
-            character_load(r.v2.character % NCHAR);
-            sys.mode = (uint8_t)(r.v2.mode % NMODES);
-            sys.bpm = (uint8_t)clamp(r.v2.bpm, 40, 240);
-            sys.coupling = r.v2.coupling & 127u;
-            for (j = 0; j < 4u; j++)
-                sys.lvl[j] = r.v2.lvl[j] & 127u;
-            if (n >= (int)sizeof(settings2_t)) {
-                syn_id = r.v2.node_id & 0x3FFFu;
-                sys.model = (uint8_t)(r.v2.model % NPM);
-                sys.world = (uint8_t)(r.v2.world % 3u);
-            }
-        } else if (n > 0)
-            settings_from = 0xBADu;              /* (damaged or unknown: the defaults play, the next SAVE replaces it) */
+    memset(&s, 0, sizeof s);
+    if (st_load(OBJ_SETTINGS, &s, sizeof s) >= (int)__builtin_offsetof(settings_t, node_id) && s.magic == SET_MAGIC) {
+        uint32_t j;
+        sys.octave = (int8_t)clamp(s.octave, OCT_MIN, OCT_MAX);
+        character_load(s.character);
+        sys.mode = (uint8_t)(s.mode % NMODES);
+        sys.bpm = (uint8_t)clamp(s.bpm, 40, 240);
+        sys.coupling = s.coupling & 127u;
+        for (j = 0; j < 4u; j++)
+            sys.lvl[j] = s.lvl[j] & 127u;
+        syn_id = s.node_id & 0x3FFFu;
+        sys.model = (uint8_t)(s.model % NPM);
+        sys.world = (uint8_t)(s.world % 3u);
+    }
     }
     if (!syn_id) {                               /* a new node: an identity from the clock (kept by the next SAVE) */
         uint32_t t = fm1_ticks() * 2654435761u ^ fm1_ms * 40503u;
@@ -176,26 +107,23 @@ static void settings_boot(void)          /* power-on, before the audio */
 static int settings_save(void)           /* 0 = saved */
 {
     settings_t s;
-    uint32_t j;
     if (!flash_ok)
         return 1;
     memset(&s, 0, sizeof s);
-    s.magic = SET_MAGIC3;
-    s.version = SET_VERSION;
-    s.size = sizeof s;
+    s.magic = SET_MAGIC;
     s.octave = sys.octave;
     s.character = sys.character;
-    s.species_version = SPECIES_VERSION;
     s.mode = sys.mode;
-    for (j = 0; j < 4u; j++)
-        s.lvl[j] = sys.lvl[j];
     s.bpm = sys.bpm;
     s.coupling = sys.coupling;
+    s.node_id = syn_id;
     s.model = sys.model;
     s.world = sys.world;
-    s.node_id = syn_id;
-    s.seed = sys.seed;
-    s.crc = crc32(&s, sizeof s - 4u);
+    {
+        uint32_t j;
+        for (j = 0; j < 4u; j++)
+            s.lvl[j] = sys.lvl[j];
+    }
     return st_save(OBJ_SETTINGS, &s, sizeof s);
 }
 
@@ -212,125 +140,8 @@ static void note_name(char *b, uint32_t n)
     ui_cat(b, 8, v);
 }
 
-/* -------------------------------------------------------------- diag --- */
-/* The DIAG view (GLO 3x): the hardware audit's numbers (docs/engineering/FM1_HARDWARE_PROFILE.md), read on the device.
- * Peaks since power-on; KNOB 1 clears them. Reading only: nothing here changes how anything runs. */
-static void hex4(char *b, uint32_t v);
-extern uint32_t _data_start[], _bss_end[], _pool_start[], _pool_end[];   /* (app.ld) */
-#define _ustack_top _guard1                      /* (app.ld: the main stack ends where guard band 1 starts) */
-#define STACK_MARK 0x5AA5C33Cu
-static struct { uint32_t ui_us, ui_us_max, stack_painted; } diag;
-
-static void diag_stack_paint(void)               /* main.c, first thing: the free part of the main stack marked */
-{
-    volatile uint32_t here = 0;
-    uint32_t *p = (uint32_t *)((uintptr_t)_ustack_lo + 256u), *e = (uint32_t *)((uintptr_t)&here - 1024u);
-    if ((uintptr_t)&here <= (uintptr_t)_ustack_lo || (uintptr_t)&here > (uintptr_t)_ustack_top)
-        return;                                  /* (not on the main stack: nothing marked, the view says so) */
-    while (p < e)
-        *p++ = STACK_MARK;
-    diag.stack_painted = 1;
-}
-
-static uint32_t diag_stack_used(void)            /* bytes of the main stack ever used (marks overwritten) */
-{
-    const uint32_t *p = (const uint32_t *)((uintptr_t)_ustack_lo + 256u);
-    if (!diag.stack_painted)
-        return 0;
-    while ((uintptr_t)p < (uintptr_t)_ustack_top && *p == STACK_MARK)
-        p++;
-    return (uint32_t)((uintptr_t)_ustack_top - (uintptr_t)p);
-}
-
-static void diag_line(int32_t y, const char *a, int32_t v1, const char *b, int32_t v2, const char *c)
-{
-    char t[48], n[12];
-    str_cpy(t, a, sizeof t);
-    if (v1 >= 0) { fmt_int(n, v1); ui_cat(t, sizeof t, n); }
-    ui_cat(t, sizeof t, b);
-    if (v2 >= 0) { fmt_int(n, v2); ui_cat(t, sizeof t, n); }
-    ui_cat(t, sizeof t, c);
-    cv_text(6, y, &AF_S, t, T_TEXT);
-}
-
-static void draw_diag(void)                      /* the top, in the DIAG view: rows 0 .. 115 */
-{
-    char t[40], h[8];
-    uint32_t half_us = HALF_FRAMES * 1000000u / 44118u;   /* (2,901 us: the time one half may take) */
-    cv_begin(240, 116, T_BG);
-    str_cpy(t, "DIAG  ", sizeof t);
-    ui_cat(t, sizeof t, UI_VERSION);
-    ui_cat(t, sizeof t, "  NODE ");
-    hex4(h, syn_id);
-    ui_cat(t, sizeof t, h);
-    cv_text(6, 2, &AF_S, t, T_THEME);
-    str_cpy(t, "FLASH ", sizeof t);
-    hex4(h, fl_jedec_id >> 8);
-    ui_cat(t, sizeof t, h);
-    hex4(h, fl_jedec_id & 0xFFu);
-    ui_cat(t, sizeof t, h + 2);
-    ui_cat(t, sizeof t, flash_ok ? " OK  SAVED " : " ??  SAVED ");
-    ui_cat(t, sizeof t, settings_from == 3u ? "LIM3" : settings_from == 2u ? "LIM2" : settings_from ? "BAD" : "NONE");
-    cv_text(6, 16, &AF_S, t, T_TEXT);
-    diag_line(30, "HALF ", (int32_t)felucca_dbg.last_us, " MAX ", (int32_t)felucca_dbg.max_us, "");
-    {
-        char u[12];
-        str_cpy(t, " / ", sizeof t);
-        fmt_int(u, (int32_t)half_us); ui_cat(t, sizeof t, u);
-        ui_cat(t, sizeof t, " US  LATE ");
-        fmt_int(u, (int32_t)felucca_dbg.late); ui_cat(t, sizeof t, u);
-        cv_text(130, 30, &AF_S, t, T_MID);
-    }
-    diag_line(44, "CPU ", (int32_t)(sys.cpu_q8 * 100u / 256u), "%  PEAK ",
-              (int32_t)(felucca_dbg.max_us * 100u / half_us), "%");
-    diag_line(58, "VOICES ", sys.voices, " ALLOWED ", synth_max, "");
-    {
-        char u[12];
-        str_cpy(t, "MIN ", sizeof t);
-        fmt_int(u, synth_max_min); ui_cat(t, sizeof t, u);
-        cv_text(170, 58, &AF_S, t, T_MID);
-    }
-#if FELUCCA_CPU2
-    diag_line(72, fm1_c1_on ? "CORE 2 ON  WAIT " : fm1_c1_gave_up ? "CORE 2 GAVE UP  WAIT " : "CORE 2 OFF  WAIT ",
-              (int32_t)(fm1_c1_wait_max / FM1_TICKS_PER_US), " US  STACK ", (int32_t)fm1_cpu1_stack_used(), "");
-#else
-    diag_line(72, "ONE CORE (BUILT WITHOUT CORE 2)", -1, "", -1, "");
-#endif
-    diag_line(86, "RAM ", (int32_t)((uintptr_t)_bss_end - (uintptr_t)_data_start) / 1024, "K+",
-              (int32_t)((uintptr_t)_pool_end - (uintptr_t)_pool_start) / 1024, "K");
-    {
-        char u[12];
-        str_cpy(t, "STACK ", sizeof t);
-        if (diag.stack_painted) {
-            fmt_int(u, (int32_t)diag_stack_used()); ui_cat(t, sizeof t, u);
-            ui_cat(t, sizeof t, " B");
-        } else
-            ui_cat(t, sizeof t, "?");
-        cv_text(120, 86, &AF_S, t, T_TEXT);
-    }
-    diag_line(100, "UI ", (int32_t)(diag.ui_us / 1000u), " MS  MAX ", (int32_t)(diag.ui_us_max / 1000u), " MS");
-    {
-        char u[12];
-        str_cpy(t, "NET DROP ", sizeof t);
-        fmt_int(u, (int32_t)(net_in_drop + net_out_drop + syn.drop)); ui_cat(t, sizeof t, u);
-        cv_text(150, 100, &AF_S, t, T_MID);
-    }
-    cv_blit(0, 0);
-}
-
-static void diag_clear(void)                     /* KNOB 1 in the DIAG view: the peaks start again */
-{
-    felucca_dbg.max_us = 0;
-    felucca_dbg.late = 0;
-    diag.ui_us_max = 0;
-    synth_max_min = synth_max;
-#if FELUCCA_CPU2
-    fm1_c1_wait_max = 0;
-#endif
-}
-
 /* ----------------------------------------------------------- network --- */
-enum { PAGE_MORPHIC, PAGE_NETWORK, PAGE_SYNAPTIC, PAGE_DIAG };
+enum { PAGE_MORPHIC, PAGE_NETWORK, PAGE_SYNAPTIC };
 static uint8_t syn_sel;                          /* the peer the SYNAPTIC view points at (router slot) */
 static uint8_t net_cursor;                       /* the scanned device KNOB 3 points at (HAWK CHUA's ble_sel) */
 static const char *const ROLE_NAME[3] = {"OFF", "DEVICE", "HOST"};
@@ -465,11 +276,8 @@ static void draw_synaptic(void)                  /* the top, in the SYNAPTIC vie
 
 static uint32_t top_key(void)                    /* what the top shows: redrawn when it changes */
 {
-    uint32_t h = 2166136261u, v[9] = {sys.character, sys.model, sys.mode, sys.lvl[0], sys.lvl[1], sys.lvl[2],
-                                      sys.lvl[3], sys.coupling, sys.world}, i;
-    for (i = 0; i < 9u; i++)
-        h = (h ^ v[i]) * 16777619u;
-    return h;
+    return (sys.character ^ (uint32_t)sys.model << 3) | (uint32_t)sys.mode << 4 | (uint32_t)sys.lvl[0] << 6 | (uint32_t)sys.lvl[1] << 13 |
+           (uint32_t)sys.lvl[2] << 20 | (uint32_t)(sys.lvl[3] ^ sys.coupling) << 25;
 }
 
 static void draw_top(void)                       /* rows 0 .. 115 */
@@ -667,17 +475,15 @@ static void ui_draw(void)
     if (fm1_ms - last < 33u)                     /* (~30 frames/s) */
         return;
     last = fm1_ms;
-    if (sys.page == PAGE_NETWORK || sys.page == PAGE_SYNAPTIC || sys.page == PAGE_DIAG) {
+    if (sys.page == PAGE_NETWORK || sys.page == PAGE_SYNAPTIC) {
         static uint32_t net_ms;
         if (shown_top != 0xFFFFFFFEu - sys.page || fm1_ms - net_ms > 100u) {   /* (it changes by itself) */
             net_ms = fm1_ms;
             shown_top = 0xFFFFFFFEu - sys.page;
             if (sys.page == PAGE_NETWORK)
                 draw_network();
-            else if (sys.page == PAGE_SYNAPTIC)
-                draw_synaptic();
             else
-                draw_diag();
+                draw_synaptic();
         }
     } else if (top_key() != shown_top) {
         shown_top = top_key();
@@ -767,8 +573,7 @@ static void ui_input(void)
     int home = (fm1_in.buttons & btn_bit(B_HOME)) != 0u;
     rm_btn = 0;
     if (pressed & btn_bit(B_GLO)) {
-        sys.page = sys.page == PAGE_MORPHIC ? PAGE_NETWORK : sys.page == PAGE_NETWORK ? PAGE_SYNAPTIC :
-                   sys.page == PAGE_SYNAPTIC ? PAGE_DIAG : PAGE_MORPHIC;
+        sys.page = sys.page == PAGE_MORPHIC ? PAGE_NETWORK : sys.page == PAGE_NETWORK ? PAGE_SYNAPTIC : PAGE_MORPHIC;
         ui_force = 1;
     }
     if (sys.page == PAGE_NETWORK) {              /* the NETWORK view: SELECT, PRESETS, PLAY, REC are its own */
@@ -803,10 +608,6 @@ static void ui_input(void)
                        r == -3 ? "BLE: ALREADY CONNECTED" : "BLE: NO DEVICE");
             }
         }
-    }
-    if (sys.page == PAGE_DIAG && panel_enc(EN_K1) != 0) {
-        diag_clear();
-        ui_say("PEAKS CLEARED");
     }
     if (sys.page == PAGE_SYNAPTIC) {             /* the SYNAPTIC view: the peer and its settings */
         if ((d = panel_enc(EN_PRESET)) != 0 && syn_sel_valid()) {

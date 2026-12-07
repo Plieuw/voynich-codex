@@ -343,79 +343,6 @@ static void morphic_tests(void)
 
 static void press(uint32_t k) { fm1_in.notes |= 1u << k; run_ms(5); }
 static void lift(uint32_t k) { fm1_in.notes &= ~(1u << k); run_ms(5); }
-/* the note lifecycle under everything at once (blueprint §15.2): keys in every play model, USB / TRS / BLE MIDI
- * (repeated ons, stray offs), a peer's notes, ALL OFF, panic, character, mode, model and CPU-guard changes, at random
- * (seeded). Then every source lets go: nothing may sound on, nothing may stay held anywhere */
-static void lifecycle_fuzz(void)
-{
-    uint32_t r = 12345u, step, i, bad_hold = 0, peers_on[128] = {0};
-    uint8_t mon[4][128];
-    memset(mon, 0, sizeof mon);
-    reset();
-    for (step = 0; step < 6000u; step++) {
-        uint32_t a, x;
-        r = r * 1664525u + 1013904223u;
-        a = r >> 24;
-        x = (r >> 8) & 0xFFFFu;
-        if (a < 70u)                             /* a key down or up */
-            fm1_in.notes ^= 1u << (x % NKEYS);
-        else if (a < 140u) {                     /* MIDI from USB, TRS or BLE */
-            uint32_t src = 1u + x % 3u, n = 36u + (x >> 4) % 48u;
-            if ((x >> 10) & 1u) { midi_in(src, 0x90, n, 1u + (x >> 11) % 126u); mon[src][n] = 1; }
-            else { midi_in(src, 0x80, n, 0); mon[src][n] = 0; }
-        } else if (a < 180u) {                   /* a peer's note */
-            uint32_t n = 40u + (x >> 3) % 40u;
-            net_ev_t e = {(x & 1u) ? EV_NOTE_ON : EV_NOTE_OFF, (uint8_t)n, 90, ZONE_ALL, 0, 0, 0};
-            if (!net_push(net_in_q, &ni_w, &ni_r, &e))
-                peers_on[n] = e.type == EV_NOTE_ON;
-        } else if (a < 186u)
-            sys.model = (uint8_t)(x % NPM);
-        else if (a < 192u) {
-            sys.character = (uint8_t)(x % NCHAR);
-            sys.mode = (uint8_t)((x >> 4) % NMODES);
-        } else if (a < 196u)
-            synth_max = (uint8_t)(4u + x % 5u);
-        else if (a == 196u)
-            keys_panic_req = 1;
-        else if (a == 197u)
-            midi_in(1u + x % 3u, 0xB0, 123, 0);
-        else if (a == 198u) {                    /* the peer goes */
-            net_ev_t e = {EV_ALL_OFF, 0, 0, 0, 0, 0, 0};
-            (void)net_push(net_in_q, &ni_w, &ni_r, &e);
-            memset(peers_on, 0, sizeof peers_on);
-        }
-        run_ms(1u + (x & 7u));
-    }
-    fm1_in.notes = 0;                            /* every source lets go */
-    run_ms(10);
-    for (i = 0; i < 128u; i++) {
-        uint32_t s2;
-        for (s2 = 1; s2 <= 3u; s2++)
-            if (mon[s2][i]) midi_in(s2, 0x80, i, 0);
-        if (peers_on[i]) {
-            net_ev_t e = {EV_NOTE_OFF, (uint8_t)i, 0, 0, 0, 0, 0};
-            while (net_push(net_in_q, &ni_w, &ni_r, &e))
-                run_ms(1);
-        }
-        if ((i & 15u) == 15u)
-            run_ms(2);
-    }
-    sys.model = PM_KEYS;                         /* (TOTEM's objects end with the model) */
-    synth_max = NVOICE;
-    run_ms(3000);
-    for (i = 0; i < 128u; i++)
-        bad_hold += ev_held[i] != 0u;
-    for (i = 0; i < NET_PEERS * 16u; i++)
-        bad_hold += net_held[i / 16u][i % 16u] != 0u;
-    for (i = 0; i < LATER_N; i++)
-        bad_hold += later[i].used;
-    check("lifecycle fuzz (6000 random steps, every source): all let go, nothing held anywhere", bad_hold == 0u);
-    check("... and nothing sounds", sounding() == 0u);
-    sys.character = 0;
-    sys.mode = 0;
-    reset();
-}
-
 static void model_tests(void)
 {
     uint32_t k;
@@ -699,16 +626,7 @@ int main(int argc, char **argv)
     check("USB MIDI note on plays", held() == 1u && sys.last_note == 64u && sys.last_vel == 80u);
     midi_in(2, 0x90, 64, 0);
     run_ms(2);
-    check("another source's note off (TRS) does not end USB's note", held() == 1u);
-    midi_in(1, 0x90, 64, 0);
-    run_ms(2);
-    check("note on with velocity 0 is a note off", held() == 0u);
-    midi_in(1, 0x90, 62, 100);
-    midi_in(1, 0x90, 62, 100);                   /* (a repeated note on from one source) */
-    run_ms(2);
-    midi_in(1, 0x80, 62, 0);
-    run_ms(2);
-    check("a repeated note on, then one note off: nothing left hanging", held() == 0u && ev_held[62] == 0u);
+    check("TRS note on with velocity 0 is a note off", held() == 0u);
     midi_in(3, 0x90, 67, 90);
     run_ms(2);
     check("BLE MIDI (source 3) note on plays", held() == 1u && sys.last_note == 67u);
@@ -802,7 +720,6 @@ int main(int argc, char **argv)
     }
     morphic_tests();
     model_tests();
-    lifecycle_fuzz();
     synaptic_tests();
     c1_jobs = 0;
     c1_mode = 1;

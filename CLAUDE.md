@@ -22,8 +22,6 @@ lines) gets them back. Before anything goes onto an FM-1:
 
 # LIMINAL
 
-- The plan now: `docs/engineering/LIMINAL_FM1_FEASIBILITY_IMPLEMENTATION_BLUEPRINT.md` (its §10 realtime rules and §14
-  decisions bind); keep `docs/engineering/FEATURE_MATRIX.md` true with every change.
 - The concept: `LIMINAL_WORKDOCUMENT_v2.0.md` (and the first `docs/LIMINAL_Morphic_Keyboard_Werkdocument.pdf`); the plan: `docs/VOLGENDE-STAPPEN.md`; BLE: `docs/ble/`. Follow its order: hardware inventory, zone model,
   shared event layer, coupling, modes, screen, playability. Check what the FM-1 really has before assuming it.
 - Every note goes through `firmware/src/events.c`; nothing else calls the synth.

@@ -76,8 +76,6 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
                     hot = 0;
                     if (synth_max > 4u)
                         synth_max--;
-                    if (synth_max < synth_max_min)
-                        synth_max_min = synth_max;  /* (the DIAG view: the lowest it went) */
                 }
             } else {
                 hot = 0;

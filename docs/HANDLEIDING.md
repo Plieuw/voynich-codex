@@ -26,7 +26,7 @@ met de klinkende stemmen, daaronder noot, octaaf, stemmen, tempo, de tweede core
 | --- | --- |
 | Toetsen | spelen via het speelmodel |
 | OCT- / OCT+ | octaaf (-3 .. +3) |
-| PRESETS | het karakter: BASIS, MATRIX, ORGANISM, PULSE, DREAM, CHAOS, RESONANCE, en de werelden HERBARIUM, TESLA, MYCELIUM |
+| PRESETS | het karakter: BASIS, MATRIX, ORGANISM, PULSE, DREAM, CHAOS, RESONANCE |
 | SELECT | de modus: MATRIX, MORPH, ECOSYSTEM |
 | KNOB 1 .. 4 | TIMBRE, MOTION, RHYTHM, SPACE |
 | ALGORITHM | tempo (40 .. 240 BPM) |
@@ -34,7 +34,7 @@ met de klinkende stemmen, daaronder noot, octaaf, stemmen, tempo, de tweede core
 | HOME + PRESETS | het speelmodel |
 | HOME + SELECT | de visuele wereld |
 | SAVE | bewaart alles (octaaf, karakter, modus, niveaus, tempo, koppeling, speelmodel, wereld, node-ID) |
-| GLO | 1× NETWORK (BLE MIDI), 2× SYNAPTIC, 3× DIAG (meetwaarden), 4× terug |
+| GLO | 1× NETWORK (BLE MIDI), 2× SYNAPTIC, 3× terug |
 | MASTER | volume |
 
 ## De vijf dimensies
@@ -48,12 +48,6 @@ met de klinkende stemmen, daaronder noot, octaaf, stemmen, tempo, de tweede core
 Een karakter bepaalt de niveaus, de **koppelingen** (bijv. bij ORGANISM: hogere noten helderder, helderheid geeft
 beweging), de verhouding van de operators, de envelope, de modus en welke toetsen welke dimensies sturen (MATRIX: lage
 toetsen klank, midden beweging en plaats, hoog ritme).
-
-**Werelden als Species** (blauwdruk §3.3): HERBARIUM (groei: noten vertakken, toonhoogte opent het spectrum, getoond
-als ORGANISM), TESLA (gekoppelde elektrische resonantie: een inharmonische operatorverhouding, helder en onrustig,
-klank en beweging drijven elkaar aan), MYCELIUM (verdeelde interactie: ECOSYSTEM, het klavier als harmonisch netwerk
-via ORBIT, getoond als TERRAIN). Een wereld zet ook speelmodel, visuele wereld en een vaste seed: dezelfde wereld
-groeit elke keer op dezelfde manier. Daarna kun je alles weer zelf veranderen.
 
 **Modi.** MATRIX: een noot ligt vast bij de aanslag. MORPH: klinkende noten glijden mee met de knoppen. ECOSYSTEM:
 noten beïnvloeden elkaar (een nieuwe noot trekt de klank van de andere naar zich toe en duwt ze opzij) en de niveaus
@@ -116,23 +110,12 @@ nodes en hoe ze bereikt worden (lijn: direct, stippellijn: via een andere node).
 Een DUET: de ene FM-1 op DEVICE, de andere op HOST en LINK naar "LIMINAL FM-1". Meer dan twee: het protocol stuurt
 door via tussenliggende nodes, maar de BLE-stack van de FM-1 kan nu één verbinding tegelijk (zie docs/SYNAPTIC.md).
 
-## DIAG (GLO 3×)
-
-De meetwaarden voor de hardware-audit (`docs/engineering/FM1_HARDWARE_PROFILE.md`): de flashchip (JEDEC-ID), welke
-opgeslagen toestand gevonden is, hoe lang een audioblok duurt (nu en maximaal, van de 2.901 µs), underruns (LATE),
-CPU-piek, stemmen en de laagste CPU-limiet, de tweede core, RAM, gebruikte stack, tekenkosten van het scherm en
-SYNAPTIC-verlies. KNOB 1 wist de pieken. Fotografeer het scherm na elke test uit de testmatrix.
-
 ## Veiligheid en grenzen
 
 - **CPU-bewaking**: loopt de audio achter of de belasting boven 90 %, dan mogen er minder stemmen klinken (tot 4); na
   10 s onder 50 % komt er weer een bij.
 - **Tweede core**: rekent elke tweede stem; valt hij uit, dan neemt de eerste het over (CORE 2 OFF op het scherm).
 - **Note-off gaat voor**: een volle wachtrij laat nooit een noot hangen; een weggevallen peer laat zijn noten los.
-  Per MIDI-bron (USB, TRS, BLE) wordt bijgehouden welke noten hij vasthoudt: een herhaalde note-on houdt één keer
-  vast, een note-off van een andere bron beëindigt hem niet.
-- **Opslaan**: SAVE schrijft één record met versie en CRC (LIM3). Een beschadigd record wordt genegeerd (de
-  standaardwaarden klinken), instellingen van v0.1/v0.2 worden overgenomen.
 - **Nog niet getest op de FM-1** (deze beta): de Morphic-engine (CPU), de speelmodellen, de werelden, SYNAPTIC tussen
   twee FM-1's. BLE zelf is dezelfde code die op HAWK CHUA werkt.
 - **Nog niet gebouwd**: Collective Memory, synchronisatie van externe MIDI-klok, meerdere BLE-verbindingen tegelijk.

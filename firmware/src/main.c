@@ -235,7 +235,6 @@ static void ble_app_audio_hold(int hold)
 static void fm1_main(void)
 {
     uint32_t ms, boot_clean;
-    diag_stack_paint();                                 /* ui.c: the main stack marked, its high-water mark later */
 #if FELUCCA_CPU2
     uint8_t c1_told = 0;                                /* 2ND CORE STOPPED shown (and the setting cleared) */
 #endif
@@ -338,14 +337,8 @@ static void fm1_main(void)
         ui_input();
         felucca_dbg.stage = 2;
         ui_leds();
-        if (!(fm1_in.buttons & btn_bit(B_OCTDN) && fm1_in.buttons & btn_bit(B_OCTUP))) {
-            uint32_t t0 = fm1_ticks(), us;
+        if (!(fm1_in.buttons & btn_bit(B_OCTDN) && fm1_in.buttons & btn_bit(B_OCTUP)))
             ui_draw();                                  /* (the countdown has the screen while both are held) */
-            us = (fm1_ticks() - t0) / FM1_TICKS_PER_US;   /* (the DIAG view: what drawing costs) */
-            diag.ui_us = us;
-            if (us > diag.ui_us_max)
-                diag.ui_us_max = us;
-        }
         felucca_dbg.stage = 9;
         while (fm1_ms - m < (fm1_emu ? 40u : 15u)) {   /* ~60 UI frames/s at most (an emulated FM-1: 25) */
 #if FELUCCA_OTA

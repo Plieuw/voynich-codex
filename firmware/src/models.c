@@ -91,13 +91,9 @@ static void model_reset(void)                    /* everything the models hold e
             totem_on[k] = 0;
         }
     }
-    for (k = 0; k < LATER_N; k++)                /* (MYCELIUM's branches not yet grown: an on dropped, an off whose
-                                                  * on already sounded played now, never left out) */
-        if (later[k].used && later[k].e.peer == 0xFFu) {
+    for (k = 0; k < LATER_N; k++)                /* (MYCELIUM's branches not yet grown) */
+        if (later[k].used && later[k].e.peer == 0xFFu)
             later[k].used = 0;
-            if (later[k].e.type == EV_NOTE_OFF)
-                net_play(&later[k].e);
-        }
     if (flux_sounding != KB_SILENT) {
         ev_note(EV_NOTE_OFF, SRC_KEY, flux_sounding, 0, 0xFFu);
         key_out(0, flux_sounding, sys.midi_tx & 15u);
@@ -116,18 +112,12 @@ static void model_down(uint32_t k)
     case PM_FLUX:
         if (flux_n < 8u)
             flux_stack[flux_n++] = (uint8_t)k;
-        if (flux_sounding != KB_SILENT && ev_held[flux_sounding] == 1u && !ev_held[n] &&
-            synth_glide(flux_sounding, (uint32_t)n)) {
+        if (flux_sounding != KB_SILENT && ev_held[flux_sounding] == 1u && synth_glide(flux_sounding, (uint32_t)n)) {
             ev_held[flux_sounding] = 0;          /* (the one voice moves: the bookkeeping with it) */
             ev_held[n] = 1;
             key_out(0, flux_sounding, ch);
-        } else {                                 /* (no glide possible: the old note ends, the new one starts) */
-            if (flux_sounding != KB_SILENT) {
-                ev_note(EV_NOTE_OFF, SRC_KEY, flux_sounding, 0, k);
-                key_out(0, flux_sounding, ch);
-            }
+        } else
             note_on_key((uint32_t)n, KEY_VEL, k, 0);
-        }
         flux_sounding = (uint8_t)n;
         key_out(1, (uint32_t)n, ch);
         break;
@@ -193,7 +183,7 @@ static void model_up(uint32_t k)
             return;
         if (flux_n) {                            /* back to the last key still held */
             int32_t n = key_note(flux_stack[flux_n - 1u]);
-            if (n >= 0 && n <= 127 && (uint32_t)n != flux_sounding && ev_held[flux_sounding] == 1u && !ev_held[n] &&
+            if (n >= 0 && n <= 127 && (uint32_t)n != flux_sounding && ev_held[flux_sounding] == 1u &&
                 synth_glide(flux_sounding, (uint32_t)n)) {
                 key_out(0, flux_sounding, ch);
                 ev_held[flux_sounding] = 0;

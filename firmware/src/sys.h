@@ -22,7 +22,6 @@ static volatile struct {
     uint8_t coupling;            /* synth.c: how strongly the character's couplings act, 0..127 (HOME + ALGORITHM) */
     uint8_t model;               /* models.c: the play model, KEYS ORBIT MYCELIUM FLUX TOTEM (HOME + PRESETS) */
     uint8_t world;               /* ui.c: the visual world, CONSTELLATION ORGANISM TERRAIN (HOME + SELECT) */
-    uint32_t seed;               /* the species' generative seed: keys.c hands it to the audio side when it changes */
 } sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 120, .coupling = 100,
          .lvl = {0, 0, 0, 64},
          .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0};

@@ -47,11 +47,7 @@ typedef struct {
     uint8_t atk, rel;                            /* attack 0..127 (5 ms .. ~1.5 s), release 0..127 (~0.05 .. ~3 s) */
     uint8_t lvl[4];                              /* TIMBRE MOTION RHYTHM SPACE at load */
     int8_t cpl[ND][ND];                          /* from dimension i (row) to j (column), -64..64 */
-    /* Acoustic Species (docs/engineering blueprint §3.3): what a world adds to a character. 0: leave as it is */
-    uint8_t model_p1, world_p1;                  /* the play model, the visual world, + 1 */
-    uint32_t seed;                               /* its generative seed (ECOSYSTEM's drift, MYCELIUM's branches) */
 } character_t;
-#define SPECIES_VERSION 1u                       /* (the table's version: a saved state names it) */
 
 /*                  P   T   M   R   S */
 static const character_t CHARACTERS[] = {
@@ -69,19 +65,6 @@ static const character_t CHARACTERS[] = {
      {{0, 20, -16, 24, 30}, {0, 0, 24, -20, 0}, {0, 16, 0, 0, -24}, {0, -12, 0, 0, 16}, {0, 0, 12, 0, 0}}},
     {"RESONANCE", MODE_ECO, LAYOUT_ALL, 0, 16, 10, 90, {40, 15, 0, 64},
      {{0, -20, 0, 0, 24}, {0, 0, 10, 0, 0}, {0}, {0}, {0}}},
-    /* worlds as Species on this synth (blueprint §15: parameter configurations first, no new DSP) */
-    /* HERBARIUM: growth. Notes branch (play model MYCELIUM), pitch opens the spectrum and widens the field, timbre
-     * and motion feed each other slowly; seen as an ORGANISM */
-    {"HERBARIUM", MODE_MORPH, LAYOUT_ALL, 0, 32, 40, 90, {30, 25, 0, 64},
-     {{0, 20, 0, 0, 30}, {0, 0, 16, 0, 0}, {0, 10, 0, 0, 0}, {0}, {0}}, 2 + 1, 1 + 1, 0x00485242u},
-    /* TESLA: coupled electrical resonance. An inharmonic operator ratio (2.81), bright, a restless random-walk
-     * motion that timbre drives and that drives timbre back (reciprocal coupling), sparking across the field */
-    {"TESLA", MODE_MORPH, LAYOUT_ALL, 1, 45, 0, 40, {85, 30, 0, 64},
-     {{0, 30, 0, 0, 0}, {0, 0, 32, 0, -12}, {0, 24, 0, 0, 20}, {0}, {0}}, 0 + 1, 0 + 1, 0x0054534Cu},
-    /* MYCELIUM: distributed interaction. ECOSYSTEM (notes act on each other), the keyboard as a harmonic network
-     * (play model ORBIT), place colours tone, tone sets the pulse; seen as TERRAIN */
-    {"MYCELIUM", MODE_ECO, LAYOUT_ALL, 0, 24, 10, 70, {40, 20, 30, 64},
-     {{0, 0, 0, 0, 40}, {0, 0, 0, 20, 0}, {0}, {0, -12, 0, 0, 0}, {0, 16, 0, 0, 0}}, 1 + 1, 2 + 1, 0x004D5943u},
 };
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
 
@@ -163,7 +146,6 @@ static volatile int32_t beat_req;                /* (main loop -> audio: a new c
 static volatile uint32_t beat_req_n;
 static uint32_t beat_req_seen;
 static uint8_t synth_max = NVOICE;               /* the CPU guard (audio.c): voices allowed now, 4..NVOICE */
-static uint8_t synth_max_min = NVOICE;           /* (the lowest it went: the DIAG view) */
 static int32_t eco_drift[ND];                    /* ECOSYSTEM: the levels' own slow wander, -24..24 */
 static uint32_t eco_rnd = 0x1234567u, eco_t;
 

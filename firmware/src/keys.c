@@ -83,18 +83,8 @@ static void keys_init(void)
     ev_init();
 }
 
-static uint32_t seed_seen;
 static void keys_block(void)
 {
-    if (sys.seed != seed_seen) {                 /* a species' seed: its generative structures start over from it */
-        uint32_t j;
-        seed_seen = sys.seed;
-        eco_rnd = seed_seen ^ 0x1234567u;
-        myc_rnd = seed_seen ^ 0x2468ACEu;
-        eco_t = 0;
-        for (j = 0; j < ND; j++)
-            eco_drift[j] = 0;
-    }
     if (keys_panic_req) {
         keys_panic_req = 0;
         keys_all_off();

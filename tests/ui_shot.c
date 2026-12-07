@@ -102,9 +102,6 @@ void ble_app_task(void) {}
 int ble_app_sysex_send(const uint8_t *b, uint32_t n) { (void)b; (void)n; return -1; }
 int ble_app_sysex_take(uint8_t *b, uint32_t max) { (void)b; (void)max; return 0; }
 static uint32_t fm1_ticks(void) { return 12345u; }
-uint32_t _data_start[1], _bss_end[1], _pool_start[1], _pool_end[1];   /* (app.ld's symbols: the DIAG view) */
-char _ustack_lo[2048], _guard1[1];
-static struct { uint32_t late, max_us, last_us; } felucca_dbg = {0, 1240, 830};
 #include "../firmware/src/panel.c"
 #include "../firmware/src/synth.c"
 #include "../firmware/src/events.c"
@@ -116,7 +113,6 @@ static void midi_out_event(uint32_t pkt) { (void)pkt; }
 #include "../firmware/src/synnet.c"
 #include "../firmware/src/ui.c"
 
-static void k_check(const char *w, int ok, int *bad) { printf("%-70s %s\n", w, ok ? "ok" : "FAIL"); *bad += !ok; }
 static int32_t abuf_[2 * CTL];
 static void run_ms(uint32_t ms)
 {
@@ -211,9 +207,6 @@ int main(int argc, char **argv)
         ui_input();
     }
     shot(dir, "23_synaptic_peers", 1);
-    edges = btn_bit(B_GLO);                      /* the DIAG view */
-    ui_input();
-    shot(dir, "24_diag", 1);
     edges = btn_bit(B_GLO);
     ui_input();
     sys.octave = 2; sys.bpm = 97; sys.coupling = 33; sys.mode = MODE_MORPH;
@@ -222,61 +215,10 @@ int main(int argc, char **argv)
     {
         int8_t o = sys.octave;
         uint8_t c = sys.character, l0 = sys.lvl[0], b = sys.bpm, cp = sys.coupling, m = sys.mode;
-        uint32_t sd;
-        settings_t *r = (settings_t *)(void *)flash_store[OBJ_SETTINGS];
-        character_load(8);                       /* (TESLA: a species, with its seed) */
-        sys.octave = o; sys.lvl[0] = l0; sys.bpm = b; sys.coupling = cp; sys.mode = m;
-        c = sys.character;
-        sd = sys.seed;
-        edges = btn_bit(B_SAVE);
-        ui_input();
-        sys.octave = 0; sys.bpm = 120; sys.coupling = 0; sys.mode = 0; sys.seed = 0; character_load(0);
+        sys.octave = 0; sys.bpm = 120; sys.coupling = 0; sys.mode = 0;
         settings_boot();
-        k_check("settings: SAVE and power-on give back everything (LIM3, CRC)", settings_from == 3u &&
-                sys.octave == o && sys.character == c && sys.lvl[0] == l0 && sys.bpm == b && sys.coupling == cp &&
-                sys.mode == m && sys.seed == sd && sys.model == 0u && sys.world == 0u, &bad);
-        r->bpm ^= 1;                             /* a damaged record: ignored, the defaults play */
-        settings_boot();
-        k_check("settings: a damaged record (CRC) is ignored, the defaults play", settings_from == 0xBADu &&
-                sys.character == 0u && sys.bpm == 120u, &bad);
-        r->bpm ^= 1;
-        saved_len[OBJ_SETTINGS] = 20;            /* cut off */
-        settings_boot();
-        k_check("settings: a cut-off record is ignored", settings_from == 0xBADu && sys.character == 0u, &bad);
-        {   /* LIM2 (v0.2) moved over */
-            settings2_t v2;
-            memset(&v2, 0, sizeof v2);
-            v2.magic = SET_MAGIC; v2.octave = -2; v2.character = 4; v2.mode = 2; v2.bpm = 90;
-            v2.lvl[0] = 33; v2.coupling = 50; v2.node_id = 0x1357; v2.model = 3; v2.world = 2;
-            memcpy(flash_store[OBJ_SETTINGS], &v2, sizeof v2);
-            saved_len[OBJ_SETTINGS] = sizeof v2;
-            settings_boot();
-            k_check("settings: a LIM2 record (v0.2) is moved over", settings_from == 2u && sys.octave == -2 &&
-                    sys.character == 4u && sys.mode == 2u && sys.bpm == 90u && sys.lvl[0] == 33u &&
-                    syn_id == 0x1357u && sys.model == 3u && sys.world == 2u, &bad);
-            saved_len[OBJ_SETTINGS] = 16;        /* (v0.1: no node ID, model, world) */
-            settings_boot();
-            k_check("settings: a LIM2 record of v0.1 (16 bytes) too", settings_from == 2u && sys.character == 4u, &bad);
-        }
-        {   /* a later, longer LIM3: what this firmware knows is read */
-            uint8_t big[48];
-            settings_t v;
-            character_load(5);
-            settings_save();
-            memcpy(&v, flash_store[OBJ_SETTINGS], sizeof v);
-            memset(big, 0x5A, sizeof big);
-            v.size = 44; v.version = 4;
-            memcpy(big, &v, sizeof v - 4u);
-            {
-                uint32_t crc = crc32(big, 40);
-                memcpy(big + 40, &crc, 4);
-            }
-            memcpy(flash_store[OBJ_SETTINGS], big, 44);
-            saved_len[OBJ_SETTINGS] = 44;
-            character_load(0);
-            settings_boot();
-            k_check("settings: a later, longer record: its known fields read", settings_from == 3u && sys.character == 5u, &bad);
-        }
+        bad += !(sys.octave == o && sys.character == c && sys.lvl[0] == l0 && sys.bpm == b && sys.coupling == cp && sys.mode == m);
+        printf("settings round trip %s\n", bad ? "FAIL" : "ok");
     }
     printf("nothing off the screen %s\n", off_screen ? "FAIL" : "ok");
     bad += off_screen != 0;

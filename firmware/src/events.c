@@ -37,9 +37,6 @@ static void key_dna_load(uint32_t ch)
     key_dna_char = (uint8_t)ch;
 }
 
-static uint8_t src_on[3][16];                    /* USB, TRS, BLE MIDI: the notes each holds (a repeated note on
-                                                  * from one source sounds again but holds once; a note off it does
-                                                  * not hold is ignored: no stuck and no early-ended notes) */
 static uint8_t ev_held[128];                     /* sources holding each note */
 
 static void ev_init(void)
@@ -48,38 +45,23 @@ static void ev_init(void)
     key_dna_load(sys.character < NCHAR ? sys.character : 0u);
     for (k = 0; k < 128u; k++)
         ev_held[k] = 0;
-    for (k = 0; k < 48u; k++)
-        src_on[k / 16u][k % 16u] = 0;
 }
 
 static void net_tap(const lm_ev_t *e);          /* (below: what SYNAPTIC sends of it) */
 
 static void ev_dispatch(const lm_ev_t *e)
 {
-    uint8_t *on = e->src >= SRC_USB && e->src <= SRC_BLE ? src_on[e->src - SRC_USB] : 0;
-    uint32_t bit = 1u << (e->note & 7u), at = e->note >> 3;
     sys.ev_count++;
     net_tap(e);
     switch (e->type) {
     case EV_NOTE_ON:
         if (!(e->zones & ZONE_PITCH))
             return;
-        if (on && (on[at] & bit)) {              /* (already held by this source: sounds again, holds once) */
-            synth_note_on(e->note, e->vel, e->zones);
-            break;
-        }
-        if (on)
-            on[at] |= (uint8_t)bit;
         if (ev_held[e->note] < 255u)
             ev_held[e->note]++;
         synth_note_on(e->note, e->vel, e->zones);   /* (again while held: the synth takes its own voice over) */
         break;
     case EV_NOTE_OFF:
-        if (on) {
-            if (!(on[at] & bit))
-                return;
-            on[at] &= (uint8_t)~bit;
-        }
         if (!(e->zones & ZONE_PITCH) || !ev_held[e->note])
             return;
         if (--ev_held[e->note] == 0u)
@@ -89,8 +71,6 @@ static void ev_dispatch(const lm_ev_t *e)
         uint32_t k;
         for (k = 0; k < 128u; k++)
             ev_held[k] = 0;
-        for (k = 0; k < 48u; k++)
-            src_on[k / 16u][k % 16u] = 0;
         synth_all_off();
         break;
     }

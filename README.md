@@ -26,7 +26,7 @@ and the **couplings** between dimensions (how pitch colours timbre, timbre moves
 
 | Control | |
 | --- | --- |
-| PRESETS | the character: BASIS, MATRIX (split keyboard: low keys tone, middle motion and place, top rhythm), ORGANISM, PULSE, DREAM, CHAOS, RESONANCE; and the worlds as Species: **HERBARIUM** (growth), **TESLA** (coupled electrical resonance), **MYCELIUM** (distributed interaction), each with its play model, visual world and seed |
+| PRESETS | the character: BASIS, MATRIX (split keyboard: low keys tone, middle motion and place, top rhythm), ORGANISM, PULSE, DREAM, CHAOS, RESONANCE |
 | SELECT | the mode: **MATRIX** (a note's values fixed at its start), **MORPH** (sounding notes follow the knobs, gliding), **ECOSYSTEM** (notes act on each other; the levels drift by themselves) |
 | KNOB 1..4 | the levels of TIMBRE, MOTION, RHYTHM, SPACE |
 | ALGORITHM | the tempo (RHYTHM); with HOME held: the couplings' strength |
@@ -34,10 +34,10 @@ and the **couplings** between dimensions (how pitch colours timbre, timbre moves
 | HOME + SELECT | the visual world: **CONSTELLATION**, **ORGANISM** (one living body, a lobe per voice), **TERRAIN** (the notes as places, each voice a hill) |
 | Keys, OCT- / OCT+ | 27 keys at the octave set; out on USB MIDI channel 1 |
 | MIDI in | USB and TRS: note on / off (any channel), CC 120 / 123 all off; MIDI notes drive all dimensions |
-| SAVE | keeps octave, character, mode, levels, tempo, coupling, play model, world, seed, node ID: one record with a version and a CRC (LIM3; v0.1 / v0.2 settings are taken over) |
+| SAVE | keeps octave, character, mode, levels, tempo, coupling |
 | OCT- + OCT+ 5 s | update mode (UBOOT) |
 | Screen | the character, the mode, the five zones and their couplings (arcs); the constellation: every sounding voice where it is (across SPACE, up PITCH, a ring for TIMBRE) |
-| GLO | 1x the NETWORK view (BLE MIDI), 2x the SYNAPTIC view (below), 3x the DIAG view (the hardware audit's numbers: [docs/engineering/FM1_HARDWARE_PROFILE.md](docs/engineering/FM1_HARDWARE_PROFILE.md)); there KNOB 1..4 are their own |
+| GLO | 1x the NETWORK view (BLE MIDI), 2x the SYNAPTIC view (below); there KNOB 1..4 are their own |
 | PLAY green | lit while the second core works; PLAY red: a BLE MIDI peer connected |
 
 Both cores render: every other sounding voice is on core 1, bit for bit what one core makes. A CPU guard lets fewer
@@ -105,43 +105,3 @@ LIMINAL's own: `sys.h`, `synth.c`, `events.c`, `keys.c`, `ui.c`.
 ## Licence
 
 GPL-3.0-only, like Felucca; see [LICENSING.md](LICENSING.md) and [CREDITS.md](CREDITS.md).
-
-
-## Physical interface vision
-
-The complete creative assignment of every physical FM-1 control — while preserving the familiar workflow — is documented in [LIMINAL — THE PHYSICAL INSTRUMENT](docs/LIMINAL_PHYSICAL_INTERFACE_CRAYON.md).
-
-
-## Reciprocal instrument philosophy
-
-LIMINAL's next design direction — equal creative initiative, musical (not personal) memory, and instrument-first interaction — is documented for all agents in [THE INSTRUMENT THAT PLAYS BACK](docs/LIMINAL_RECIPROCAL_INSTRUMENT_PHILOSOPHY.md).
-
-## World × Synthesis universe
-
-The next synthesis direction is documented in [LIMINAL — THE EVOLVING SYNTHESIS UNIVERSE](docs/LIMINAL_WORLD_SYNTHESIS_UNIVERSE.md). It defines twelve initial synthesis worlds, shared DSP primitives, hybrid crossbreeding, adaptive complexity, Synthesis Seeds and the rules all firmware, DSP and UI agents should follow.
-
-**Design direction:** all worlds are equal creative entry points; synthesis methods may cooperate; complexity adapts to musical need and measured FM1 resources. This is a conceptual baseline, not a claim that the proposed worlds are already implemented or hardware-verified.
-
-## Voynich world family
-
-The [Voynich — The Unreadable Garden](docs/LIMINAL_VOYNICH_WORLD_FAMILY.md) document adds six manuscript-inspired worlds: HERBARIUM, ASTROLABE, BALNEA, COSMOGRAPH, APOTHECA and GLYPH. They extend the shared World × Synthesis architecture and reuse its primitives and bounded crossbreeding approach. The manuscript's script is undeciphered; this is an artistic design inspiration, not a claimed translation or historical reconstruction.
-
-
-## Visual language — The Playable Canvas
-
-LIMINAL's visual identity is an artistic, eccentric and playful canvas, not a conventional synth dashboard. The shared [Visual Language Archive](docs/LIMINAL_VISUAL_LANGUAGE_ARCHIVE.md) gathers the existing visual worlds and invites every agent to invent new ones when inspiration is missing. Graphics should emerge from real musical events and remain expressive without compromising readability, physical playability or realtime audio.
-
-
-**Generative UI principle:** each visual world uses a small, recognizable grammar of shapes, materials and motion to generate many musical compositions. Variation is expansive; world identity, display readability and FM-1 resource limits remain bounded. See section 12 of the [Visual Language Archive](docs/LIMINAL_VISUAL_LANGUAGE_ARCHIVE.md).
-
-
-## Visual moodboard — shared art direction
-
-The [Playable Canvas moodboard](docs/assets/LIMINAL_PLAYABLE_CANVAS_MOODBOARD.svg) is the shared visual starting point for UI, graphics, DSP and synthesis agents. It is a direction, not a fixed skin: each world keeps a compact visual grammar while generating new musical compositions. Read it together with the [Visual Language Archive](docs/LIMINAL_VISUAL_LANGUAGE_ARCHIVE.md).
-
-
-## FM1 feasibility & implementation blueprint
-
-The shared [LIMINAL — FM1 Feasibility & Implementation Blueprint](docs/engineering/LIMINAL_FM1_FEASIBILITY_IMPLEMENTATION_BLUEPRINT.md) translates the multidimensional sound universe, Musical Behaviour Engine, Musical Memory Garden, Playable Canvas and SYNAPTIC direction into a staged plan for the actual FM1 hardware. It separates repository-described functionality from proposed work and hardware-verified results, defines a required hardware/resource audit, preserves the existing physical controls and realtime safety rules, and gives concrete work packages and release gates to firmware, DSP, behaviour, UI, memory, BLE and QA agents.
-
-**Implementation rule:** measure first; extend the shared engine; keep every phase independently playable. No unverified claims about polyphony, CPU headroom, LEDs, BLE mesh or hardware compatibility.
