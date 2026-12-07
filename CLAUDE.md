@@ -24,7 +24,8 @@ lines) gets them back. Before anything goes onto an FM-1:
 
 - This firmware is VOYNICH CODEX (repo Plieuw/voynich-codex), started from LIMINAL beta v0.2.0 (Dec 2026); the user
   fills in its direction. Package: `voynich-codex.fwsc` / `voynich-codex-ble.fwsc`. Manual (Dutch): `docs/HANDLEIDING.md`.
-- The folios (synth.c `OSC_*`, PRESETS, CHAR_BOOT = HERBARIUM): HERBARIUM (generative spectral: six rays at
+- The folios are the only sounds (LIMINAL's seven characters and its PM voice were removed, 7 Dec; the user's
+  choice): synth.c `OSC_*`, PRESETS, CHAR_BOOT = 0 = HERBARIUM: HERBARIUM (generative spectral: six rays at
   f(1 + kS), S and accent from a 4-step sequence of the last four played notes, eighths on the tempo; `synth_seed()`
   from events.c), ASTRA (entropy to harmony: a jittered clock at D x the note counting a
   divider, D 2..256, a staircase; ENTROPY/DRIFT), ROSETTA (a 24-mode string struck at k/24 and its mirror;

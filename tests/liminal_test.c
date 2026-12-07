@@ -237,7 +237,7 @@ static void morphic_tests(void)
     int32_t lpk, rpk;
     voice_t *v;
     reset();
-    sys.character = 3;                           /* PULSE: RHYTHM 70 -> 1/16 at 120 BPM = 8 a second */
+    sys.character = 0;                           /* (HERBARIUM) RHYTHM 70 -> 1/16 at 120 BPM = 8 a second */
     sys.mode = MODE_MATRIX;
     sys.lvl[0] = 30; sys.lvl[1] = 0; sys.lvl[2] = 70; sys.lvl[3] = 64;
     sys.coupling = 0;
@@ -286,7 +286,7 @@ static void morphic_tests(void)
     sys.lvl[0] = 0;
     synth_kill();
 
-    sys.character = 2;                           /* ORGANISM: PITCH -> TIMBRE: a higher note brighter */
+    sys.character = 0;                           /* HERBARIUM: PITCH -> TIMBRE: a higher note brighter */
     sys.coupling = 127;
     sys.lvl[0] = 50;
     synth_note_on(40, 100, ZONE_ALL);
@@ -300,23 +300,11 @@ static void morphic_tests(void)
     synth_kill();
     sys.coupling = 100;
 
-    sys.character = 1;                           /* MATRIX's split layout: the keys' DNA */
-    keys_init();
-    check("split layout: F3 drives TIMBRE, not RHYTHM",
-          (key_dna[0] & ZONE_TIMBRE) && !(key_dna[0] & ZONE_RHYTHM));
-    check("split layout: G5 drives RHYTHM, not TIMBRE",
-          (key_dna[26] & ZONE_RHYTHM) && !(key_dna[26] & ZONE_TIMBRE));
-    fm1_in.notes = 1u << 26;
-    run_ms(5);
-    check("a G5 key: its note pulses (RHYTHM set), its TIMBRE neutral", voice[0].dim[D_RHYTHM] > 0 && voice[0].dim[D_TIMBRE] == 0);
-    fm1_in.notes = 0;
-    run_ms(5);
-    synth_kill();
-
-    sys.character = 6;                           /* RESONANCE, ECOSYSTEM: a new note pulls the others' timbre */
+    sys.character = 0;                           /* ECOSYSTEM: a new note pulls the others' timbre */
     sys.mode = MODE_ECO;
     for (k = 0; k < 4u; k++)
-        sys.lvl[k] = CHARACTERS[6].lvl[k];
+        sys.lvl[k] = CHARACTERS[0].lvl[k];
+    sys.lvl[0] = 40;
     synth_note_on(48, 100, ZONE_ALL);
     run_ms(20);
     sys.lvl[0] = 120;
@@ -369,6 +357,7 @@ static void model_tests(void)
     run_ms(800);
     check("... and they all end", held() == 0u);
 
+    synth_kill();                                /* (the branches' long releases out of the way: FLUX's voice is voice 0) */
     sys.model = PM_FLUX;                         /* FLUX: one voice, gliding */
     run_ms(2);
     press(7);
@@ -401,7 +390,7 @@ static void model_tests(void)
     run_ms(5);
     check("another model: every object ends", held() == 0u);
 
-    sys.character = 3;                           /* the CPU guard: fewer voices allowed, the oldest let go */
+    sys.character = 0;                           /* the CPU guard: fewer voices allowed, the oldest let go */
     synth_kill();
     for (k = 0; k < 8u; k++)
         midi_in(1, 0x90, 50 + k, 100);
@@ -507,7 +496,7 @@ static void synaptic_tests(void)
         sys.character = 0;
         sn_send(&fake, SN_LEVELS, syn.id, p, 6, fm1_ms);
         run_ms(5);
-        check("GRAFT: its character worn here (ORGANISM)", sys.character == 2u && sys.lvl[0] == 110u);
+        check("GRAFT: its character worn here (ROSETTA)", sys.character == 2u && sys.lvl[0] == 110u);
         c->mode = IM_PLAY;
         run_ms(5);
         check("... and ours back when GRAFT is off", sys.character == 0u && sys.lvl[0] != 110u);
@@ -647,13 +636,11 @@ static void folio_tests(void)
     uint8_t cp = sys.coupling;
     int64_t a, b2;
     for (ch = 0; ch < NCHAR; ch++)
-        folios += CHARACTERS[ch].osc != OSC_PM;
-    check("VOYNICH CODEX: four folios, the first plays when nothing is saved",
-          folios == 4u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
+        folios += CHARACTERS[ch].osc < NOSC;
+    check("VOYNICH CODEX: the four folios and nothing else, HERBARIUM plays when nothing is saved",
+          folios == 4u && NCHAR == 4u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
     ok = 1;
     for (ch = 0; ch < NCHAR; ch++) {             /* every folio: a held C4 sounds, never at the rail */
-        if (CHARACTERS[ch].osc == OSC_PM)
-            continue;
         for (t = 0; t < 128u; t += 127u) {
             peak = 0;
             folio_start(ch, t, 127);
@@ -913,7 +900,7 @@ int main(int argc, char **argv)
     fm1_in.notes = 0;
     run_ms(10);
     check("letting go releases it, its note off goes out", held() == 0u && out_n == 2u && ((out_log[1] >> 8) & 0xF0u) == 0x80u);
-    run_ms(1000);
+    run_ms(5000);                                /* (HERBARIUM's release: ~0.4 s time constant, to -84 dB) */
     check("the release ends", sounding() == 0u);
 
     reset();

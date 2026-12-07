@@ -6,7 +6,7 @@
  *   bottom  the constellation: every sounding voice where it is (across: SPACE, up: PITCH, size: its level, a ring:
  *           TIMBRE); then the note, octave, voices, tempo, the second core, the audio load, a status line
  * Controls:
- *   PRESETS   the character (Basis, Matrix, Organism, Pulse, Dream, Chaos, Resonance): levels, couplings, mode
+ *   PRESETS   the folio (HERBARIUM, ASTRA, ROSETTA, BALNEA): its oscillator, levels, couplings, mode
  *   SELECT    the mode: MATRIX, MORPH, ECOSYSTEM
  *   KNOB 1..4 the levels of TIMBRE, MOTION, RHYTHM, SPACE
  *   ALGORITHM the tempo (RHYTHM); with HOME held: how strongly the couplings act

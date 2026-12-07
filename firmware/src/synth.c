@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* LIMINAL: the Morphic engine and the sound (the design documents' MORPHIC ENGINE and MUSICAL ENGINE).
  *
- * Five dimensions per note: PITCH (the note), TIMBRE (a two-operator phase-modulation voice: its index), MOTION
+ * Five dimensions per note: PITCH (the note), TIMBRE (the folio's oscillator shaped), MOTION
  * (vibrato, or a bounded random walk in CHAOS), RHYTHM (the note pulses at a division of the tempo) and SPACE (its
  * place in the stereo field). A note's value in each dimension is
  *
@@ -16,7 +16,8 @@
  *   MORPH      sounding notes follow the knobs and glide to their new values
  *   ECOSYSTEM  MORPH, and the notes act on each other: a new note pulls the sounding ones' timbre towards its own and
  *              pushes them apart in space; the levels drift slowly by themselves (bounded, seeded: repeatable)
- * Characters (PRESETS): a set of levels, couplings, operator ratio, envelope, mode and key layout (CHARACTERS[]).
+ * Characters (PRESETS): the four folios of VOYNICH CODEX (CHARACTERS[]): levels, couplings, envelope, mode, key layout
+ * and the oscillator model (OSC_*), which gives TIMBRE and MOTION their meaning per folio.
  *
  *   synth_note_on(note, vel, zones) / synth_note_off(note) / synth_all_off()   (audio ISR: events.c calls them)
  *   synth_render(out, n)                                                       (audio ISR: n <= CTL frames, Q15 L R)
@@ -52,7 +53,6 @@ typedef struct {
 
 /* The oscillator models, one per section of the manuscript (VOYNICH CODEX). The five dimensions keep their roles:
  * TIMBRE shapes the model, MOTION moves it, RHYTHM gates it, SPACE places it.
- *   OSC_PM        the two-operator phase modulation (the basis)
  *   OSC_HERBARIUM the botanical pages: a generative spectral oscillator. Six rays (partials) at f x (1 + k S), k = 0..5;
  *                 the ray spacing S and the brightness come from a sequence of four steps, grown from the last four
  *                 notes played and stepping in eighths of the tempo: a step's interval over the lowest of the four
@@ -88,26 +88,12 @@ typedef struct {
  *                                      round every four beats
  *                   TENSION (KNOB 4)   the muscles tensed: a harder heart, more cross-modulation, narrower vessels
  *                 (no RHYTHM gate, vibrato or SPACE knob here: those knobs are the body's) */
-enum { OSC_PM, OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA, NOSC };
+enum { OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA, NOSC };
 
 /*                  P   T   M   R   S */
 static const character_t CHARACTERS[] = {
-    {"BASIS", MODE_MATRIX, LAYOUT_ALL, 0, 16, 0, 20, {0, 0, 0, 64},
-     {{0}}},
-    {"MATRIX", MODE_MATRIX, LAYOUT_SPLIT, 0, 32, 0, 30, {60, 50, 60, 64},
-     {{0, 0, 0, 0, 40}, {0}, {0}, {0}, {0}}},
-    {"ORGANISM", MODE_MORPH, LAYOUT_ALL, 0, 32, 20, 60, {50, 40, 0, 64},
-     {{0, 24, 0, 0, 16}, {0, 0, 20, 0, 0}, {0, 12, 0, 0, 0}, {0}, {0}}},
-    {"PULSE", MODE_MATRIX, LAYOUT_ALL, 0, 16, 0, 25, {30, 10, 70, 64},
-     {{0, 0, 0, 30, 20}, {0}, {0}, {0, 20, 0, 0, 0}, {0}}},
-    {"DREAM", MODE_MORPH, LAYOUT_ALL, 0, 24, 70, 110, {25, 20, 0, 64},
-     {{0, 0, 0, 0, 48}, {0}, {0}, {0}, {0, -16, 10, 0, 0}}},
-    {"CHAOS", MODE_ECO, LAYOUT_ALL, 1, 56, 5, 70, {70, 60, 40, 64},
-     {{0, 20, -16, 24, 30}, {0, 0, 24, -20, 0}, {0, 16, 0, 0, -24}, {0, -12, 0, 0, 16}, {0, 0, 12, 0, 0}}},
-    {"RESONANCE", MODE_ECO, LAYOUT_ALL, 0, 16, 10, 90, {40, 15, 0, 64},
-     {{0, -20, 0, 0, 24}, {0, 0, 10, 0, 0}, {0}, {0}, {0}}},
-    /* the folios of the codex (VOYNICH CODEX): each its own oscillator model (OSC_*) */
-    /* HERBARIUM: the plants. Leaves unfold on a stem; higher notes lusher, timbre sets the wind going */
+    /* the folios of the codex (VOYNICH CODEX), the only sounds: each its own oscillator model (OSC_*) */
+    /* HERBARIUM: the plants. Rays from the played notes' sequence; higher notes lusher, timbre sets the wind going */
     {"HERBARIUM", MODE_MORPH, LAYOUT_ALL, 0, 16, 30, 90, {70, 30, 0, 64},
      {{0, 16, 0, 0, 30}, {0, 0, 12, 0, 0}, {0}, {0}, {0}}, OSC_HERBARIUM},
     /* ASTRA: the star pages. Entropy to harmony through dividers in series; ENTROPY and DRIFT on KNOB 1 and 2 */
@@ -122,7 +108,7 @@ static const character_t CHARACTERS[] = {
     {"BALNEA", MODE_MORPH, LAYOUT_ALL, 0, 16, 30, 90, {64, 64, 40, 50},
      {{0}}, OSC_BALNEA},
 };
-#define CHAR_BOOT 7u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
+#define CHAR_BOOT 0u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
 
 /* phase increments per MIDI note at the I2S clock (~44,117.6 Hz): 2^32 x f / fs */
@@ -516,13 +502,10 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
         }
         return clamp(((x + y) >> 1) * o->amp >> 15, -32767, 32767);
     }
-    default: {                                   /* OSC_PM */
-        int32_t mo = sine_at(v->mph);
-        c = sine_at(v->cph + ((uint32_t)(mo * idx) << 1));
-        v->mph += minc;
-        v->cph += cinc;
-        return c;
-    }
+    default:
+        (void)minc;
+        (void)idx;
+        return 0;
     }
 }
 

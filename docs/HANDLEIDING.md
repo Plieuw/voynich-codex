@@ -20,9 +20,8 @@ De basis is LIMINAL beta 0.2 (de Morphic-engine, de speelmodellen en BLE MIDI). 
 
 ## De folio's (PRESETS)
 
-Na het aanzetten speelt **HERBARIUM**, behalve als er iets bewaard is. Met PRESETS blader je naar ASTRA, ROSETTA en
-BALNEA. Daarna komen de basisklanken van LIMINAL: BASIS, MATRIX, ORGANISM, PULSE, DREAM, CHAOS en RESONANCE (een
-gewone FM-stem met twee operators).
+Er zijn vier klanken, de vier folio's: HERBARIUM, ASTRA, ROSETTA en BALNEA. Na het aanzetten speelt **HERBARIUM**,
+behalve als er iets bewaard is. Met PRESETS blader je rond.
 
 Bij elke folio gelden dezelfde regels: **KNOB 1 TIMBRE** vormt de oscillator, **KNOB 2 MOTION** beweegt hem,
 **KNOB 3 RHYTHM** laat hem pulseren op het tempo en **KNOB 4 SPACE** zet hem links of rechts.
@@ -144,7 +143,7 @@ geeft het ritme. De modus is MORPH, dus klinkende noten volgen de knoppen.
 | --- | --- |
 | Toetsen | spelen (via het speelmodel) |
 | OCT- / OCT+ | octaaf (-3 .. +3) |
-| PRESETS | de folio of basisklank |
+| PRESETS | de folio: HERBARIUM, ASTRA, ROSETTA, BALNEA |
 | SELECT | de modus: MATRIX (vast bij de aanslag), MORPH (klinkende noten volgen de knoppen), ECOSYSTEM (noten beïnvloeden elkaar) |
 | KNOB 1 .. 4 | TIMBRE, MOTION, RHYTHM, SPACE |
 | ALGORITHM | tempo, 40 .. 240 BPM (ook de stappen van HERBARIUM) |
@@ -183,7 +182,7 @@ sequence van HERBARIUM. SYNAPTIC (GLO 2×) laat twee FM-1's samenspelen, met dez
   opnieuw aan op het tempo. Het hart van BALNEA klopt lub-dub op de tel, de morph is aan de uiteinden een
   echte sinus en driehoek, MERIDIAN beweegt de klank door het stereobeeld en de filters blijven begrensd. Twee cores
   geven bit voor bit hetzelfde als één.
-- **Nog niet op de FM-1 getest**: deze hele beta. Let op de CPU-belasting onderin het scherm. De folio's rekenen meer
-  dan de gewone FM-stem (ROSETTA is de zwaarste, met 24 harmonischen per stem; daarna HERBARIUM met zes stralen). Bij overbelasting laat de CPU-bewaking
+- **Nog niet op de FM-1 getest**: deze hele beta. Let op de CPU-belasting onderin het scherm. ROSETTA is de zwaarste
+  folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).

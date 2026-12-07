@@ -34,7 +34,7 @@ and the **couplings** between dimensions (how pitch colours timbre, timbre moves
 
 | Control | |
 | --- | --- |
-| PRESETS | the character: BASIS, MATRIX (split keyboard: low keys tone, middle motion and place, top rhythm), ORGANISM, PULSE, DREAM, CHAOS, RESONANCE |
+| PRESETS | the folio: HERBARIUM, ASTRA, ROSETTA, BALNEA (VOYNICH CODEX: these four are the only sounds) |
 | SELECT | the mode: **MATRIX** (a note's values fixed at its start), **MORPH** (sounding notes follow the knobs, gliding), **ECOSYSTEM** (notes act on each other; the levels drift by themselves) |
 | KNOB 1..4 | the levels of TIMBRE, MOTION, RHYTHM, SPACE |
 | ALGORITHM | the tempo (RHYTHM); with HOME held: the couplings' strength |
