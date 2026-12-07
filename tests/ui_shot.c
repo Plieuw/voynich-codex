@@ -106,11 +106,6 @@ static uint32_t fm1_ticks(void) { return 12345u; }
 #include "../firmware/src/synth.c"
 #include "../firmware/src/events.c"
 static void midi_out_event(uint32_t pkt) { (void)pkt; }
-#define KB_SILENT 0xFFu
-#define KEY_VEL 100u
-#include "../firmware/src/models.c"
-#include "../firmware/src/synaptic.c"
-#include "../firmware/src/synnet.c"
 #include "../firmware/src/ui.c"
 
 static int32_t abuf_[2 * CTL];
@@ -171,53 +166,23 @@ int main(int argc, char **argv)
         snprintf(name, sizeof name, "%02u_%s", ch + 1u, CHARACTERS[ch].name);
         shot(dir, name, 1);
     }
-    for (ch = 0; ch < 3u; ch++) {                /* the visual worlds */
-        char name[32];
-        character_load(2);
-        sys.world = (uint8_t)ch;
-        synth_kill();
-        synth_note_on(48, 100, ZONE_ALL);
-        synth_note_on(64, 100, ZONE_ALL);
-        synth_note_on(71, 100, ZONE_ALL);
-        run_ms(300);
-        snprintf(name, sizeof name, "1%u_world_%s", ch, WORLD_NAME[ch]);
-        shot(dir, name, 1);
-    }
-    sys.world = 0;
     enc_steps[panel.enc[EN_K1]] = 5;                        /* a knob turned: its status line */
     ui_input();
     shot(dir, "20_knob", 1);
     edges = btn_bit(B_GLO);                      /* the NETWORK view */
     ui_input();
     shot(dir, "21_network", 1);
-    edges = btn_bit(B_GLO);                      /* the SYNAPTIC view: no peers, then three (one relayed) */
+    edges = btn_bit(B_GLO);                      /* back to the folio */
     ui_input();
-    syn_init(0x1A2B);
-    shot(dir, "22_synaptic_alone", 1);
-    {
-        static const uint16_t ids[3] = {0x0456, 0x2F00, 0x3310};
-        static const uint8_t hops[3] = {1, 1, 2}, chars[3] = {4, 5, 2};
-        uint32_t k;
-        for (k = 0; k < 3u; k++) {
-            syn.peer[k].live = 1; syn.peer[k].id = ids[k]; syn.peer[k].hops = hops[k];
-            syn.peer[k].seen_ms = fm1_ms; syn.peer[k].caps[0] = chars[k]; syn.peer[k].ncaps = 1;
-        }
-        syn_cfg(0)->mode = IM_ECHO;
-        enc_steps[panel.enc[EN_K4]] = 10;
-        ui_input();
-    }
-    shot(dir, "23_synaptic_peers", 1);
-    edges = btn_bit(B_GLO);
-    ui_input();
-    sys.octave = 2; sys.bpm = 97; sys.coupling = 33; sys.mode = MODE_MORPH;
+    sys.octave = 2; sys.bpm = 97; sys.coupling = 33;
     edges = btn_bit(B_SAVE);
     ui_input();
     {
         int8_t o = sys.octave;
-        uint8_t c = sys.character, l0 = sys.lvl[0], b = sys.bpm, cp = sys.coupling, m = sys.mode;
-        sys.octave = 0; sys.bpm = 120; sys.coupling = 0; sys.mode = 0;
+        uint8_t c = sys.character, l0 = sys.lvl[0], b = sys.bpm, cp = sys.coupling;
+        sys.octave = 0; sys.bpm = 120; sys.coupling = 0;
         settings_boot();
-        bad += !(sys.octave == o && sys.character == c && sys.lvl[0] == l0 && sys.bpm == b && sys.coupling == cp && sys.mode == m);
+        bad += !(sys.octave == o && sys.character == c && sys.lvl[0] == l0 && sys.bpm == b && sys.coupling == cp);
         printf("settings round trip %s\n", bad ? "FAIL" : "ok");
     }
     printf("nothing off the screen %s\n", off_screen ? "FAIL" : "ok");

@@ -24,8 +24,10 @@ lines) gets them back. Before anything goes onto an FM-1:
 
 - This firmware is VOYNICH CODEX (repo Plieuw/voynich-codex), started from LIMINAL beta v0.2.0 (Dec 2026); the user
   fills in its direction. Package: `voynich-codex.fwsc` / `voynich-codex-ble.fwsc`. Manual (Dutch): `docs/HANDLEIDING.md`.
-- The folios are the only sounds (LIMINAL's seven characters and its PM voice were removed, 7 Dec; the user's
-  choice): synth.c `OSC_*`, PRESETS, CHAR_BOOT = 0 = HERBARIUM: HERBARIUM (generative spectral: six rays at
+- Only VOYNICH CODEX's own work is in (the user's choice, 7 Dec): LIMINAL's seven characters and PM voice, its play
+  models (keys.c is a plain keyboard), its modes (notes always follow the knobs, gliding), its visual worlds (ui.c
+  draws the voices) and SYNAPTIC are gone. BLE MIDI stays. The settings record keeps its layout (unused_* fields).
+- The folios are the only sounds: synth.c `OSC_*`, PRESETS, CHAR_BOOT = 0 = HERBARIUM: HERBARIUM (generative spectral: six rays at
   f(1 + kS), S and accent from a 4-step sequence of the last four played notes, eighths on the tempo; `synth_seed()`
   from events.c), ASTRA (entropy to harmony: a jittered clock at D x the note counting a
   divider, D 2..256, a staircase; ENTROPY/DRIFT), ROSETTA (a 24-mode string struck at k/24 and its mirror;
@@ -37,7 +39,8 @@ lines) gets them back. Before anything goes onto an FM-1:
 
 - The concept: `LIMINAL_WORKDOCUMENT_v2.0.md` (and the first `docs/LIMINAL_Morphic_Keyboard_Werkdocument.pdf`); the plan: `docs/VOLGENDE-STAPPEN.md`; BLE: `docs/ble/`. Follow its order: hardware inventory, zone model,
   shared event layer, coupling, modes, screen, playability. Check what the FM-1 really has before assuming it.
-- Every note goes through `firmware/src/events.c`; nothing else calls the synth.
+- Every note goes through `firmware/src/events.c`; nothing else calls the synth. (The LIMINAL documents describe
+  much that is no longer here: play models, modes, SYNAPTIC.)
 - The second core is always on (`sys.cpu2`); its fallback to one core must keep working (`tests/liminal_test.c`).
 - Do not touch `firmware/hal/` or `firmware/loader/` without a hardware test; the platform is HAWK CHUA's, which runs.
 - The user wants routine checks (test runs, verification) done with a lighter model.

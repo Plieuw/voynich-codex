@@ -99,8 +99,6 @@
 #include "events.c"              /* the shared event layer: every note goes through it */
 #include "keys.c"
 #include "audio.c"
-#include "synaptic.c"            /* SYNAPTIC's router (pure C) */
-#include "synnet.c"              /* SYNAPTIC on the FM-1: the BLE link, the peers, the interactions */
 
 /* -------------------------------------------------- storage, update --- */
 #include "fm1_flash.h"

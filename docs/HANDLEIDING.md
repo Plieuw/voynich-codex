@@ -4,14 +4,15 @@ VOYNICH CODEX maakt van de M-VAVE FM-1 een instrument dat je door de bladen van 
 Elke sectie van het manuscript is een **folio** met een eigen oscillator: de planten, de sterren, de rozetten en de
 baden. Het manuscript is hier een inspiratiebron. Er wordt niets "vertaald" of "ontcijferd".
 
-De basis is LIMINAL beta 0.2 (de Morphic-engine, de speelmodellen en BLE MIDI). Daarop komen de folio's.
+De basis is LIMINAL beta 0.2 (het platform, de klankmotor en BLE MIDI). Daarop komen de folio's; de rest van LIMINAL
+(zijn klanken, speelmodellen, modi, beeldwerelden en SYNAPTIC) is eruit.
 
 ## Installeren
 
 - Download `voynich-codex.fwsc` of `voynich-codex-ble.fwsc` van de GitHub-release (pre-release) of uit een
   Actions-run.
-- `voynich-codex.fwsc` is zonder Bluetooth. `voynich-codex-ble.fwsc` heeft BLE MIDI en SYNAPTIC (bij het aanzetten
-  staat de radio uit).
+- `voynich-codex.fwsc` is zonder Bluetooth. `voynich-codex-ble.fwsc` heeft BLE MIDI (bij het aanzetten staat de
+  radio uit).
 - Installeren gaat met `python3 tools/fm1_install.py voynich-codex.fwsc`, of via de installatiepagina met "Een VOYNICH
   CODEX-bestand van jezelf".
 - **Probeer een beta eerst op één FM-1, met een FM-1 Transporter bij de hand.** Start hij daarna niet meer, dan krijg
@@ -38,7 +39,7 @@ S** bepaalt hoe ver de stralen uit elkaar liggen:
 | 2 (octaaf) | alleen de oneven stralen: hol, als een klarinet |
 
 **De sequence van 4 noten.** De oscillator onthoudt de laatste vier noten die jij speelt: op het klavier, via USB,
-TRS of BLE. Echo's en noten van andere FM-1's tellen niet mee. Daaruit groeit een sequence van vier stappen, één stap
+TRS of BLE. Daaruit groeit een sequence van vier stappen, één stap
 per 1/8 op het tempo (ALGORITHM). Elke stap moduleert de oscillator:
 
 - **interval → spacing**: het interval van die noot boven de laagste van de vier wordt de spacing (prime = 1,
@@ -106,7 +107,7 @@ heeft, zwijgt:
 | KNOB 4 SPACE | links of rechts |
 
 Positie en spiegeling werken ook op de snaar die al klinkt, dus je kunt harmonischen tijdens het spelen laten
-verdwijnen en terugkomen. De modus is MORPH. Harmonischen boven de helft van de samplefrequentie blijven stil.
+verdwijnen en terugkomen. Harmonischen boven de helft van de samplefrequentie blijven stil.
 
 ### BALNEA — de mens (anatomie)
 
@@ -135,32 +136,28 @@ het de sync op, schuiven de all-pass-filters mee en zwelt het volume een beetje.
 | KNOB 4 TENSION | de **spieren aanspannen**: het hart klopt harder, meer kruismodulatie, nauwere vaten |
 
 Bij BALNEA zijn er geen RHYTHM-pulsen, geen vibrato en geen SPACE-knop: die knoppen zijn hier het lichaam. Het hart
-geeft het ritme. De modus is MORPH, dus klinkende noten volgen de knoppen.
+geeft het ritme.
 
 ## Bediening
 
 | Knop | Wat |
 | --- | --- |
-| Toetsen | spelen (via het speelmodel) |
+| Toetsen | spelen: een gewoon klavier (27 toetsen) |
 | OCT- / OCT+ | octaaf (-3 .. +3) |
 | PRESETS | de folio: HERBARIUM, ASTRA, ROSETTA, BALNEA |
-| SELECT | de modus: MATRIX (vast bij de aanslag), MORPH (klinkende noten volgen de knoppen), ECOSYSTEM (noten beïnvloeden elkaar) |
-| KNOB 1 .. 4 | TIMBRE, MOTION, RHYTHM, SPACE |
-| ALGORITHM | tempo, 40 .. 240 BPM (ook de stappen van HERBARIUM) |
-| HOME + ALGORITHM | hoe sterk de koppelingen tussen de dimensies werken |
-| HOME + PRESETS | het speelmodel: KEYS, ORBIT, MYCELIUM, FLUX, TOTEM |
-| HOME + SELECT | de beeldwereld: CONSTELLATION, ORGANISM, TERRAIN |
-| SAVE | bewaart octaaf, folio, modus, niveaus, tempo, koppeling, speelmodel en beeldwereld |
-| GLO | 1× NETWORK (BLE MIDI), 2× SYNAPTIC, 3× terug |
+| KNOB 1 .. 4 | de vier knoppen van de folio (zie hierboven; het scherm toont hun namen) |
+| ALGORITHM | tempo, 40 .. 240 BPM (RHYTHM, de stappen van HERBARIUM, het hart van BALNEA, PLUCK van ROSETTA) |
+| HOME + ALGORITHM | hoe sterk de koppelingen van de folio werken (bijvoorbeeld: hoge noten helderder) |
+| SAVE | bewaart octaaf, folio, de knoppen, tempo en koppeling |
+| GLO | 1× BLE MIDI (NETWORK), 2× terug |
 | MASTER | volume |
 
-**Het scherm.** Boven zie je CODEX met het speelmodel, de modus, de naam van de folio en de vijf dimensies. De bogen
-ertussen zijn de koppelingen. Onder zie je de beeldwereld met de klinkende stemmen, en daaronder noot, octaaf,
-stemmen, tempo, de tweede core en de CPU-belasting.
+Klinkende noten volgen de knoppen: draai je, dan glijden ze in een paar milliseconden naar de nieuwe stand.
 
-**Speelmodellen.** KEYS: een gewoon klavier. ORBIT: de kwintencirkel. MYCELIUM: na elke aanslag groeien drie takken
-(tertsen en kwinten); die tellen niet mee in de sequence van HERBARIUM. FLUX: één glijdende stem. TOTEM: toetsen
-worden blijvende objecten (drone, ritmecel, akkoord).
+**Het scherm.** Boven: VOYNICH CODEX, welke folio (FOLIO 1/4), de naam van de folio en de vijf dimensies met hun
+stand. De bogen ertussen zijn de koppelingen. Onder: elke klinkende stem als een punt (links-rechts de plaats, hoogte
+de noot, grootte het volume, een ring de klankkleur), daaronder noot, octaaf, stemmen, tempo, de tweede core en de
+CPU-belasting.
 
 ## BLE MIDI (voynich-codex-ble.fwsc, GLO 1×)
 
@@ -172,7 +169,7 @@ worden blijvende objecten (drone, ritmecel, akkoord).
 | KNOB 4 LINK | verbinden of verbreken |
 
 Het rode PLAY-lampje brandt als er een BLE-peer verbonden is. Noten via BLE spelen gewoon mee en voeden ook de
-sequence van HERBARIUM. SYNAPTIC (GLO 2×) laat twee FM-1's samenspelen, met dezelfde modi als in LIMINAL beta 0.2.
+sequence van HERBARIUM.
 
 ## Getest en niet getest
 
@@ -186,3 +183,5 @@ sequence van HERBARIUM. SYNAPTIC (GLO 2×) laat twee FM-1's samenspelen, met dez
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **Eruit sinds v0.1.0**: de zeven klanken van LIMINAL en zijn FM-stem, de speelmodellen (ORBIT, MYCELIUM, FLUX,
+  TOTEM), de modi (MATRIX, ECOSYSTEM; het gedrag is nu altijd: noten volgen de knoppen), de beeldwerelden en SYNAPTIC.

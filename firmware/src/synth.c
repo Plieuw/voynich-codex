@@ -1,23 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* LIMINAL: the Morphic engine and the sound (the design documents' MORPHIC ENGINE and MUSICAL ENGINE).
+/* VOYNICH CODEX: the sound (LIMINAL's Morphic engine, the four folios as its oscillators).
  *
- * Five dimensions per note: PITCH (the note), TIMBRE (the folio's oscillator shaped), MOTION
- * (vibrato, or a bounded random walk in CHAOS), RHYTHM (the note pulses at a division of the tempo) and SPACE (its
- * place in the stereo field). A note's value in each dimension is
+ * Five dimensions per note: PITCH (the note), TIMBRE (the folio's oscillator shaped), MOTION (vibrato, or what the
+ * folio makes of it), RHYTHM (the note pulses at a division of the tempo) and SPACE (its place in the stereo field).
+ * A note's value in each dimension is
  *
  *     value[j] = level[j] + coupling x SUM over i of CPL[i][j] x (value[i] - centre)
  *
- * with the levels from KNOB 1..4, PITCH's value the note itself, and CPL the character's coupling matrix (Morphic
- * Coupling: how pitch colours timbre, how timbre moves space, ...). The key's DNA (events.c) says which dimensions
- * the key drives; one it does not drive stays neutral.
- *
- * Modes (SELECT):
- *   MATRIX     a note's dimensions are fixed when it starts: predictable, the plain basis
- *   MORPH      sounding notes follow the knobs and glide to their new values
- *   ECOSYSTEM  MORPH, and the notes act on each other: a new note pulls the sounding ones' timbre towards its own and
- *              pushes them apart in space; the levels drift slowly by themselves (bounded, seeded: repeatable)
- * Characters (PRESETS): the four folios of VOYNICH CODEX (CHARACTERS[]): levels, couplings, envelope, mode, key layout
- * and the oscillator model (OSC_*), which gives TIMBRE and MOTION their meaning per folio.
+ * with the levels from KNOB 1..4, PITCH's value the note itself, and CPL the folio's coupling matrix (how pitch
+ * colours timbre, how timbre moves space, ...). Sounding notes follow the knobs and glide to their new values.
+ * The folios (PRESETS, CHARACTERS[]): levels, couplings, envelope and the oscillator model (OSC_*), which gives the
+ * knobs their meaning per folio.
  *
  *   synth_note_on(note, vel, zones) / synth_note_off(note) / synth_all_off()   (audio ISR: events.c calls them)
  *   synth_render(out, n)                                                       (audio ISR: n <= CTL frames, Q15 L R)
@@ -37,18 +30,13 @@
 enum { D_PITCH, D_TIMBRE, D_MOTION, D_RHYTHM, D_SPACE, ND };
 enum { ZONE_PITCH = 1u << D_PITCH, ZONE_TIMBRE = 1u << D_TIMBRE, ZONE_MOTION = 1u << D_MOTION,
        ZONE_RHYTHM = 1u << D_RHYTHM, ZONE_SPACE = 1u << D_SPACE, ZONE_ALL = 31u };
-enum { MODE_MATRIX, MODE_MORPH, MODE_ECO, NMODES };
-static const char *const MODE_NAME[NMODES] = {"MATRIX", "MORPH", "ECOSYSTEM"};
-enum { LAYOUT_ALL, LAYOUT_SPLIT };               /* which keys drive which dimensions (events.c key_dna) */
 
 typedef struct {
     const char *name;
-    uint8_t mode, layout, motion_chaos;
-    uint8_t ratio_q4;                            /* the modulator's frequency, x 1/16 of the carrier's */
     uint8_t atk, rel;                            /* attack 0..127 (5 ms .. ~1.5 s), release 0..127 (~0.05 .. ~3 s) */
     uint8_t lvl[4];                              /* TIMBRE MOTION RHYTHM SPACE at load */
     int8_t cpl[ND][ND];                          /* from dimension i (row) to j (column), -64..64 */
-    uint8_t osc;                                 /* the oscillator model (OSC_*): a folio of the codex, 0 = PM */
+    uint8_t osc;                                 /* the oscillator model (OSC_*): which folio of the codex */
 } character_t;
 
 /* The oscillator models, one per section of the manuscript (VOYNICH CODEX). The five dimensions keep their roles:
@@ -94,18 +82,18 @@ enum { OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA, NOSC };
 static const character_t CHARACTERS[] = {
     /* the folios of the codex (VOYNICH CODEX), the only sounds: each its own oscillator model (OSC_*) */
     /* HERBARIUM: the plants. Rays from the played notes' sequence; higher notes lusher, timbre sets the wind going */
-    {"HERBARIUM", MODE_MORPH, LAYOUT_ALL, 0, 16, 30, 90, {70, 30, 0, 64},
+    {"HERBARIUM", 30, 90, {70, 30, 0, 64},
      {{0, 16, 0, 0, 30}, {0, 0, 12, 0, 0}, {0}, {0}, {0}}, OSC_HERBARIUM},
     /* ASTRA: the star pages. Entropy to harmony through dividers in series; ENTROPY and DRIFT on KNOB 1 and 2 */
-    {"ASTRA", MODE_MORPH, LAYOUT_ALL, 0, 16, 10, 90, {64, 30, 0, 64},
+    {"ASTRA", 10, 90, {64, 30, 0, 64},
      {{0, 0, 0, 0, 24}}, OSC_ASTRA},
     /* ROSETTA: the rosettes. A mathematical string of 24 modes, struck at k/24 and its mirror; MORPH (the knobs act
      * on the sounding string), no couplings; POSITION 1/5 of the way (5/24), no mirror */
-    {"ROSETTA", MODE_MORPH, LAYOUT_ALL, 0, 16, 0, 70, {23, 64, 0, 64},
+    {"ROSETTA", 0, 70, {23, 64, 0, 64},
      {{0}}, OSC_ROSETTA},
     /* BALNEA: the body. A bloodstream with a heart on the tempo; the knobs are SIZE THICK MERIDIAN TENSION, glided
      * (MORPH), no couplings: each knob the body itself */
-    {"BALNEA", MODE_MORPH, LAYOUT_ALL, 0, 16, 30, 90, {64, 64, 40, 50},
+    {"BALNEA", 30, 90, {64, 64, 40, 50},
      {{0}}, OSC_BALNEA},
 };
 #define CHAR_BOOT 0u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
@@ -164,14 +152,13 @@ static const uint8_t RHYTHM_STEPS[6] = {1, 2, 3, 4, 6, 8};   /* 1/4, 1/8, 1/8T, 
 #define BODY_AP 4u                               /* BALNEA: all-pass stages */
 typedef struct {
     uint8_t stage, note, vel, zones;
-    uint32_t cph, mph, inc;                      /* the carrier's and modulator's phases; the note's increment */
+    uint32_t cph, inc;                           /* the oscillator's phase; the note's increment */
     int32_t env;                                 /* 0 .. ENV_ONE */
     uint32_t age;                                /* when it started (the oldest is stolen) */
     int16_t dim[ND];                             /* its value per dimension now (0..127; PITCH: the note) */
-    int16_t tgt[ND];                             /* where they go (MORPH, ECOSYSTEM: glide there) */
-    int16_t nudge[ND];                           /* ECOSYSTEM: what the other notes did to it */
-    uint32_t lfo_ph, rnd, glide;                 /* glide: the increment FLUX glides to */
-    int32_t walk;                                /* CHAOS: its random walk, Q15 */
+    int16_t tgt[ND];                             /* where they go (they glide there) */
+    uint32_t lfo_ph, rnd;
+    int32_t walk;                                /* ASTRA: the entropy's drift, a random walk, Q15 */
     int32_t gate_g;                              /* RHYTHM: the gate's gain, Q15 */
     /* the folios' oscillators (reset when a voice starts from silence; grow at every note on) */
     uint32_t ph2;                                /* BALNEA's second oscillator */
@@ -191,22 +178,16 @@ static uint32_t c1_blocks;                       /* blocks in which core 1 rende
 /* the block's shared values, settled on core 0 before the split; both cores only read them */
 static struct {
     const character_t *ch;
-    uint8_t mode, coupling;
-    int16_t lvl[ND];                             /* the levels (+ ECOSYSTEM's drift), index by dimension */
+    uint8_t coupling;
+    int16_t lvl[ND];                             /* the levels, index by dimension */
     uint32_t beat0, beat_inc;                    /* the shared beat (RHYTHM's grid) at the block's start, per sample */
     int32_t atk_step, rel_shift;
     int32_t herb_spacing, herb_accent;           /* HERBARIUM: the sequence's step now: spacing Q12, accent Q15 */
     int32_t heart;                               /* BALNEA: the heart now (lub-dub on the beat), 0..32767 */
     uint32_t round;                              /* BALNEA: the meridian's round (a turn every four beats) */
 } blk;
-static uint32_t synth_beat;                      /* the beat's phase (2^32 a beat); every node's RHYTHM on one grid */
-static int32_t beat_nudge;                       /* COLLECTIVE: the phase correction being taken in (audio side) */
-static volatile int32_t beat_req;                /* (main loop -> audio: a new correction, beat_req_n counts them) */
-static volatile uint32_t beat_req_n;
-static uint32_t beat_req_seen;
+static uint32_t synth_beat;                      /* the beat's phase (2^32 a beat): RHYTHM's grid */
 static uint8_t synth_max = NVOICE;               /* the CPU guard (audio.c): voices allowed now, 4..NVOICE */
-static int32_t eco_drift[ND];                    /* ECOSYSTEM: the levels' own slow wander, -24..24 */
-static uint32_t eco_rnd = 0x1234567u, eco_t;
 /* HERBARIUM's sequence: the last four notes played (oldest first from herb_w), the beats counted for its steps */
 static uint8_t herb_mem[4], herb_vel[4], herb_n, herb_w;
 static uint32_t beat_count;                      /* beats since the start (HERBARIUM's steps, BALNEA's meridian) */
@@ -259,43 +240,26 @@ static void voice_targets(voice_t *v)
             if (i != j)
                 c += blk.ch->cpl[i][j] * dev[i];
         x += c * blk.coupling / (64 * 127);
-        x += v->nudge[j];
-        if (!(v->zones >> j & 1u))               /* a dimension the key does not drive: neutral */
+        if (!(v->zones >> j & 1u))               /* a dimension the note does not drive: neutral */
             x = j == D_SPACE ? 64 : 0;
-        if (j == D_RHYTHM && (v->zones & 0x80u) && x < 48)   /* (TOTEM's rhythm cell: it pulses anyway) */
-            x = 48;
         v->tgt[j] = (int16_t)clamp(x, 0, 127);
     }
 }
 
 /* once a block, the voice's own state from its dimensions (on the core that renders it) */
-static void voice_block(voice_t *v, uint32_t *cinc, uint32_t *minc, int32_t *idx, int32_t *pan, uint32_t *steps)
+static void voice_block(voice_t *v, uint32_t *cinc, int32_t *pan, uint32_t *steps)
 {
-    int32_t j, m, dev;
-    if (blk.mode != MODE_MATRIX) {
-        voice_targets(v);
-        for (j = 1; j < ND; j++) {               /* glide: a quarter of the way a block (~3 ms), at least a step */
-            int32_t d = v->tgt[j] - v->dim[j];
-            v->dim[j] += (int16_t)((d + (d > 0 ? 3 : d < 0 ? -3 : 0)) / 4);
-        }
+    int32_t j, dev;
+    voice_targets(v);
+    for (j = 1; j < ND; j++) {                   /* glide: a quarter of the way a block (~3 ms), at least a step */
+        int32_t d = v->tgt[j] - v->dim[j];
+        v->dim[j] += (int16_t)((d + (d > 0 ? 3 : d < 0 ? -3 : 0)) / 4);
     }
     v->lfo_ph += LFO_INC;
-    if (blk.ch->motion_chaos) {                  /* CHAOS: a leaky random walk instead of the sine */
-        v->walk += (int32_t)(lcg(&v->rnd) >> 20) - 2048;
-        v->walk -= v->walk >> 5;
-        m = clamp(v->walk * 8, -32767, 32767);
-    } else
-        m = sine_at(v->lfo_ph);
-    dev = ((m * v->dim[D_MOTION]) / 127 * 947) >> 15;   /* MOTION 127: +- 0.5 semitone (0.0289 x 32768 = 947) */
+    dev = ((sine_at(v->lfo_ph) * v->dim[D_MOTION]) / 127 * 947) >> 15;   /* MOTION 127: +- 0.5 semitone */
     *cinc = v->inc + (uint32_t)(((int64_t)v->inc * dev) >> 15);
-    *minc = (uint32_t)(((uint64_t)*cinc * blk.ch->ratio_q4) >> 4);
-    *idx = v->dim[D_TIMBRE] * 258;               /* 0..32766: up to pi radians */
     *pan = v->dim[D_SPACE] * 258;
     *steps = v->dim[D_RHYTHM] ? RHYTHM_STEPS[(v->dim[D_RHYTHM] - 1) * 6 / 127] : 0u;
-    if (v->glide != v->inc) {                    /* FLUX: the pitch glides (~25 ms) to the new note */
-        int32_t d = (int32_t)(v->glide - v->inc);
-        v->inc += d / 6 ? (uint32_t)(d / 6) : (uint32_t)d;
-    }
 }
 
 /* ---- the folios' oscillators: a block's settings (osc_setup), then one sample (osc_sample) ---- */
@@ -364,6 +328,7 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
     case OSC_ROSETTA: {
         uint32_t k = rosetta_pos(tim), n, st, tms;
         int32_t m = clamp((mot - 64) * 32767 / 63, -32767, 32767), exc[STR_MODES], sum = 0;
+        cinc = *cincp = v->inc;                  /* (no vibrato: MOTION is the mirror here) */
         if (*steps) {                            /* PLUCK: struck again on each step of the tempo's grid */
             st = (uint32_t)(((uint64_t)blk.beat0 * *steps) >> 32) + beat_count * *steps;
             if (st != v->pluck) {
@@ -441,7 +406,7 @@ static inline int32_t body_wave(uint32_t ph, const osc_t *o)
 }
 
 /* the folio's sample (Q15), and its phases moved on */
-static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t minc, int32_t idx)
+static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc)
 {
     int32_t c;
     switch (blk.ch->osc) {
@@ -503,8 +468,6 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
         return clamp(((x + y) >> 1) * o->amp >> 15, -32767, 32767);
     }
     default:
-        (void)minc;
-        (void)idx;
         return 0;
     }
 }
@@ -512,10 +475,10 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
 /* one voice, n frames, added into the buses l, r (Q15 x velocity / 128) */
 static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
 {
-    uint32_t i, cinc, minc, steps, bph = blk.beat0;
-    int32_t idx, pan, g = v->vel + 1;
+    uint32_t i, cinc, steps, bph = blk.beat0;
+    int32_t pan, g = v->vel + 1;
     osc_t o;
-    voice_block(v, &cinc, &minc, &idx, &pan, &steps);
+    voice_block(v, &cinc, &pan, &steps);
     osc_setup(v, &o, &cinc, &pan, &steps);
     for (i = 0; i < n; i++) {
         int32_t c, a, gt;
@@ -533,7 +496,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
                 break;
             }
         }
-        c = osc_sample(v, &o, cinc, minc, idx);
+        c = osc_sample(v, &o, cinc);
         gt = 32767;
         bph += blk.beat_inc;
         if (steps)                               /* RHYTHM: on for the first half of each step of the shared beat */
@@ -562,11 +525,10 @@ static void synth_settle(void)
 {
     uint32_t j, ch = sys.character < NCHAR ? sys.character : 0u, rel;
     blk.ch = &CHARACTERS[ch];
-    blk.mode = sys.mode < NMODES ? sys.mode : MODE_MATRIX;
     blk.coupling = sys.coupling & 127u;
     blk.lvl[D_PITCH] = 64;
     for (j = 1; j < ND; j++)
-        blk.lvl[j] = (int16_t)clamp((int32_t)(sys.lvl[j - 1] & 127u) + (blk.mode == MODE_ECO ? eco_drift[j] : 0), 0, 127);
+        blk.lvl[j] = (int16_t)(sys.lvl[j - 1] & 127u);
     blk.beat_inc = (uint32_t)clamp(sys.bpm, 40, 240) * GATE_PER_BPM;
     blk.beat0 = synth_beat;
     blk.atk_step = ENV_ONE / (220 + blk.ch->atk * blk.ch->atk * 4);   /* ~5 ms .. ~1.5 s */
@@ -628,7 +590,7 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
         voice_t *v = &voice[pick];
         uint32_t j;
         if (v->stage == ST_OFF) {                /* (a voice taken over keeps its phases: no click) */
-            v->cph = v->mph = 0;
+            v->cph = 0;
             v->gate_g = 0;
             v->walk = 0;
             v->ph2 = 0;
@@ -647,45 +609,17 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
         v->note = (uint8_t)note;
         v->vel = (uint8_t)(vel & 127u);
         v->zones = (uint8_t)(zones | ZONE_PITCH);
-        v->inc = v->glide = NOTE_INC[note];
+        v->inc = NOTE_INC[note];
         v->lfo_ph = 0;
         v->rnd = 0x9E3779B9u ^ note * 2654435761u;
-        for (j = 0; j < ND; j++)
-            v->nudge[j] = 0;
         voice_targets(v);
         for (j = 0; j < ND; j++)
             v->dim[j] = v->tgt[j];
         v->stage = ST_ATK;
         v->age = ++voice_clock;
-        if (blk.mode == MODE_ECO)                /* the others hear it: timbre a third of the way to its own, and
-                                                  * pushed away from it in space */
-            for (k = 0; k < NVOICE; k++) {
-                voice_t *o = &voice[k];
-                int32_t d;
-                if (o == v || o->stage == ST_OFF)
-                    continue;
-                o->nudge[D_TIMBRE] = (int16_t)clamp(o->nudge[D_TIMBRE] + (v->dim[D_TIMBRE] - o->dim[D_TIMBRE]) / 3, -48, 48);
-                d = o->dim[D_SPACE] - v->dim[D_SPACE];
-                o->nudge[D_SPACE] = (int16_t)clamp(o->nudge[D_SPACE] + (d >= 0 ? 12 : -12), -48, 48);
-            }
     }
     sys.last_note = (uint8_t)note;
     sys.last_vel = (uint8_t)vel;
-}
-
-/* FLUX: the voice playing `from` glides to `to` (no new attack); 0 = none was playing it */
-static int synth_glide(uint32_t from, uint32_t to)
-{
-    uint32_t k;
-    for (k = 0; k < NVOICE; k++)
-        if (voice[k].note == (from & 127u) && (voice[k].stage == ST_ATK || voice[k].stage == ST_SUS)) {
-            voice[k].note = (uint8_t)(to & 127u);
-            voice[k].glide = NOTE_INC[to & 127u];
-            voice_targets(&voice[k]);            /* (its dimensions follow the new pitch) */
-            sys.last_note = (uint8_t)(to & 127u);
-            return 1;
-        }
-    return 0;
 }
 
 static void synth_note_off(uint32_t note)
@@ -725,16 +659,6 @@ static void synth_render(int32_t *out, uint32_t n)
     int32_t l[CTL], r[CTL];
     uint32_t k, i, busy = 0, own = 0, mask = 0, nv = 0;
     synth_settle();
-    if (blk.mode == MODE_ECO) {                  /* the levels wander by themselves, slowly, within +-24 */
-        if (++eco_t >= 64u) {                    /* (~46 ms) */
-            eco_t = 0;
-            for (k = 1; k < ND; k++) {
-                eco_drift[k] += (int32_t)(lcg(&eco_rnd) >> 30) - 1;   /* -1, 0, +1, +2 .. then pulled back */
-                eco_drift[k] -= eco_drift[k] / 16 + (eco_drift[k] > 0);
-                eco_drift[k] = clamp(eco_drift[k], -24, 24);
-            }
-        }
-    }
     for (i = 0; i < n; i++)
         l[i] = r[i] = 0;
     {   /* the CPU guard lowered the voices: the oldest over the limit let go, quickly */
@@ -786,19 +710,7 @@ static void synth_render(int32_t *out, uint32_t n)
     sys.voices = (uint8_t)nv;
     {
         uint32_t was = synth_beat;
-        synth_beat += n * blk.beat_inc;
-        beat_count += synth_beat < was;          /* (a beat passed: HERBARIUM's steps count them) */
-    }              /* (the beat moves on; COLLECTIVE pulls it in step, an eighth a block) */
-    if (beat_req_n != beat_req_seen) {
-        beat_req_seen = beat_req_n;
-        beat_nudge = beat_req;
-    }
-    if (beat_nudge) {
-        int32_t lim = (int32_t)(n * blk.beat_inc / 8u), d = clamp(beat_nudge, -lim, lim);
-        uint32_t was = synth_beat;
-        synth_beat += (uint32_t)d;
-        beat_count += d > 0 && synth_beat < was;
-        beat_count -= d < 0 && synth_beat > was;
-        beat_nudge -= d;
+        synth_beat += n * blk.beat_inc;          /* (the beat moves on) */
+        beat_count += synth_beat < was;          /* (a beat passed: HERBARIUM's steps, BALNEA's meridian count them) */
     }
 }

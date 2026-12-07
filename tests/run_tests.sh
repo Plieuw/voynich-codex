@@ -87,8 +87,6 @@ mkdir -p "$OUT/ui_ble"
 $CC -DSHOT_BLE -Ibuild/gen -o "$OUT/ui_shot_ble" tests/ui_shot.c -lm
 run "screen, the BLE build: the NETWORK view (PPMs in $OUT/ui_ble)" "$OUT/ui_shot_ble" "$OUT/ui_ble"
 
-$CC -o "$OUT/synaptic_test" tests/synaptic_test.c
-run "SYNAPTIC router: chain, ring, TTL, a node dropping out, failover, malformed frames" "$OUT/synaptic_test"
 
 $CC -Ifirmware/src -o "$OUT/ble_midi_test" tests/ble_midi_test.c
 run "BLE-MIDI codec: timestamp wrap, running status, realtime, malformed input" "$OUT/ble_midi_test"

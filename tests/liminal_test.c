@@ -65,40 +65,6 @@ static int c1_wait(void)
 #include "../firmware/src/events.c"
 #include "../firmware/src/keys.c"
 
-/* SYNAPTIC against a fake peer: its own router (synaptic.c) on the other end of the BLE link */
-static uint8_t ble_ready = 1;
-uint8_t ble_app_status(void) { return ble_ready ? BLE_APP_ST_READY : BLE_APP_ST_OFF; }
-#include "../firmware/src/synaptic.c"
-static sn_node_t fake;                           /* the peer */
-static uint8_t inbox[16][SN_FRAME_MAX];
-static uint32_t inbox_n[16], ib_w, ib_r;
-static int fake_got[SN_NTYPES], fake_notes[128];
-static int fake_tx(void *ctx, uint32_t link, const uint8_t *b, uint32_t n)
-{
-    (void)ctx; (void)link;
-    if (!ble_ready || ib_w - ib_r >= 16u) return -1;
-    memcpy(inbox[ib_w % 16u], b, n);
-    inbox_n[ib_w % 16u] = n;
-    ib_w++;
-    return 0;
-}
-static void fake_deliver(void *ctx, const sn_frame_t *f, uint32_t peer)
-{
-    (void)ctx; (void)peer;
-    fake_got[f->type]++;
-    if (f->type == SN_NOTE_ON) fake_notes[f->p[0]]++;
-}
-int ble_app_sysex_send(const uint8_t *b, uint32_t n) { if (!ble_ready) return -1; sn_rx(&fake, 0, b, n, fm1_ms); return 0; }
-int ble_app_sysex_take(uint8_t *b, uint32_t max)
-{
-    uint32_t n;
-    if (ib_r == ib_w) return 0;
-    n = inbox_n[ib_r % 16u];
-    memcpy(b, inbox[ib_r % 16u], n < max ? n : max);
-    ib_r++;
-    return (int)n;
-}
-#include "../firmware/src/synnet.c"
 
 static int bad;
 static void check(const char *what, int ok)
@@ -132,14 +98,10 @@ static void run_ms(uint32_t ms)
     uint32_t n = ms * FS / 1000u / CTL + 1u;
     while (n--) {
         block();
-        ms_frac += CTL;                          /* (the clock with the audio; the network side every ms) */
+        ms_frac += CTL;                          /* (the clock with the audio) */
         while (ms_frac >= FS / 1000u) {
             ms_frac -= FS / 1000u;
             fm1_ms++;
-            if (syn.send)
-                syn_service();
-            if (fake.send)
-                sn_tick(&fake, fm1_ms);
         }
     }
 }
@@ -177,22 +139,16 @@ static uint32_t measure_hz(uint32_t note)
 }
 
 /* a fixed passage, its output hashed: the same on one core, two, a thread, and a core that stops */
-static uint64_t passage(int mode, uint32_t ch, uint32_t md)
+static uint64_t passage(int mode, uint32_t ch)
 {
     uint64_t h = 1469598103934665603ull;
     uint32_t b, i;
     c1_mode = mode;
     reset();
     sys.character = (uint8_t)ch;
-    sys.mode = (uint8_t)md;
     for (b = 0; b < 4u; b++)
         sys.lvl[b] = CHARACTERS[ch].lvl[b];
-    memset(eco_drift, 0, sizeof eco_drift);
-    eco_rnd = 0x1234567u;
-    eco_t = 0;
     synth_beat = 0;
-    beat_nudge = 0;
-    beat_req_seen = beat_req_n;
     for (b = 0; b < 3000u; b++) {
         if (b == 1200u)
             sys.lvl[0] = 110;                    /* (a knob turned while notes sound) */
@@ -210,7 +166,6 @@ static uint64_t passage(int mode, uint32_t ch, uint32_t md)
     fm1_in.notes = 0;
     c1_mode = 0;
     sys.character = 0;
-    sys.mode = 0;
     sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
     sys.lvl[3] = 64;
     return h;
@@ -238,7 +193,6 @@ static void morphic_tests(void)
     voice_t *v;
     reset();
     sys.character = 0;                           /* (HERBARIUM) RHYTHM 70 -> 1/16 at 120 BPM = 8 a second */
-    sys.mode = MODE_MATRIX;
     sys.lvl[0] = 30; sys.lvl[1] = 0; sys.lvl[2] = 70; sys.lvl[3] = 64;
     sys.coupling = 0;
     synth_note_on(60, 100, ZONE_ALL);
@@ -272,17 +226,14 @@ static void morphic_tests(void)
     sys.lvl[3] = 64;
     synth_kill();
 
-    sys.mode = MODE_MATRIX;                      /* MATRIX keeps a note's values; MORPH follows the knob */
-    sys.lvl[0] = 20;
+    sys.lvl[0] = 20;                             /* a sounding note follows the knob, gliding */
     synth_note_on(60, 100, ZONE_ALL);
-    sys.lvl[0] = 100;
-    run_ms(100);
     v = &voice[0];
-    check("MATRIX: a sounding note keeps its TIMBRE when the knob turns", v->dim[D_TIMBRE] == 20);
-    sys.mode = MODE_MORPH;
+    sys.lvl[0] = 100;
+    run_ms(1);
+    check("a sounding note glides towards the knob's TIMBRE (not at once)", v->dim[D_TIMBRE] > 20 && v->dim[D_TIMBRE] < 100);
     run_ms(100);
-    check("MORPH: it glides to the knob's TIMBRE", v->dim[D_TIMBRE] == 100);
-    sys.mode = MODE_MATRIX;
+    check("... and arrives", v->dim[D_TIMBRE] == 100);
     sys.lvl[0] = 0;
     synth_kill();
 
@@ -300,30 +251,8 @@ static void morphic_tests(void)
     synth_kill();
     sys.coupling = 100;
 
-    sys.character = 0;                           /* ECOSYSTEM: a new note pulls the others' timbre */
-    sys.mode = MODE_ECO;
-    for (k = 0; k < 4u; k++)
-        sys.lvl[k] = CHARACTERS[0].lvl[k];
-    sys.lvl[0] = 40;
-    synth_note_on(48, 100, ZONE_ALL);
-    run_ms(20);
-    sys.lvl[0] = 120;
-    synth_note_on(72, 100, ZONE_ALL);
-    check("ECOSYSTEM: the new note pulls the sounding one's TIMBRE", voice[0].nudge[D_TIMBRE] > 0);
-    {
-        int32_t lo = 0, hi = 0;
-        for (k = 0; k < 2000u; k++) {
-            synth_render(buf, CTL);
-            for (uint32_t j = 1; j < ND; j++) {
-                if (eco_drift[j] < lo) lo = eco_drift[j];
-                if (eco_drift[j] > hi) hi = eco_drift[j];
-            }
-        }
-        check("ECOSYSTEM: the levels drift, within +-24", (lo < 0 || hi > 0) && lo >= -24 && hi <= 24);
-    }
     synth_kill();
     sys.character = 0;
-    sys.mode = MODE_MATRIX;
     sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
     sys.lvl[3] = 64;
     keys_init();
@@ -331,64 +260,18 @@ static void morphic_tests(void)
 
 static void press(uint32_t k) { fm1_in.notes |= 1u << k; run_ms(5); }
 static void lift(uint32_t k) { fm1_in.notes &= ~(1u << k); run_ms(5); }
-static void model_tests(void)
+static void keyboard_tests(void)
 {
     uint32_t k;
     reset();
-    sys.model = PM_ORBIT;                        /* ORBIT: neighbouring keys a fifth apart */
-    run_ms(2);
-    press(0); k = sys.last_note; lift(0);
-    press(1);
-    check("ORBIT: key 0 is F3, key 1 a fifth up (C4)", k == 53u && sys.last_note == 60u);
-    lift(1);
-    press(2);
-    check("... key 2 G3 (folded into the octave)", sys.last_note == 55u);
-    lift(2);
-    run_ms(500);
-    check("... nothing left sounding", held() == 0u);
-
-    sys.model = PM_MYCELIUM;                     /* MYCELIUM: one press, branches later */
-    run_ms(2);
-    press(7);
-    k = sys.ev_count;
-    run_ms(1200);
-    check("MYCELIUM: one press grows three branches (six more events)", sys.ev_count - k == 6u);
-    lift(7);
-    run_ms(800);
-    check("... and they all end", held() == 0u);
-
-    synth_kill();                                /* (the branches' long releases out of the way: FLUX's voice is voice 0) */
-    sys.model = PM_FLUX;                         /* FLUX: one voice, gliding */
-    run_ms(2);
-    press(7);
+    press(0);                                    /* a plain keyboard: the key is the note */
+    k = sys.last_note;
     press(12);
-    check("FLUX: a second key glides the one voice there (no new note)", held() == 1u && sys.last_note == 65u &&
-          voice[0].glide == NOTE_INC[65]);
-    run_ms(100);
-    check("... the pitch arrives", voice[0].inc == NOTE_INC[65]);
+    check("the keys: key 0 is F3, key 12 an octave up (F4); both sound", k == 53u && sys.last_note == 65u && held() == 2u);
+    lift(0);
     lift(12);
-    check("... letting go glides back to the key still held", held() == 1u && voice[0].note == 60u);
-    lift(7);
-    check("... the last one ends it", held() == 0u && ev_held[60] == 0u && ev_held[65] == 0u);
-
-    sys.model = PM_TOTEM;                        /* TOTEM: objects that stay */
-    run_ms(2);
-    press(2); lift(2);
-    check("TOTEM: a low key's drone stays after the key is let go", held() == 1u);
-    press(12); lift(12);
-    {
-        uint32_t j, ok = 0;
-        for (j = 0; j < NVOICE; j++)
-            ok |= voice[j].note == 65u && voice[j].stage != ST_OFF && voice[j].dim[D_RHYTHM] >= 48;
-        check("... a middle key's rhythm cell pulses at RHYTHM 0", held() == 2u && ok);
-    }
-    press(20); lift(20);
-    check("... a top key's chord (three notes)", held() == 5u);
-    press(2); lift(2);
-    check("... pressed again: the drone ends", held() == 4u);
-    sys.model = PM_KEYS;
-    run_ms(5);
-    check("another model: every object ends", held() == 0u);
+    check("... let go, both end", held() == 0u && ev_held[53] == 0u && ev_held[65] == 0u);
+    synth_kill();
 
     sys.character = 0;                           /* the CPU guard: fewer voices allowed, the oldest let go */
     synth_kill();
@@ -408,175 +291,6 @@ static void model_tests(void)
     reset();
 }
 
-static void fake_play(uint32_t type, uint32_t note, uint32_t vel)
-{
-    uint8_t p[3] = {(uint8_t)note, (uint8_t)vel, ZONE_ALL};
-    sn_send(&fake, type, syn.id, p, 3, fm1_ms);
-}
-static void synaptic_tests(void)
-{
-    peer_cfg_t *c;
-    int k;
-    reset();
-    syn_init(0x0123);
-    sn_init(&fake, 0x0456, 1);
-    fake.send = fake_tx;
-    fake.deliver = fake_deliver;
-    fake.link_up[0] = 1;
-    fake.hello[0] = 4; fake.nhello = 1;          /* (it plays DREAM) */
-    run_ms(1500);
-    k = sn_peer_find(&syn, fake.id);
-    check("DUET: the two nodes find each other over the BLE link", k >= 0 && sn_peer_find(&fake, syn.id) >= 0);
-    check("... and this one knows what the peer plays (HELLO: DREAM)", k >= 0 && syn.peer[k].caps[0] == 4);
-    c = syn_cfg((uint32_t)k);
-
-    memset(fake_got, 0, sizeof fake_got);
-    fm1_in.notes = 1u << key_of_c4();
-    run_ms(10);
-    fm1_in.notes = 0;
-    run_ms(10);
-    check("a key here: the peer gets its note on and its note off", fake_got[SN_NOTE_ON] == 1 && fake_got[SN_NOTE_OFF] == 1);
-
-    fake_play(SN_NOTE_ON, 72, 100);
-    run_ms(10);
-    check("the peer's note sounds here (PLAY)", held() == 1u && sys.last_note == 72u);
-    memset(fake_got, 0, sizeof fake_got);
-    run_ms(10);
-    check("... and is never sent back to it (no loop)", fake_got[SN_NOTE_ON] == 0);
-    fake_play(SN_NOTE_OFF, 72, 0);
-    run_ms(10);
-    check("its note off ends it", held() == 0u);
-
-    fake_play(SN_NOTE_ON, 74, 100);
-    run_ms(10);
-    fake.send = 0;                               /* the peer goes silent (no HELLO, nothing) */
-    run_ms(4000);
-    check("the peer gone (no HELLO for 3.5 s): forgotten, its note released", sn_peers(&syn) == 0u && held() == 0u);
-    fake.send = fake_tx;
-    run_ms(1500);
-    k = sn_peer_find(&syn, fake.id);
-    c = syn_cfg((uint32_t)k);
-    check("it comes back: found again", k >= 0);
-
-    c->mode = IM_ECHO;
-    synth_kill();
-    fake_play(SN_NOTE_ON, 60, 100);
-    run_ms(20);
-    check("ECHO: the peer's note sounds at once", sys.last_note == 60u);
-    run_ms(600);                                 /* (a beat at 120 BPM: 500 ms) */
-    check("... and again a beat later, a fifth up", sys.last_note == 67u && held() == 2u);
-    fake_play(SN_NOTE_OFF, 60, 0);
-    run_ms(600);
-    check("... both end when it lets go", held() == 0u);
-
-    c->mode = IM_CALL;
-    synth_kill();
-    memset(fake_got, 0, sizeof fake_got);
-    memset(fake_notes, 0, sizeof fake_notes);
-    fake_play(SN_NOTE_ON, 60, 100); run_ms(150); fake_play(SN_NOTE_OFF, 60, 0); run_ms(50);
-    fake_play(SN_NOTE_ON, 64, 100); run_ms(150); fake_play(SN_NOTE_OFF, 64, 0); run_ms(50);
-    fake_play(SN_NOTE_ON, 67, 100); run_ms(150); fake_play(SN_NOTE_OFF, 67, 0);
-    run_ms(300);
-    check("CALL: the phrase is heard, not played as it comes", held() == 0u && !fake_got[SN_NOTE_ON]);
-    run_ms(1200);
-    check("... then answered, mirrored round its first note (C E G -> C G# F)",
-          fake_notes[60] == 1 && fake_notes[56] == 1 && fake_notes[53] == 1);
-    run_ms(500);
-    check("... the answer ends (no note left sounding)", held() == 0u);
-
-    c->mode = IM_MUTATION;
-    c->influence = 127;
-    sys.lvl[0] = 10;
-    {
-        uint8_t p[6] = {2, 1, 110, 0, 0, 64};
-        sn_send(&fake, SN_LEVELS, syn.id, p, 6, fm1_ms);
-        run_ms(5);
-        check("MUTATION: the peer's TIMBRE pulls ours towards it", sys.lvl[0] > 10u && sys.lvl[0] < 110u);
-        c->mode = IM_GRAFT;
-        sys.character = 0;
-        sn_send(&fake, SN_LEVELS, syn.id, p, 6, fm1_ms);
-        run_ms(5);
-        check("GRAFT: its character worn here (ROSETTA)", sys.character == 2u && sys.lvl[0] == 110u);
-        c->mode = IM_PLAY;
-        run_ms(5);
-        check("... and ours back when GRAFT is off", sys.character == 0u && sys.lvl[0] != 110u);
-    }
-
-    c->mode = IM_FUSION;                         /* FUSION: into the harmony held here */
-    synth_kill();
-    midi_in(1, 0x90, 60, 100);                   /* (C and G held here) */
-    midi_in(1, 0x90, 67, 100);
-    run_ms(5);
-    fake_play(SN_NOTE_ON, 63, 100);              /* (the peer plays D#: nearest held pitch class C or G -> ...) */
-    run_ms(10);
-    check("FUSION: the peer's D#4 joins the C-G held here (moves to C)", sys.last_note == 60u || sys.last_note == 67u);
-    fake_play(SN_NOTE_OFF, 63, 0);
-    run_ms(10);
-    midi_in(1, 0xB0, 123, 0);
-    run_ms(10);
-    check("... and its note off ends the note it was moved to", held() == 0u);
-
-    c->mode = IM_COLLECTIVE;                     /* COLLECTIVE: this node has the higher ID? the lower leads */
-    {
-        uint8_t p[3] = {50, 0, 0};               /* (100 BPM, at the beat) */
-        sys.bpm = 120;
-        sn_send(&fake, SN_BEAT, syn.id, p, 3, fm1_ms);
-        run_ms(5);
-        check("COLLECTIVE: a peer with a higher ID does not lead this one", sys.bpm == 120u);
-        fake.id = 0x0050;                        /* (now the peer's ID is the lowest) */
-        run_ms(1500);
-        k = sn_peer_find(&syn, fake.id);
-        c = syn_cfg((uint32_t)k);
-        c->mode = IM_COLLECTIVE;
-        {
-            uint32_t ph = (synth_beat + 0x40000000u) >> 18;   /* (a quarter beat ahead of ours) */
-            uint8_t q[3] = {50, (uint8_t)(ph >> 7), (uint8_t)(ph & 127u)};
-            uint32_t before = synth_beat;
-            sn_send(&fake, SN_BEAT, syn.id, q, 3, fm1_ms);
-            run_ms(5);
-            (void)before;
-            check("... the lowest ID leads: its tempo taken (100 BPM)", sys.bpm == 100u && syn_led == 1u);
-            run_ms(2500);                        /* (an eighth faster than the beat: a quarter beat in ~2 beats) */
-            check("... and its beat: the phase correction taken in", beat_nudge == 0 && beat_req_seen == beat_req_n);
-        }
-        sys.bpm = 120;
-        c->mode = IM_PLAY;
-    }
-
-    c->recv = SEND_NONE;
-    synth_kill();
-    fake_play(SN_NOTE_ON, 80, 100);
-    run_ms(10);
-    check("RECEIVE NONE: the peer's notes are not taken", held() == 0u);
-    c->recv = SEND_ALL;
-    c->send = SEND_NONE;
-    memset(fake_got, 0, sizeof fake_got);
-    fm1_in.notes = 1u;
-    run_ms(10);
-    fm1_in.notes = 0;
-    run_ms(10);
-    check("SEND NONE: this node's notes stay here", !fake_got[SN_NOTE_ON]);
-    c->send = SEND_ALL;
-
-    {   /* a full ring: note ons dropped, note offs still go in */
-        net_ev_t on = {EV_NOTE_ON, 50, 100, ZONE_ALL, 0, 0, 0}, off = on;
-        uint32_t i, w0;
-        off.type = EV_NOTE_OFF;
-        for (i = 0; i < NETQ; i++)
-            (void)net_push(net_in_q, &ni_w, &ni_r, &on);
-        w0 = ni_w;
-        check("a full ring: no more note ons, but a note off still goes in",
-              net_push(net_in_q, &ni_w, &ni_r, &on) != 0 && net_push(net_in_q, &ni_w, &ni_r, &off) == 0 && ni_w == w0 + 1u);
-        run_ms(50);
-    }
-    keys_panic_req = 1;
-    run_ms(5);
-    fake.send = 0;
-    syn.send = 0;
-    synth_kill();
-}
-
-/* VOYNICH CODEX: the folios' oscillators. A held C4 per folio: sounding, within range, and doing what its page says */
 static uint32_t folio_xings;                     /* (upward zero crossings in the last window) */
 static uint32_t folio_peak;                      /* (the largest sample in the last window) */
 static int64_t folio_window(uint32_t blocks)     /* first-difference energy x 1000 / energy: how bright */
@@ -605,7 +319,6 @@ static void folio_start(uint32_t ch, uint32_t timbre, uint32_t motion)
     uint32_t b;
     reset();
     sys.character = (uint8_t)ch;
-    sys.mode = MODE_MATRIX;
     for (b = 0; b < 4u; b++)
         sys.lvl[b] = CHARACTERS[ch].lvl[b];
     sys.lvl[0] = (uint8_t)timbre;
@@ -625,7 +338,6 @@ static void folio_end(void)
 {
     synth_kill();
     sys.character = 0;
-    sys.mode = 0;
     sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
     sys.lvl[3] = 64;
     sys.coupling = 100;
@@ -989,30 +701,28 @@ int main(int argc, char **argv)
     run_ms(1000);
 
     {
-        uint32_t ch, md, same = 1, same_thr = 1, same_gone = 1, inrange = 1;
-        for (ch = 0; ch < NCHAR; ch++)
-            for (md = 0; md < NMODES; md++) {
-                uint64_t one, two, thr, gone;
-                peak = 0;
-                one = passage(0, ch, md);
-                inrange &= peak <= 32767;
-                two = passage(1, ch, md);
-                thr = passage(2, ch, md);
-                gone = passage(3, ch, md);
-                if (one != two || one != thr || one != gone)
-                    printf("  (%s %s differs)\n", CHARACTERS[ch].name, MODE_NAME[md]);
-                same &= one == two;
-                same_thr &= one == thr;
-                same_gone &= one == gone;
-            }
-        check("every character x mode: two cores bit for bit one core's", same);
-        check("every character x mode: core 1 as a real thread, the same", same_thr);
-        check("every character x mode: core 1 stops answering, the same", same_gone);
-        check("every character x mode: in range", inrange);
+        uint32_t ch, same = 1, same_thr = 1, same_gone = 1, inrange = 1;
+        for (ch = 0; ch < NCHAR; ch++) {
+            uint64_t one, two, thr, gone;
+            peak = 0;
+            one = passage(0, ch);
+            inrange &= peak <= 32767;
+            two = passage(1, ch);
+            thr = passage(2, ch);
+            gone = passage(3, ch);
+            if (one != two || one != thr || one != gone)
+                printf("  (%s differs)\n", CHARACTERS[ch].name);
+            same &= one == two;
+            same_thr &= one == thr;
+            same_gone &= one == gone;
+        }
+        check("every folio: two cores bit for bit one core's", same);
+        check("every folio: core 1 as a real thread, the same", same_thr);
+        check("every folio: core 1 stops answering, the same", same_gone);
+        check("every folio: in range", inrange);
     }
     morphic_tests();
-    model_tests();
-    synaptic_tests();
+    keyboard_tests();
     folio_tests();
     c1_jobs = 0;
     c1_mode = 1;
