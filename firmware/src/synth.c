@@ -348,7 +348,7 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
             lv = lv * tilt >> 15;
         }
         for (k = 0; k < (int32_t)HERB_RAYS; k++)  /* (even loudness however far the rays reach) */
-            o->ramp[k] = (int32_t)((int64_t)o->ramp[k] * 32767 / sum);
+            o->ramp[k] = o->ramp[k] * 32767 / sum;   /* (32-bit: the FM-1's toolchain has no 64-bit division) */
         break;
     }
     case OSC_ASTRA: {
@@ -357,11 +357,11 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         cinc = *cincp = v->inc;                  /* (no vibrato: MOTION is the drift here) */
         v->walk += (int32_t)(lcg(&v->rnd) >> 22) - 512;   /* DRIFT: a slow, leaky random walk of the entropy */
         v->walk -= v->walk >> 8;
-        x = clamp(tim * 258 + (int32_t)((int64_t)clamp(v->walk, -32767, 32767) * mot / 127 / 2), 0, 32767);
+        x = clamp(tim * 258 + clamp(v->walk, -32767, 32767) * mot / 127 / 2, 0, 32767);
         /* the dividers: D = 2^(1 + 7 (1 - x)), 2 .. 256, as fine as whole numbers allow; the clock at most half the
          * sample rate (high notes: fewer dividers) */
         d = (32767 - x) * 7 / 32767;             /* whole octaves of division .. */
-        o->div = (2u << d) + (uint32_t)(((uint64_t)(2u << d) * (uint32_t)(((32767 - x) * 7) % 32767)) / 32767u);   /* .. and between */
+        o->div = (2u << d) + (2u << d) * (uint32_t)(((32767 - x) * 7) % 32767) / 32767u;   /* .. and between */
         dmax = 0x7FFFFFFFu / (cinc ? cinc : 1u);
         if (o->div > dmax)
             o->div = dmax < 2u ? 2u : dmax;
@@ -402,7 +402,7 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         if (sum < 4096)                          /* (a struck node: nothing much rings; not blown up) */
             sum = 4096;
         for (n = 0; n < STR_MODES; n++)
-            o->mamp[n] = (int32_t)((int64_t)exc[n] * v->mdec[n] / sum);
+            o->mamp[n] = exc[n] * (v->mdec[n] >> 1) / (sum >> 1);
         break;
     }
     case OSC_BALNEA: {
@@ -417,10 +417,10 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         o->kq = m < 32767 ? 32767 - m : 0;
         if (o->kq < 2048)                        /* (all but straight: straight, the curve's gain would be huge) */
             o->kq = 0;
-        o->invs = o->kq ? (int32_t)(32767LL * 32768 / sine_at((uint32_t)o->kq * 32767u)) : 32768;
+        o->invs = o->kq ? 1073709056 / sine_at((uint32_t)o->kq * 32767u) : 32768;
         o->w16 = 32768u + (uint32_t)((m > 32767 ? m - 32767 : 0) * 31457 >> 15);   /* the peak: 0.5 .. ~0.98 */
-        o->up_g = (uint32_t)(65534ull * 65536u / o->w16);
-        o->dn_g = (uint32_t)(65534ull * 65536u / (65536u - o->w16));
+        o->up_g = 0xFFFE0000u / o->w16;              /* (65534 x 65536 / w16) */
+        o->dn_g = 0xFFFE0000u / (65536u - o->w16);
         /* the vessels: B synced to A, its ratio 1 (large) .. 4 (small), stretched by the heart */
         o->incb = (uint32_t)(((uint64_t)cinc * (uint32_t)(4096 + (127 - size) * 12288 / 127 + (hp * 2048 >> 15))) >> 12);
         o->xm = tens * 170 + (hp * 8000 >> 15);  /* the cross-modulation: up to ~1/2 turn either way */
@@ -596,7 +596,7 @@ static void synth_settle(void)
         q = p < L ? p : p >= 18350u && p < 18350u + L ? p - 18350u : L;
         if (q < L) {
             h = q < L / 8u ? (int32_t)(q * 32767u / (L / 8u))
-                           : (int32_t)((uint64_t)(L - q) * (L - q) * 32767u / ((uint64_t)(L * 7u / 8u) * (L * 7u / 8u)));
+                           : (int32_t)((((L - q) * 32767u / (L * 7u / 8u)) * ((L - q) * 32767u / (L * 7u / 8u))) >> 15);
             if (p >= 18350u)
                 h = h * 3 / 5;
         }

@@ -132,4 +132,17 @@ else
     echo "== skip the update entry and loader tests (no build/voynich-codex.fwsc: run ./build.sh first)"
 fi
 
+# The FM-1's toolchain has no 64-bit division (__divdi3: the link fails, v0.1.0's first build): none in the firmware
+if command -v clang >/dev/null 2>&1 && [ -f build/gen/ui_fonts.h ]; then
+    no_div64() {
+        clang --target=i386-unknown-none -ffreestanding -O2 -S -emit-llvm -w -Ifirmware/hal -Ifirmware/src -Ibuild/gen \
+            firmware/src/felucca.c -o "$OUT/felucca.ll" || return 1
+        ! awk '/^define/{fn=$0} /(sdiv|udiv|srem|urem) i64/{print "64-bit division in: " fn; bad=1} END{exit !bad}' "$OUT/felucca.ll"
+    }
+    echo "== no 64-bit division in the firmware (the FM-1's toolchain has none)"
+    no_div64 || { fail=1; [ -n "$GITHUB_ACTIONS" ] && echo "::error title=test failed::64-bit division in the firmware"; }
+else
+    echo "== skip the 64-bit division check (needs clang and build/gen: tools/gen_aa_font.py, gen_ui_palettes.py)"
+fi
+
 [ "$fail" = 0 ] && echo "all tests passed" || { echo "SOME TESTS FAILED"; exit 1; }
