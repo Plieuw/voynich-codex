@@ -193,6 +193,22 @@ int main(int argc, char **argv)
             snprintf(name, sizeof name, "3%u_%s", m, MOD_NAME[m]);
             shot(dir, name, 1);
         }
+        {   /* the FX page: each world, a few notes through it */
+            uint32_t f;
+            ui_mod = MOD_FX;
+            for (f = 0; f < NFX; f++) {
+                char name[40];
+                sys.fx_algo = (uint8_t)f;
+                sys.fx[3] = 100;
+                synth_kill();
+                synth_note_on(57, 110, ZONE_ALL);
+                synth_note_on(64, 110, ZONE_ALL);
+                run_ms(500);
+                snprintf(name, sizeof name, "4%u_fx_%s", f, f ? FX_WORLD_NAME[FX_WORLD[f]] : "ATLAS");
+                shot(dir, name, 1);
+            }
+            sys.fx_algo = 0;
+        }
         ui_mod = MOD_OSC;
         pl_n = 0; pl_on = KB_SILENT;
         sys.arp[0] = a0; sys.seq[0] = s0; sys.lfo[1] = l1; sys.vca[3] = v3;

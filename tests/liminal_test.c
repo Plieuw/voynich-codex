@@ -739,6 +739,129 @@ static void module_tests(void)
     reset();
 }
 
+/* the FX atlas: every hybrid bounded and audible; FREEZE holds; the harmonizer shifts; switching fades */
+static int64_t fx_run(uint32_t blocks, uint32_t *xings)
+{
+    int64_t e = 0;
+    int32_t prev = 0;
+    uint32_t b, i;
+    if (xings)
+        *xings = 0;
+    peak = 0;
+    for (b = 0; b < blocks; b++) {
+        block();
+        for (i = 0; i < CTL; i++) {
+            int32_t x = buf[2 * i];
+            e += x < 0 ? -x : x;
+            if (xings && prev < 0 && x >= 0)
+                (*xings)++;
+            prev = x;
+        }
+    }
+    return e / (int64_t)(blocks * CTL);
+}
+static void fx_tests(void)
+{
+    uint32_t a, ok_range = 1, ok_heard = 1, k;
+    uint8_t keep[5] = {sys.fx_algo, sys.fx[0], sys.fx[1], sys.fx[2], sys.fx[3]};
+    int64_t dry;
+    reset();
+    sys.character = 2;                           /* (ROSETTA: a plain string, struck again on the tempo) */
+    for (k = 0; k < 4u; k++)
+        sys.lvl[k] = CHARACTERS[2].lvl[k];
+    sys.lvl[2] = 90;
+    sys.fx_algo = 0;
+    synth_kill();
+    midi_in(1, 0x90, 57, 110); midi_in(1, 0x90, 64, 110);
+    dry = fx_run(1500, 0);
+    for (a = 1; a < NFX; a++) {                  /* each hybrid, MIX full, the knobs half way */
+        int64_t e;
+        sys.fx_algo = (uint8_t)a;
+        sys.fx[0] = 64; sys.fx[1] = 64; sys.fx[2] = 64; sys.fx[3] = 127;
+        synth_kill();
+        midi_in(1, 0x90, 57, 110); midi_in(1, 0x90, 64, 110);
+        e = fx_run(2500, 0);
+        if (peak > 32767 || e <= 0) {
+            printf("  (%s: peak %d, mean %lld)\n", FX_NAME[a], peak, (long long)e);
+            ok_range = 0;
+        }
+        {   /* (audible: the output differs from the dry run of the same notes) */
+            int64_t d = e - dry;
+            if (d < 0) d = -d;
+            if (d * 20 < dry && fx.vis[0] + fx.vis[1] + fx.vis[2] + fx.vis[3] == 0) {
+                printf("  (%s: no difference)\n", FX_NAME[a]);
+                ok_heard = 0;
+            }
+        }
+        midi_in(1, 0xB0, 123, 0);
+    }
+    check("FX: every hybrid at full MIX stays in range and sounds", ok_range && ok_heard);
+    /* INFINITE GARDEN: FREEZE holds the sound after the notes are gone; below FREEZE it dies away */
+    {
+        int64_t held_e[2];
+        uint32_t f;
+        for (f = 0; f < 2u; f++) {
+            sys.fx_algo = FX_GARDEN;
+            sys.fx[0] = 80; sys.fx[1] = 20; sys.fx[2] = f ? 127 : 40; sys.fx[3] = 127;
+            synth_kill();
+            sys.fx[2] = 40;                      /* (in first, then frozen) */
+            midi_in(1, 0x90, 60, 110);
+            fx_run(600, 0);
+            sys.fx[2] = f ? 127 : 40;
+            fx_run(200, 0);
+            midi_in(1, 0x80, 60, 0);
+            midi_in(1, 0xB0, 123, 0);
+            fx_run(4000, 0);                     /* (~3 s later) */
+            held_e[f] = fx_run(300, 0);
+        }
+        check("FX: INFINITE GARDEN's FREEZE holds the sound; without it, it fades", held_e[1] > 50 && held_e[0] * 8 < held_e[1]);
+        check("... and frozen, it stays in range", peak <= 32767);
+    }
+    /* CELESTIAL VOICE: an octave and a twelfth over the note: the wet is higher than the dry */
+    {
+        uint32_t xd, xw;
+        sys.fx_algo = 0;
+        synth_kill();
+        sys.character = 2; sys.lvl[0] = 0; sys.lvl[1] = 64; sys.lvl[2] = 0;
+        midi_in(1, 0x90, 57, 110);
+        fx_run(300, 0);
+        fx_run(800, &xd);
+        sys.fx_algo = FX_CELEST;
+        sys.fx[0] = 127 * 6 / 8 + 2; sys.fx[1] = 10; sys.fx[2] = 0; sys.fx[3] = 127;   /* (+12, +19) */
+        fx_run(300, 0);
+        fx_run(800, &xw);
+        check("FX: CELESTIAL VOICE shifts up (+12 +19: more crossings than the dry note)", xw > xd * 3 / 2);
+        midi_in(1, 0xB0, 123, 0);
+    }
+    /* a switch between hybrids fades: no jump bigger than the sound itself makes */
+    {
+        uint32_t b, i;
+        int32_t prev = 0, jump = 0;
+        sys.fx_algo = FX_CONST;
+        synth_kill();
+        midi_in(1, 0x90, 60, 110);
+        fx_run(500, 0);
+        sys.fx_algo = FX_METAL;
+        for (b = 0; b < 200u; b++) {
+            block();
+            for (i = 0; i < CTL; i++) {
+                int32_t d = buf[2 * i] - prev;
+                jump = (d < 0 ? -d : d) > jump ? (d < 0 ? -d : d) : jump;
+                prev = buf[2 * i];
+            }
+        }
+        check("FX: a switch fades out, clears, fades in (it takes its time, no spike)", fx.algo == FX_METAL && jump < 20000);
+        midi_in(1, 0xB0, 123, 0);
+    }
+    sys.fx_algo = keep[0];
+    for (k = 0; k < 4u; k++)
+        sys.fx[k] = keep[1 + k];
+    sys.character = 0;
+    sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
+    sys.lvl[3] = 64;
+    reset();
+}
+
 int main(int argc, char **argv)
 {
     uint32_t k, hz;
@@ -873,17 +996,20 @@ int main(int argc, char **argv)
         uint32_t ch, same = 1;
         sys.lfo[1] = 90; sys.arp[0] = 100; sys.vca[3] = 80;
         for (ch = 0; ch < NCHAR; ch++) {
-            uint64_t one = passage(0, ch), two = passage(1, ch), thr = passage(2, ch);
+            uint64_t one, two, thr;
+            sys.fx_algo = (uint8_t)(1u + ch * 2u);   /* (and an FX each: CONSTELLATION, CHOIR, METAL, ALCHEMIST) */
+            one = passage(0, ch); two = passage(1, ch); thr = passage(2, ch);
             same &= one == two && one == thr;
         }
-        sys.lfo[1] = 0; sys.arp[0] = 0; sys.vca[3] = 0;
+        sys.lfo[1] = 0; sys.arp[0] = 0; sys.vca[3] = 0; sys.fx_algo = 0;
         reset();
-        check("every folio with LFO, ARP and DRIVE on: two cores bit for bit one core's", same);
+        check("every folio with LFO, ARP, DRIVE and an FX on: two cores bit for bit one core's", same);
     }
     morphic_tests();
     keyboard_tests();
     folio_tests();
     module_tests();
+    fx_tests();
     c1_jobs = 0;
     c1_mode = 1;
     reset();

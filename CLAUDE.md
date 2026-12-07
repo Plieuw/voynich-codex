@@ -43,6 +43,12 @@ lines) gets them back. Before anything goes onto an FM-1:
   not seed HERBARIUM). Pages: SELECT through FOLIO ADSR VCA SEQ ARP LFO, or ENV/SEQ/ARP/LFO; drawings in folio_ui.c.
   Settings: mods[20] appended to the record. Tests: module_tests(). tools/build.py refuses constants in the chip ROM's
   range (0xFFC00000..): angle steps of 2^22 can become such masks, and hex like 0x02000000u trips the MMIO check.
+- The FX atlas (the user's design, 7 Dec, after the Ensoniq DP/4): fx.c, ONE hybrid at a time on ONE shared delay
+  memory (fxbuf, 160 KiB in .pool): blocks = lines, pitch shifter, FDN4, taps, grains, combs, SVF, soft drive; nine
+  hybrids in seven worlds (TIME PITCH SPACE MATTER MUTATION TEXTURE RHYTHM). Runs on core 0 after the voices; a
+  switch fades, clears in steps, fades in; FX_GAIN levels each with the dry. FX page: B_FX / SELECT, PRESETS picks
+  the hybrid, KNOB 4 = MIX; drawings fx_* in folio_ui.c. MIDI CC 16..19 folio knobs, 20..23 FX, 24 the hybrid.
+  Not yet: ADSR/LFO/SEQ routing to FX params, multi-state FX presets. Tests: fx_tests().
 
 # LIMINAL (the basis)
 

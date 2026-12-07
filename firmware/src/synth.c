@@ -708,6 +708,7 @@ static void synth_all_off(void)
             voice[k].stage = ST_REL;
 }
 
+static void fx_reset(void);                      /* (fx.c, below) */
 static void synth_kill(void)                     /* (tests) silence at once */
 {
     uint32_t k;
@@ -726,8 +727,11 @@ static void synth_kill(void)                     /* (tests) silence at once */
         lfo_sh[j] = 0;
     }
     lfo_rnd = 0x51A5u;
+    fx_reset();
     beat_count = 0;
 }
+
+#include "fx.c"                                  /* (the FX atlas: one hybrid on the voices' sum) */
 
 static void synth_render(int32_t *out, uint32_t n)
 {
@@ -775,6 +779,7 @@ static void synth_render(int32_t *out, uint32_t n)
             r[i] += c1_r[i];
         }
     }
+    fx_block(l, r, n);                           /* the FX (core 0, after both cores' voices) */
     {
         int32_t m = sys.master_q12 * (int32_t)(sys.vca[0] & 127u) / 100;   /* VCA LEVEL: 100 is as it was */
         int32_t drive = sys.vca[3] & 127u, k8 = 256 + drive * 6;   /* VCA DRIVE: up to ~4 x into a soft curve */

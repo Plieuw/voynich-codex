@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* VOYNICH CODEX (LIMINAL's basis): what the main loop and the audio interrupt share. Single writer per field:
  *   main loop writes:  octave, master_q12, batt_raw, cpu2, page, character, lvl, bpm, coupling
- *   audio ISR writes:  last_note, last_vel, voices, cpu_q8, ev_count
+ *   audio ISR writes:  last_note, last_vel, voices, cpu_q8, ev_count; and MIDI CC 16..24 (keys.c) lvl, fx, fx_algo:
+ *                      single bytes, a knob turned at the same moment may lose one step
  * Keep it small: every field here is a promise between two threads. */
 static volatile struct {
     int8_t octave;               /* OCT- / OCT+: -3..+3 */
@@ -24,8 +25,10 @@ static volatile struct {
     uint8_t lfo[4];              /* synth.c: RATE DEPTH SPREAD SHAPE, 0..127 (the LFO page: on the folio's knobs) */
     uint8_t arp[4];              /* keys.c: MODE RATE RANGE GATE, 0..127 (the ARP page; MODE 0..15: off) */
     uint8_t seq[4];              /* keys.c: STEPS RATE ACCENT VARIATION, 0..127 (the SEQ page; STEPS 0: off) */
+    uint8_t fx_algo;             /* fx.c: the hybrid playing (FX_*; 0: off; the FX page: PRESETS) */
+    uint8_t fx[4];               /* fx.c: its three knobs and MIX, 0..127 */
 } sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 120, .coupling = 100,
          .lvl = {0, 0, 0, 64},
          .adsr = {10, 40, 127, 80}, .vca = {100, 64, 100, 0}, .lfo = {40, 0, 32, 0}, .arp = {0, 60, 0, 80},
-         .seq = {0, 60, 40, 20},
+         .seq = {0, 60, 40, 20}, .fx_algo = 0, .fx = {64, 50, 50, 50},
          .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0};

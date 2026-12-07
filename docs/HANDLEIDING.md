@@ -144,13 +144,13 @@ geeft het ritme.
 | --- | --- |
 | Toetsen | spelen: een gewoon klavier (27 toetsen) |
 | OCT- / OCT+ | octaaf (-3 .. +3) |
-| PRESETS | de folio: HERBARIUM, ASTRA, ROSETTA, BALNEA |
-| SELECT | bladert door de pagina's: FOLIO, ADSR, VCA, SEQ, ARP, LFO |
-| ENV / SEQ / ARP / LFO | opent die pagina direct; nog eens drukken: terug naar de folio |
+| PRESETS | de folio: HERBARIUM, ASTRA, ROSETTA, BALNEA; op de FX-pagina: de FX-hybride |
+| SELECT | bladert door de pagina's: FOLIO, ADSR, VCA, SEQ, ARP, LFO, FX |
+| ENV / SEQ / ARP / LFO / FX | opent die pagina direct; nog eens drukken: terug naar de folio |
 | KNOB 1 .. 4 | de vier knoppen van de pagina die openstaat (je ziet ze alleen in de tekening) |
 | ALGORITHM | tempo, 40 .. 240 BPM (RHYTHM, de stappen van HERBARIUM, het hart van BALNEA, PLUCK van ROSETTA) |
 | HOME + ALGORITHM | hoe sterk de koppelingen van de folio werken (bijvoorbeeld: hoge noten helderder) |
-| SAVE | bewaart octaaf, folio, alle knoppen (ook van de modules), tempo en koppeling |
+| SAVE | bewaart octaaf, folio, alle knoppen (ook van de modules en de FX), de FX-hybride, tempo en koppeling |
 | GLO | 1× BLE MIDI (NETWORK), 2× terug |
 | MASTER | volume |
 
@@ -229,6 +229,39 @@ Vier gekoppelde LFO's, één op elke knop van de folio (TIMBRE, MOTION, RHYTHM, 
 De tekening: negen verbonden rozetten. Vier ervan zijn de LFO's (hun vorm rond de rand, een punt waar ze nu zijn),
 de middelste hun klok. De verbindingen lichten op met de LFO's.
 
+## FX: de atlas (FX-knop)
+
+Eén FX-hybride tegelijk, zoals een algoritme op de Ensoniq DP/4: elk combineert een paar DSP-blokken die allemaal één
+gedeelde delay-buffer gebruiken (0,9 s stereo). Met PRESETS kies je op de FX-pagina de hybride, met KNOB 1–3 stel je
+hem in en KNOB 4 is steeds MIX (droog → nat). Elke knop glijdt mee zonder sprongen. Wissel je van hybride, dan dooft
+het effect even uit, wordt het geheugen schoongemaakt en komt het nieuwe effect op (samen zo'n 60 ms). Elke hybride
+is ongeveer even luid als het droge signaal.
+
+| Wereld | Hybride | DSP | KNOB 1 | KNOB 2 | KNOB 3 |
+| --- | --- | --- | --- | --- | --- |
+| TIME (f71r–73v) | MOVING CONSTELLATION | multi-tap + stereomodulatie | TIME (1/32 .. 1/4 op het tempo) | FEEDBACK | MOTION (hoe snel de taps door het stereobeeld draaien) |
+| PITCH (f67r–69v) | CELESTIAL VOICE | harmonizer + orbit + delay | INTERVAL (8 paren: -12/+7, +3/+7, +4/+7, +5/+12, +7/+12, -5/+7, +12/+19, +7/+24) | ORBIT (de stemmen draaien om je heen) | DELAY (tijd en terugkoppeling) |
+| SPACE (f85v–86r) | FRACTAL CHOIR | pitch shifting in een FDN | SIZE | PITCH (-12 .. +12 in de terugkoppeling) | DECAY |
+| SPACE | INFINITE GARDEN | freeze + feedback + shimmer | SIZE | SHIMMER (het octaaf erboven in de staart) | FREEZE (boven ~110: alles blijft hangen, er komt niets nieuws bij) |
+| MATTER (f75r–84v) | LIQUID METAL | resonatoren + filter + FDN | TUNE (de resonatoren op de gespeelde noot, -12 .. +12) | DECAY | TONE |
+| MUTATION (f4r, de planten) | BOTANICAL ECHO | granular + multi-tap | DENSITY | GRAIN (grootte) | ECHO |
+| MUTATION | TIME ALCHEMIST | reverse + granular + pitch | REVERSE (hoeveel grains achterstevoren) | PITCH (-12 .. +12) | FREEZE (boven ~110) |
+| TEXTURE (f93r) | ORGANIC SPACE | FDN + formantfilters + drive | VOWEL (U O A E I) | SIZE | DRIVE |
+| RHYTHM (f103r–116v) | FRACTAL ECHO | taps op een sterrenpartituur, elk met zijn eigen halve echo | TIME | FEEDBACK | STARS (hoeveel sterren meedoen) |
+
+**De tekeningen.** Elke wereld heeft zijn eigen beeld en beweging:
+- **TIME**: een draaiende klok met een leeskop per tap; sterren lichten op met de echo's en sporen tonen de feedback.
+- **PITCH**: banen met planeten. De afstand tot het midden is het interval, de plek rond de baan de stereoplek.
+- **SPACE**: rozetten met doorgangen die pulseren. Bij FREEZE staat alles stil en gloeit het; de shimmer zijn opstijgende vonkjes.
+- **MATTER**: bassins met golven (de resonantie). Stroming is de decay, kleur is de toon.
+- **MUTATION**: een plant waarvan de bladeren de grains zijn. Omgekeerde grains hangen naar beneden als wortels, en FREEZE zet de plant stil.
+- **TEXTURE**: vaten, elk een filter. De vulling is de band, de hals de klinker, en DRIVE geeft barsten.
+- **RHYTHM**: een receptenpartituur waarin de sterren de taps zijn en de tekens meelopen.
+- **FX OFF**: de atlas zelf, met de zeven werelden rond de rozetten.
+
+**Modulatie via MIDI**: CC 16–19 zijn de vier knoppen van de folio, CC 20–23 de vier FX-knoppen, CC 24 kiest de
+hybride. Modulatie vanuit de ADSR, LFO en SEQ naar de FX zit er nog niet in (zie hieronder).
+
 ## Het scherm: de folio als levende tekening
 
 Het hele scherm is een tekening naar de bladen van het manuscript, en die leeft mee met wat je speelt. Er staan geen
@@ -267,6 +300,12 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **Nieuw in v0.1.3**: de FX-atlas (negen hybrides in zeven werelden, één gedeelde delay-buffer) en MIDI CC. Op de
+  computer getest: elke hybride blijft binnen bereik en is even luid als droog, FREEZE houdt vast, de harmonizer
+  transponeert echt, wisselen gebeurt zonder klik, en twee cores blijven gelijk met FX aan. Op de FM-1 nog niet: let
+  op de CPU (GLO-pagina), vooral bij FRACTAL CHOIR, INFINITE GARDEN en LIQUID METAL.
+- **Nog niet gebouwd**: ADSR/LFO/SEQ als modulatiebron voor de FX-knoppen (een routeringspagina), en presets die
+  meerdere FX-toestanden bewaren om tussen te morphen.
 - **Nieuw in v0.1.2**: de modules ADSR, VCA, SEQ, ARP en LFO met hun pagina's. Op de computer getest (de envelope,
   de VCA, de LFO's, de ARP- en SEQ-volgorde op het tempo, twee cores gelijk met alles aan); op de FM-1 nog niet.
 - **Nieuw in v0.1.1**: de folio's als tekeningen over het hele scherm. Ook dit is alleen op de computer bekeken;

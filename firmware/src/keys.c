@@ -235,6 +235,15 @@ static void midi_in_block(void)
             play_note(0, s, d1, 0, 0xFFu);
         else if (st == 0xB0u && (d1 == 120u || d1 == 123u))
             ev_note(EV_ALL_OFF, s, 0, 0, 0xFFu);
+        else if (st == 0xB0u && d1 >= 16u && d1 <= 24u) {   /* CC 16..19 the folio's knobs, 20..23 the FX's, 24 the
+                                                  * FX hybrid (VOYNICH CODEX: modulation from outside) */
+            if (d1 < 20u)
+                sys.lvl[d1 - 16u] = (uint8_t)d2;
+            else if (d1 < 24u)
+                sys.fx[d1 - 20u] = (uint8_t)d2;
+            else
+                sys.fx_algo = (uint8_t)(d2 * NFX / 128u);
+        }
     }
     RING_PUBLISH();
 }

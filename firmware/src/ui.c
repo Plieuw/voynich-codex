@@ -6,7 +6,8 @@
  * name when PRESETS turns, SAVED). The NETWORK page (GLO) has the BLE MIDI settings and, below, the numbers: note,
  * octave, voices, tempo, the second core, the audio load, the version.
  * Controls:
- *   PRESETS   the folio (HERBARIUM, ASTRA, ROSETTA, BALNEA): its oscillator, levels, couplings
+ *   PRESETS   the folio (HERBARIUM, ASTRA, ROSETTA, BALNEA): its oscillator, levels, couplings; on the FX page: the
+ *             FX hybrid (fx.c)
  *   KNOB 1..4 the folio's four knobs (TIMBRE, MOTION, RHYTHM, SPACE, or the folio's own meanings), shown only in
  *             the drawing
  *   ALGORITHM the tempo (RHYTHM, the folios' steps and heart); with HOME held: how strongly the couplings act
@@ -55,6 +56,7 @@ typedef struct {
     uint16_t unused_node;                        /* (LIMINAL's SYNAPTIC node, its play model and visual world: no longer */
     uint8_t unused_model, unused_world;          /* used; the record keeps its layout, so older saves still load) */
     uint8_t mods[20];                            /* ADSR VCA SEQ ARP LFO, 4 each (v0.1.2; saved before: the defaults) */
+    uint8_t fx_algo, fx[4];                      /* the FX hybrid and its knobs (v0.1.3) */
 } settings_t;
 
 static void character_load(uint32_t ch)          /* its levels (the knobs then change them) */
@@ -70,13 +72,13 @@ static void character_load(uint32_t ch)          /* its levels (the knobs then c
 
 /* the module pages (VOYNICH CODEX): the folio (OSC), ADSR, VCA, SEQ, ARP, LFO. SELECT turns through them; ENV,
  * SEQ, ARP, LFO open theirs (again: back to the folio). The four knobs act on the page open */
-enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, NMOD };
-static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO"};
+enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, NMOD };
+static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX"};
 static uint8_t ui_mod;
 static volatile uint8_t *mod_knobs(uint32_t m)
 {
     return m == MOD_ADSR ? sys.adsr : m == MOD_VCA ? sys.vca : m == MOD_SEQ ? sys.seq : m == MOD_ARP ? sys.arp :
-           m == MOD_LFO ? sys.lfo : sys.lvl;
+           m == MOD_LFO ? sys.lfo : m == MOD_FX ? sys.fx : sys.lvl;
 }
 
 static void settings_boot(void)          /* power-on, before the audio */
@@ -100,9 +102,14 @@ static void settings_boot(void)          /* power-on, before the audio */
         sys.coupling = s.coupling & 127u;
         for (j = 0; j < 4u; j++)
             sys.lvl[j] = s.lvl[j] & 127u;
-        if (n >= (int)sizeof(settings_t))        /* (the modules: saved since v0.1.2) */
+        if (n >= (int)__builtin_offsetof(settings_t, mods) + 20)   /* (the modules: saved since v0.1.2) */
             for (j = 0; j < 20u; j++)
                 mod_knobs(MOD_ADSR + j / 4u)[j % 4u] = s.mods[j] & 127u;
+        if (n >= (int)__builtin_offsetof(settings_t, fx) + 4) {   /* (the FX: since v0.1.3) */
+            sys.fx_algo = (uint8_t)(s.fx_algo % NFX);
+            for (j = 0; j < 4u; j++)
+                sys.fx[j] = s.fx[j] & 127u;
+        }
     }
     }
 }
@@ -124,6 +131,9 @@ static int settings_save(void)           /* 0 = saved */
             s.lvl[j] = sys.lvl[j];
         for (j = 0; j < 20u; j++)
             s.mods[j] = mod_knobs(MOD_ADSR + j / 4u)[j % 4u];
+        s.fx_algo = sys.fx_algo;
+        for (j = 0; j < 4u; j++)
+            s.fx[j] = sys.fx[j];
     }
     return st_save(OBJ_SETTINGS, &s, sizeof s);
 }
@@ -307,6 +317,8 @@ static void ui_leds(void)
     led_on(nl, panel.btn[sys.page != PAGE_MORPHIC ? B_GLO : B_HOME]);
     if (ble_app_status() == BLE_APP_ST_READY)            /* PLAY (red): a BLE MIDI peer is connected */
         led_on(nl, panel.btn[B_PLAY]);
+    if (ui_mod == MOD_FX || sys.fx_algo)                 /* FX: lit while open or playing */
+        led_on(nl, panel.btn[B_FX]);
     if (ui_mod == MOD_ADSR)                              /* the module page open: its button lit */
         led_on(nl, panel.btn[B_ENV]);
     if (ui_mod == MOD_LFO || (sys.lfo[1] && synth_beat < 0x40000000u))   /* (LFO on: it blinks on the beat) */
@@ -381,19 +393,26 @@ static void ui_input(void)
         }
     }
     if (sys.page == PAGE_MORPHIC && (d = panel_enc(EN_PRESET)) != 0) {
-        character_load((uint32_t)((int32_t)sys.character + NCHAR * 8 + d) % NCHAR);
-        ui_say(CHARACTERS[sys.character].name);
+        if (ui_mod == MOD_FX) {                  /* the FX page: PRESETS chooses the hybrid */
+            sys.fx_algo = (uint8_t)(((int32_t)sys.fx_algo + d + NFX * 8) % NFX);
+            ui_say(FX_NAME[sys.fx_algo]);
+        } else {
+            character_load((uint32_t)((int32_t)sys.character + NCHAR * 8 + d) % NCHAR);
+            ui_say(CHARACTERS[sys.character].name);
+        }
     }
     if (sys.page == PAGE_MORPHIC) {              /* the module pages: SELECT through them, or their own buttons */
-        static const uint8_t BTN[4][2] = {{B_ENV, MOD_ADSR}, {B_SEQ, MOD_SEQ}, {B_ARP, MOD_ARP}, {B_LFO, MOD_LFO}};
+        static const uint8_t BTN[5][2] = {{B_ENV, MOD_ADSR}, {B_SEQ, MOD_SEQ}, {B_ARP, MOD_ARP}, {B_LFO, MOD_LFO},
+                                          {B_FX, MOD_FX}};
         uint32_t was = ui_mod;
         if ((d = panel_enc(EN_SELECT)) != 0)
             ui_mod = (uint8_t)(((int32_t)ui_mod + d + NMOD * 8) % NMOD);
-        for (j = 0; j < 4u; j++)
+        for (j = 0; j < 5u; j++)
             if (pressed & btn_bit(BTN[j][0]))
                 ui_mod = ui_mod == BTN[j][1] ? MOD_OSC : BTN[j][1];
         if (ui_mod != was)
-            ui_say(ui_mod == MOD_OSC ? CHARACTERS[sys.character % NCHAR].name : MOD_NAME[ui_mod]);
+            ui_say(ui_mod == MOD_OSC ? CHARACTERS[sys.character % NCHAR].name :
+                   ui_mod == MOD_FX ? FX_NAME[sys.fx_algo % NFX] : MOD_NAME[ui_mod]);
     }
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them: no words) */
         if ((d = panel_enc(EN_K1 + j)) != 0) {
