@@ -55,6 +55,7 @@
   <details id="own" hidden>
     <summary data-t="ownTitle"></summary>
     <p class="small" data-t="ownText"></p>
+    <p class="small"><a href="https://github.com/Plieuw/voynich-codex/releases" target="_blank" rel="noopener">github.com/Plieuw/voynich-codex/releases</a></p>
     <p><label><span data-t="ownFile"></span><br><input id="own-file" type="file" accept=".fwsc"></label></p>
     <p><button class="sec" id="own-go" disabled data-t="ownGo"></button></p>
   </details>
@@ -69,8 +70,8 @@
 
   <details>
     <summary data-t="aboutTitle"></summary>
-    <p class="small">VOYNICH CODEX: an experimental instrument for the FM-1, a Morphic Keyboard where one key press drives several
-      musical dimensions at once. By plieuwski. Built on Felucca by Leo Kuroshita (@kurogedelic),
+    <p class="small">VOYNICH CODEX: an instrument for the FM-1 played through the folios of the Voynich manuscript (plants, stars,
+      rosettes, the body), each its own oscillator; built on LIMINAL's Morphic Keyboard. By plieuwski. Built on Felucca by Leo Kuroshita (@kurogedelic),
       <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments</a>.
       Font: Inter Tight (The Inter Project Authors, SIL OFL 1.1). The package also holds three JieLi AC79 SDK files,
       uboot.boot, cfg_tool.bin and eq_cfg_hw.bin (JieLi Technology, Apache-2.0).
@@ -94,8 +95,8 @@ const TEXT = {
     risk: "Eigen risico: dit is zelfgemaakte firmware zonder garantie. Volgende versies installeer je op dezelfde manier.",
     brick: "Start de FM-1 na een mislukte installatie niet meer op, dan is herstel mogelijk met",
     ownTitle: "Een VOYNICH CODEX-bestand van jezelf (beta)",
-    ownText: "Een beta is niet op een FM-1 getest. Probeer hem op één FM-1, met een Transporter bij de hand als hij niet meer start.",
-    ownFile: "VOYNICH CODEX .fwsc (uit een GitHub Actions-run)", ownGo: "Dit bestand installeren", ownValid: "Bestand gecontroleerd: ",
+    ownText: "Download voynich-codex-ble.fwsc (met BLE MIDI) of voynich-codex.fwsc van de nieuwste release hieronder en kies het bestand. Een beta is niet op een FM-1 getest: probeer hem op één FM-1, met een Transporter bij de hand als hij niet meer start.",
+    ownFile: "VOYNICH CODEX .fwsc (van de GitHub-release)", ownGo: "Dit bestand installeren", ownValid: "Bestand gecontroleerd: ",
     ownBad: "Geen VOYNICH CODEX-bestand (Felucca) voor de FM-1.",
     norelease: "Er is nog geen release: VOYNICH CODEX is nog niet op een FM-1 getest. Installeer een beta-bestand hieronder, op één FM-1.",
     stockTitle: "Terug naar de officiële firmware (V15)",
@@ -128,8 +129,8 @@ const TEXT = {
     risk: "At your own risk: this is home-made firmware with no warranty. Later versions install the same way.",
     brick: "If an install fails and the FM-1 no longer starts, it can be recovered with",
     ownTitle: "A VOYNICH CODEX file of your own (beta)",
-    ownText: "A beta is untested on an FM-1. Try it on one FM-1, with a Transporter at hand in case it no longer starts.",
-    ownFile: "VOYNICH CODEX .fwsc (from a GitHub Actions run)", ownGo: "Install this file", ownValid: "File checked: ",
+    ownText: "Download voynich-codex-ble.fwsc (with BLE MIDI) or voynich-codex.fwsc from the latest release below and choose the file. A beta is untested on an FM-1: try it on one FM-1, with a Transporter at hand in case it no longer starts.",
+    ownFile: "VOYNICH CODEX .fwsc (from the GitHub release)", ownGo: "Install this file", ownValid: "File checked: ",
     ownBad: "Not a VOYNICH CODEX (Felucca) file for the FM-1.",
     norelease: "No release yet: VOYNICH CODEX has not been tested on an FM-1. Install a beta file below, on one FM-1.",
     stockTitle: "Back to the official firmware (V15)",
