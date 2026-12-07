@@ -430,10 +430,271 @@ static void folio_balnea(uint32_t t)
     }
 }
 
+
+/* ============================================================ the modules ===
+ * Each module page a drawing after the pages chosen for it (the user's selection; the reading as synth controls is
+ * a design, not the drawings' meaning). The knobs and what sounds have their places in it; no numbers. */
+
+/* a figure from the bathing pages: head, body, arms (Q4, s: its size in px) */
+static void fu_figure(int32_t x, int32_t y, int32_t s, int32_t arms, uint16_t c)
+{
+    fu_ellipse(x, y - s * 26, s * 6, s * 6, 12, c);
+    fu_line(x, y - s * 19, x, y, c);
+    fu_line(x, y - s * 16, x - s * 12, y - s * 6 - arms, c);
+    fu_line(x, y - s * 16, x + s * 12, y - s * 6 - arms, c);
+}
+
+/* ADSR, after the bathing pages (f75r - f84v): the envelope as pools and tubes, its own shape. Water pours in (A:
+ * the steeper and wider the stream, the shorter), runs down a tube (D: its length), stands in a pool (S: its water
+ * level) and drains away (R: the drain's length). The voices are figures where their envelope is now */
+static void mod_adsr(uint32_t t)
+{
+    int32_t A = sys.adsr[0], D = sys.adsr[1], S = sys.adsr[2], R = sys.adsr[3], k;
+    int32_t x0 = 14, xa = x0 + 14 + A * 50 / 127, xd = xa + 10 + D * 50 / 127, xs = xd + 46, xr = xs + 10 + R * 56 / 127;
+    int32_t ytop = 40, ybot = 206, ys = ybot - S * (ybot - ytop) / 127;
+    int32_t px[5], py[5];
+    px[0] = x0; py[0] = ybot; px[1] = xa; py[1] = ytop; px[2] = xd; py[2] = ys; px[3] = xs; py[3] = ys;
+    px[4] = xr; py[4] = ybot;
+    for (k = 0; k < 4; k++) {                    /* the tubes along the shape: two walls each */
+        fu_line(px[k] << 4, (py[k] - 3) << 4, px[k + 1] << 4, (py[k + 1] - 3) << 4, T_THEME);
+        fu_line(px[k] << 4, (py[k] + 3) << 4, px[k + 1] << 4, (py[k + 1] + 3) << 4, T_THEME);
+    }
+    fu_ellipse(xa << 4, ytop << 4, 16 << 4, 7 << 4, 24, T_THEME);   /* the top pool (the peak) */
+    fu_ellipse(((xd + xs) / 2) << 4, ys << 4, ((xs - xd) / 2 + 10) << 4, 9 << 4, 28, T_THEME);   /* the sustain pool */
+    fu_ellipse(xr << 4, (ybot + 6) << 4, 18 << 4, 6 << 4, 24, T_MID);   /* where it drains */
+    for (k = 0; k < 7; k++) {                    /* the stream in: wide and fast for a short attack */
+        int32_t w = 1 + (127 - A) / 32, y = ytop + 8 + (k * 22 + (int32_t)(t / (20u + (uint32_t)A))) % 150;
+        if (y < ybot)
+            fu_line((x0 - w + k % 3) << 4, y << 4, (x0 + w + k % 3) << 4, (y + 6) << 4, T_MID);
+    }
+    {   /* the water in the sustain pool, waving */
+        int32_t u, ppx = 0, ppy = 0;
+        for (u = 0; u <= 12; u++) {
+            int32_t x = (xd - 6 + u * (xs - xd + 12) / 12) << 4, y = (ys << 4) + fu_sin(t * 1500000u + (uint32_t)u * 0x20000000u, 20);
+            if (u)
+                fu_line(ppx, ppy, x, y, T_ACCENT);
+            ppx = x;
+            ppy = y;
+        }
+    }
+    for (k = 0; k < (int32_t)NVOICE; k++) {      /* the voices, each where its envelope is */
+        const voice_t *vo = &voice[k];
+        int32_t e = vo->env >> 14, fx, fy;       /* (e 0..1024) */
+        if (vo->stage == ST_OFF)
+            continue;
+        if (vo->stage == ST_ATK) {
+            fx = x0 + (xa - x0) * e / 1024;
+            fy = ybot - (ybot - ytop) * e / 1024;
+        } else if (vo->stage == ST_DEC) {
+            int32_t f = clamp((1024 - e) * 1024 / (1025 - S * 1024 / 127), 0, 1024);
+            fx = xa + (xd - xa) * f / 1024;
+            fy = ytop + (ys - ytop) * f / 1024;
+        } else if (vo->stage == ST_SUS) {
+            fx = xd + 8 + (k * 9) % (xs - xd - 8 > 8 ? xs - xd - 8 : 8);
+            fy = ys;
+        } else {
+            int32_t f = clamp(1024 - e * 1024 / (S * 8 + 8), 0, 1024);
+            fx = xs + (xr - xs) * f / 1024;
+            fy = ys + (ybot - ys) * f / 1024;
+        }
+        fu_figure(fx << 4, (fy - 2) << 4, 8, vo->stage == ST_REL ? 0 : 48, vo->stage == ST_REL ? T_MID : T_TEXT);
+    }
+}
+
+/* VCA, after the pharmacy pages (f88r - f102v): a jar. Its mouth the LEVEL, its body's shape the CURVE (log: full at
+ * the shoulder; exp: a narrow neck over a deep belly), its contents what sounds now; small jars below are the
+ * voices, filled as VELO lets their velocity in; DRIVE makes it overflow */
+static void mod_vca(uint32_t t)
+{
+    int32_t lvl = sys.vca[0], cur = sys.vca[1] - 64, velo = sys.vca[2], drive = sys.vca[3], y, k, sum = 0, loud;
+    int32_t top = 46, bot = 186, mouth = 8 + lvl * 22 / 127, wl[2], fill;
+    uint32_t nv = fu_voices(&sum, &loud);
+    for (y = top; y <= bot; y += 4) {            /* the jar's two sides, from its profile */
+        int32_t f = (y - top) * 1024 / (bot - top);   /* 0 at the mouth .. 1024 at the foot */
+        int32_t lin = 1024, wdt, side;
+        int32_t bell = sine_at((uint32_t)f * 0x00200000u) >> 5;   /* (0 .. 1024 .. 0: the belly) */
+        lin = cur >= 0 ? bell * bell / 1024 * (64 + cur) / 64 : (bell + (1024 - f) / 2) * (64 - cur) / 96;
+        wdt = mouth + lin * (62 - mouth) / 1024;
+        for (side = 0; side < 2; side++) {
+            int32_t x = 120 + (side ? wdt : -wdt);
+            if (y > top)
+                fu_line(wl[side] << 4, (y - 4) << 4, x << 4, y << 4, T_THEME);
+            wl[side] = x;
+        }
+    }
+    fu_ellipse(120 << 4, top << 4, mouth << 4, 3 << 4, 20, T_THEME);   /* the mouth */
+    fu_line((120 - 40) << 4, bot << 4, (120 + 40) << 4, bot << 4, T_THEME);
+    fill = clamp(sum * lvl / 127 * 140 / 512, 0, bot - top);   /* the contents: what sounds now */
+    for (k = 0; k < 9; k++) {                    /* the surface and a few lines of liquid under it */
+        int32_t yy = bot - fill + k * 8, half;
+        if (yy >= bot)
+            break;
+        half = 20 + k * 3;
+        fu_line((120 - half) << 4, (yy << 4) + fu_sin(t * 900000u + (uint32_t)k * 0x30000000u, 24), (120 + half) << 4,
+                (yy << 4) + fu_cos(t * 900000u + (uint32_t)k * 0x30000000u, 24), k ? T_MID : T_ACCENT);
+    }
+    if (drive && fill > (bot - top) * 2 / 3)     /* DRIVE: it overflows down the sides */
+        for (k = 0; k < drive / 16 + 1; k++) {
+            int32_t side = k & 1 ? 1 : -1, yy = top + (int32_t)((t / 12u + (uint32_t)k * 37u) % 120u);
+            fu_dot(120 + side * (mouth + 4 + (yy - top) / 3), yy, 1, T_ACCENT);
+        }
+    for (k = 0; k < (int32_t)NVOICE; k++) {      /* the small jars: the voices, VELO lets their velocity show */
+        const voice_t *vo = &voice[k];
+        int32_t cx = 22 + k * 28, f = 0, g;
+        fu_ellipse(cx << 4, 218 << 4, 9 << 4, 12 << 4, 16, vo->stage == ST_OFF ? T_DIM : T_THEME);
+        if (vo->stage == ST_OFF)
+            continue;
+        g = 128 - velo * (127 - (int32_t)vo->vel) / 127;
+        f = (vo->env >> 16) * g / 128 * 20 / 256;
+        fu_line((cx - 6) << 4, (228 - f) << 4, (cx + 6) << 4, (228 - f) << 4, T_ACCENT);
+    }
+    for (k = 0; k < 2; k++) {                    /* roots beside it, as on the pages */
+        int32_t bx = k ? 214 : 26, j;
+        for (j = 0; j < 4; j++)
+            fu_line(bx << 4, 70 << 4, (bx + (j - 1) * 6 + (k ? -4 : 4)) << 4, (110 + j * 9) << 4, T_MID);
+        fu_ellipse(bx << 4, 62 << 4, 7 << 4, 9 << 4, 14, T_MID);
+    }
+    (void)nv;
+}
+
+/* SEQ, after the recipe pages (f103r - f116r): lines of script, a star in the margin of each: the steps. The star
+ * sounding now lit, red marks for the accents (two: a ratchet), a rest a faint star; the script after it the step's
+ * interval; VARIATION rewrites it as it plays */
+static void mod_seq(uint32_t t)
+{
+    int32_t len = sys.seq[0] >= 8u ? 1 + (sys.seq[0] - 8) * 15 / 119 : 0, k, acc = sys.seq[2];
+    uint32_t steps = RHYTHM_STEPS[(sys.seq[1] & 127u) * 6u / 128u];
+    int32_t now = len ? (int32_t)((beat_count * steps + (uint32_t)(((uint64_t)synth_beat * steps) >> 32)) % (uint32_t)len) : -1;
+    (void)t;
+    for (k = 0; k < 16; k++) {
+        int32_t col = k / 8, row = k % 8, x = 10 + col * 118, y = 22 + row * 27, on = k < len, j, iv = seq_int[k];
+        int32_t s = on ? 4 : 3, w;
+        uint16_t c = !on ? T_DIM : k == now ? T_ACCENT : iv == -128 ? T_MID : T_TEXT;
+        uint32_t h = fu_hash((uint32_t)k * 977u + (uint32_t)(iv + 200) * 31u);
+        fu_line((x - s) << 4, y << 4, (x + s) << 4, y << 4, c);   /* the star */
+        fu_line(x << 4, (y - s) << 4, x << 4, (y + s) << 4, c);
+        fu_line((x - s + 1) << 4, (y - s + 1) << 4, (x + s - 1) << 4, (y + s - 1) << 4, c);
+        fu_line((x - s + 1) << 4, (y + s - 1) << 4, (x + s - 1) << 4, (y - s + 1) << 4, c);
+        if (on && iv != -128 && seq_acc[k] < acc) {   /* the red marks */
+            fu_dot(x + 9, y - 6, 1, T_ACCENT);
+            if (seq_acc[k] < acc / 3)
+                fu_dot(x + 13, y - 6, 1, T_ACCENT);
+        }
+        w = iv == -128 ? 20 : 30 + (iv < 0 ? -iv : iv) * 3;   /* the script: as long as the interval is wide */
+        for (j = 0; j < w; j += 6) {             /* glyphs: loops and strokes, the same each time for the same step */
+            uint32_t g = h >> ((j / 6) % 8 * 4) & 15u;
+            int32_t gx = x + 14 + j, gy = y;
+            uint16_t gc = on ? (k == now ? T_THEME : T_MID) : T_DIM;
+            if (g < 6)
+                fu_ellipse((gx + 2) << 4, gy << 4, 2 << 4, 3 << 4, 8, gc);
+            else if (g < 11)
+                fu_line(gx << 4, (gy + 3) << 4, (gx + 3) << 4, (gy - 4) << 4, gc);
+            else
+                fu_line(gx << 4, (gy - 2) << 4, (gx + 5) << 4, (gy - 2) << 4, gc);
+        }
+        if (k == now && pl_n)                    /* (a line under the one sounding) */
+            fu_line((x + 12) << 4, (y + 8) << 4, (x + 14 + w) << 4, (y + 8) << 4, T_ACCENT);
+    }
+}
+
+/* ARP, after the zodiac pages (f70v - f73v): a circle of twelve segments (the pitch classes), rings out from the
+ * middle for the octaves of RANGE, the notes held marked on it, a hand pointing at the one sounding and turning the
+ * way MODE goes; GATE the lit arc */
+static void mod_arp(uint32_t t)
+{
+    int32_t cx = 120 << 4, cy = 120 << 4, range = 1 + sys.arp[2] * 3 / 127, k, on = sys.arp[0] >= 16u;
+    int32_t mode = on ? (sys.arp[0] - 16) * 5 / 112 : -1;
+    for (k = 0; k < range; k++)
+        fu_ellipse(cx, cy, (44 + k * 22) << 4, (44 + k * 22) << 4, 48, k ? T_TINT : T_THEME);
+    fu_ellipse(cx, cy, 110 << 4, 110 << 4, 64, T_THEME);
+    fu_ellipse(cx, cy, 96 << 4, 96 << 4, 64, T_MID);
+    for (k = 0; k < 12; k++) {                   /* the twelve segments, a small star in each */
+        uint32_t a = (uint32_t)k * (0xFFFFFFFFu / 12u) - 0x40000000u;
+        fu_line(cx + fu_cos(a, 96 << 4), cy + fu_sin(a, 96 << 4), cx + fu_cos(a, 110 << 4), cy + fu_sin(a, 110 << 4), T_MID);
+        {
+            uint32_t m = a + 0xFFFFFFFFu / 24u;
+            int32_t sx = (cx + fu_cos(m, 103 << 4)) >> 4, sy = (cy + fu_sin(m, 103 << 4)) >> 4;
+            fu_line((sx - 2) << 4, sy << 4, (sx + 2) << 4, sy << 4, T_TEXT);
+            fu_line(sx << 4, (sy - 2) << 4, sx << 4, (sy + 2) << 4, T_TEXT);
+        }
+    }
+    fu_ellipse(cx, cy, 16 << 4, 16 << 4, 20, T_ACCENT);   /* the middle */
+    for (k = 0; k < (int32_t)pl_n; k++) {        /* the notes held: their pitch class round, their octave out */
+        uint32_t a = (uint32_t)(pl_held[k] % 12u) * (0xFFFFFFFFu / 12u) - 0x40000000u + 0xFFFFFFFFu / 24u;
+        int32_t r = 44 + (int32_t)((pl_held[k] / 12u) % 4u) * 12;
+        fu_dot((cx + fu_cos(a, r << 4)) >> 4, (cy + fu_sin(a, r << 4)) >> 4, 3, T_TEXT);
+    }
+    if (on && pl_on != KB_SILENT) {              /* the hand, at the note sounding */
+        uint32_t a = (uint32_t)(pl_on % 12u) * (0xFFFFFFFFu / 12u) - 0x40000000u + 0xFFFFFFFFu / 24u;
+        int32_t r = 44 + (int32_t)((pl_on / 12u) % 4u) * 12 + 10, j;
+        uint32_t arc = (1u << 25) + (uint32_t)sys.arp[3] * 0x00200000u;   /* GATE: the arc lit */
+        fu_line(cx, cy, cx + fu_cos(a, r << 4), cy + fu_sin(a, r << 4), T_ACCENT);
+        for (j = 0; j < 8; j++)
+            fu_line(cx + fu_cos(a - arc / 2 + arc / 8 * (uint32_t)j, 110 << 4), cy + fu_sin(a - arc / 2 + arc / 8 * (uint32_t)j, 110 << 4),
+                    cx + fu_cos(a - arc / 2 + arc / 8 * (uint32_t)(j + 1), 110 << 4),
+                    cy + fu_sin(a - arc / 2 + arc / 8 * (uint32_t)(j + 1), 110 << 4), T_ACCENT);
+    }
+    if (on) {                                    /* the way it turns: arrows on the rim */
+        int32_t j;
+        for (j = 0; j < 4; j++) {
+            uint32_t a = (uint32_t)j * 0x40000000u + t * 400000u * (mode == 1 ? 0xFFFFFFFFu : 1u);
+            int32_t dir = mode == 1 ? -1 : 1, ax = cx + fu_cos(a, 118 << 4), ay = cy + fu_sin(a, 118 << 4);
+            if (mode == 2 && (t / 1000u) & 1u)
+                dir = -dir;
+            fu_line(ax, ay, ax + fu_cos(a + (uint32_t)(dir * 0x08000000), 8 << 4) - fu_cos(a, 0), ay + fu_sin(a + (uint32_t)(dir * 0x08000000), 8 << 4), T_MID);
+        }
+    }
+}
+
+/* LFO, after the rosettes foldout (f85v - f86r): nine round places joined by causeways. Four of them are the LFOs
+ * (one on each of the folio's knobs: their shape traced round the rim, a point at the phase now, DEPTH the
+ * excursion); the middle one their clock; the causeways between light with how close their phases run (SPREAD) */
+static void mod_lfo(uint32_t t)
+{
+    static const int16_t P[9][2] = {{120, 120}, {50, 50}, {190, 50}, {190, 190}, {50, 190}, {120, 30}, {210, 120},
+                                    {120, 210}, {30, 120}};
+    int32_t k, depth = sys.lfo[1], shape = sys.lfo[3];
+    for (k = 1; k < 9; k++) {                    /* the causeways */
+        uint16_t c = k <= 4 && depth ? (blk.lfo_val[k - 1] > 16000 ? T_ACCENT : T_MID) : T_TINT;
+        fu_line(P[0][0] << 4, P[0][1] << 4, P[k][0] << 4, P[k][1] << 4, c);
+    }
+    for (k = 5; k < 9; k++)                      /* the four between: rosettes of the phases' spread */
+        fu_ellipse(P[k][0] << 4, P[k][1] << 4, (10 + sys.lfo[2] / 16) << 4, (10 + sys.lfo[2] / 16) << 4, 16, T_TINT);
+    fu_ellipse(P[0][0] << 4, P[0][1] << 4, 18 << 4, 18 << 4, 24, T_ACCENT);   /* the clock */
+    fu_dot(P[0][0] + (fu_cos(lfo_ph[0], 12 << 4) >> 4), P[0][1] + (fu_sin(lfo_ph[0], 12 << 4) >> 4), 2, T_ACCENT);
+    for (k = 0; k < 4; k++) {                    /* the four LFOs */
+        int32_t cx = P[k + 1][0] << 4, cy = P[k + 1][1] << 4, R = 26, i, ppx = 0, ppy = 0, ex = depth * 12 / 127;
+        uint32_t ph0 = lfo_ph[k] + (uint32_t)k * (uint32_t)sys.lfo[2] * (0x40000000u / 127u);
+        for (i = 0; i <= 48; i++) {              /* its shape round the rim */
+            uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 48u);
+            int32_t r = (R << 4) + (lfo_shape(th, (uint32_t)k, (uint32_t)shape) * ex >> 11);
+            int32_t x = cx + fu_cos(th - 0x40000000u, r), y = cy + fu_sin(th - 0x40000000u, r);
+            if (i)
+                fu_line(ppx, ppy, x, y, depth ? T_THEME : T_DIM);
+            ppx = x;
+            ppy = y;
+        }
+        fu_ellipse(cx, cy, 8 << 4, 8 << 4, 12, T_MID);
+        {   /* where it is now */
+            int32_t r = (R << 4) + (blk.lfo_val[k] * ex >> 11);
+            fu_dot((cx + fu_cos(ph0 - 0x40000000u, r)) >> 4, (cy + fu_sin(ph0 - 0x40000000u, r)) >> 4, 3, T_ACCENT);
+        }
+    }
+    (void)t;
+}
+
 /* the folio playing now, drawn over the whole screen in two strips (the canvas holds 240 x 124 at most) */
 static uint32_t fu_hash_kept[2][CV_NBAND], fu_key_kept[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
 static void folio_scene(uint32_t t)
 {
+    switch (ui_mod) {                            /* (a module page open: its drawing) */
+    case MOD_ADSR: mod_adsr(t); return;
+    case MOD_VCA: mod_vca(t); return;
+    case MOD_SEQ: mod_seq(t); return;
+    case MOD_ARP: mod_arp(t); return;
+    case MOD_LFO: mod_lfo(t); return;
+    default: break;
+    }
     switch (CHARACTERS[sys.character % NCHAR].osc) {
     case OSC_HERBARIUM: folio_herbarium(t); break;
     case OSC_ASTRA: folio_astra(t); break;

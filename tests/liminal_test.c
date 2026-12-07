@@ -106,7 +106,7 @@ static void run_ms(uint32_t ms)
     }
 }
 static uint32_t sounding(void) { uint32_t i, n = 0; for (i = 0; i < NVOICE; i++) n += voice[i].stage != ST_OFF; return n; }
-static uint32_t held(void) { uint32_t i, n = 0; for (i = 0; i < NVOICE; i++) n += voice[i].stage == ST_ATK || voice[i].stage == ST_SUS; return n; }
+static uint32_t held(void) { uint32_t i, n = 0; for (i = 0; i < NVOICE; i++) n += ST_HELD(voice[i].stage); return n; }
 static uint32_t key_of_c4(void) { return 60u - KEY_BASE_NOTE; }
 static void reset(void)
 {
@@ -591,6 +591,154 @@ static void folio_tests(void)
     sys.coupling = cp;
 }
 
+/* VOYNICH CODEX's modules: ADSR, VCA, LFO, ARP, SEQ */
+static void module_tests(void)
+{
+    uint8_t keep[20], bpm = sys.bpm;
+    uint32_t k, b;
+    for (k = 0; k < 4u; k++) {
+        keep[k] = sys.adsr[k]; keep[4 + k] = sys.vca[k]; keep[8 + k] = sys.lfo[k];
+        keep[12 + k] = sys.arp[k]; keep[16 + k] = sys.seq[k];
+    }
+    reset();
+    sys.character = 0;
+    sys.bpm = 120;
+    /* ADSR: a quick attack, a decay to the sustain level, held there, then the release */
+    sys.adsr[0] = 0; sys.adsr[1] = 30; sys.adsr[2] = 64; sys.adsr[3] = 30;
+    synth_note_on(60, 127, ZONE_ALL);
+    run_ms(5);
+    check("ADSR: A 0 reaches the top within 5 ms", voice[0].stage == ST_DEC || voice[0].stage == ST_SUS);
+    run_ms(300);
+    check("ADSR: D brings it down to S (64: about half) and holds it", voice[0].stage == ST_SUS &&
+          voice[0].env > ENV_ONE / 2 - ENV_ONE / 16 && voice[0].env < ENV_ONE / 2 + ENV_ONE / 16);
+    sys.adsr[2] = 127;
+    run_ms(200);
+    check("ADSR: S followed while held (127: back up)", voice[0].env > ENV_ONE - ENV_ONE / 16);
+    synth_note_off(60);
+    run_ms(400);
+    check("ADSR: R 30 lets it go within 0.4 s", voice[0].stage == ST_OFF);
+    sys.adsr[0] = 127;
+    synth_note_on(60, 127, ZONE_ALL);
+    run_ms(200);
+    check("ADSR: A 127 is slow (after 0.2 s still rising)", voice[0].stage == ST_ATK && voice[0].env < ENV_ONE / 4);
+    synth_kill();
+    sys.adsr[0] = 10; sys.adsr[1] = 40; sys.adsr[2] = 127; sys.adsr[3] = 40;
+    /* VCA: VELO decides whether velocity counts; LEVEL 0 is silence; DRIVE stays in range */
+    {
+        int32_t pk[2][2];
+        uint32_t v, vv;
+        for (v = 0; v < 2u; v++)
+            for (vv = 0; vv < 2u; vv++) {
+                sys.vca[2] = v ? 127 : 0;
+                synth_kill();
+                synth_note_on(60, vv ? 127 : 20, ZONE_ALL);
+                folio_window(50);
+                folio_window(300);
+                pk[v][vv] = (int32_t)folio_peak;
+            }
+        check("VCA: VELO 0 plays every velocity alike, 127 follows it", abs(pk[0][0] - pk[0][1]) < pk[0][1] / 20 &&
+              pk[1][0] < pk[1][1] / 3);
+        sys.vca[2] = 100;
+        sys.vca[0] = 0;
+        folio_window(300);
+        check("VCA: LEVEL 0 is silence", folio_peak == 0u);
+        sys.vca[0] = 127; sys.vca[3] = 127;
+        for (k = 0; k < NVOICE; k++)
+            synth_note_on(40 + 5 * k, 127, ZONE_ALL);
+        peak = 0;
+        for (b = 0; b < 400u; b++)
+            block();
+        check("VCA: DRIVE 127, LEVEL 127, eight voices: never past the rail", peak <= 32767);
+        sys.vca[0] = 100; sys.vca[3] = 0;
+        synth_kill();
+    }
+    /* LFO: off at DEPTH 0; on, it moves the knobs' levels, the four apart with SPREAD */
+    {
+        int32_t lo = 127, hi = 0, diff = 0;
+        sys.lfo[0] = 100; sys.lfo[1] = 0; sys.lfo[2] = 127; sys.lfo[3] = 0;
+        sys.lvl[0] = 64; sys.lvl[1] = 64;
+        for (b = 0; b < 2000u; b++) {
+            synth_render(buf, CTL);
+            lo = blk.lvl[D_TIMBRE] < lo ? blk.lvl[D_TIMBRE] : lo;
+        }
+        check("LFO: DEPTH 0 leaves the knobs as they are", lo == 64);
+        sys.lfo[1] = 127;
+        lo = 127;
+        for (b = 0; b < 4000u; b++) {
+            synth_render(buf, CTL);
+            lo = blk.lvl[D_TIMBRE] < lo ? blk.lvl[D_TIMBRE] : lo;
+            hi = blk.lvl[D_TIMBRE] > hi ? blk.lvl[D_TIMBRE] : hi;
+            diff |= blk.lvl[D_TIMBRE] != blk.lvl[D_MOTION];
+        }
+        check("LFO: DEPTH 127 swings TIMBRE across its range; SPREAD sets the four apart", lo < 10 && hi > 117 && diff);
+        sys.lfo[1] = 0;
+        sys.lvl[0] = sys.lvl[1] = 0;
+    }
+    /* ARP: C E G held, UP at 1/8 (120 BPM: 4 a second): C E G C E G ..., one step each 1/8; HERBARIUM still hears the
+     * notes played, not the ARP's */
+    {
+        uint32_t seq_ok = 1, n = 0, last = 0xFFu, changes = 0;
+        static const uint8_t WANT[6] = {60, 64, 67, 60, 64, 67};
+        reset();
+        sys.arp[0] = 30; sys.arp[1] = 40; sys.arp[2] = 0; sys.arp[3] = 80;   /* (UP, 1/8, one octave) */
+        synth_beat = 0; beat_count = 0;
+        midi_in(1, 0x90, 64, 100); midi_in(1, 0x90, 60, 100); midi_in(1, 0x90, 67, 100);
+        run_ms(1);
+        check("ARP: the notes held do not sound themselves", held() <= 1u && pl_n == 3u);
+        for (b = 0; b < (uint32_t)FS * 3u / 2u / CTL; b++) {   /* 1.5 s */
+            block();
+            if (pl_on != KB_SILENT && pl_on != last) {
+                if (n < 6u)
+                    seq_ok &= pl_on == WANT[n];
+                n++;
+                changes++;
+            }
+            last = pl_on;
+        }
+        check("ARP: UP plays C E G C E G ... in eighths (6 or 7 in 1.5 s at 120 BPM)", seq_ok && changes >= 6u && changes <= 7u);
+        check("ARP: HERBARIUM's sequence holds the three notes played, not the ARP's", herb_n == 3u);
+        sys.arp[0] = 50;                         /* DOWN */
+        pl_i = 0;
+        run_ms(260);
+        check("ARP: DOWN starts from the top (G)", pl_on == 67u || last == 67u || sys.last_note == 67u);
+        midi_in(1, 0x80, 60, 0); midi_in(1, 0x80, 64, 0); midi_in(1, 0x80, 67, 0);
+        run_ms(600);
+        check("ARP: all let go: it stops, nothing left", pl_n == 0u && pl_on == KB_SILENT && held() == 0u);
+        sys.arp[0] = 0;
+        run_ms(5);
+    }
+    /* SEQ: four steps from the note held, a step an eighth; nothing held: it waits */
+    {
+        uint32_t n = 0, last = 0xFFu, notes_ok = 1;
+        reset();
+        sys.seq[0] = 8 + 3 * 119 / 15 + 1; sys.seq[1] = 40; sys.seq[2] = 0; sys.seq[3] = 0;   /* (4 steps, no accents) */
+        synth_beat = 0; beat_count = 0;
+        run_ms(300);
+        check("SEQ: nothing held, nothing plays", pl_on == KB_SILENT && held() == 0u);
+        midi_in(1, 0x90, 60, 100);
+        for (b = 0; b < (uint32_t)FS * 2u / CTL; b++) {   /* 2 s: 16 steps */
+            block();
+            if (pl_on != KB_SILENT && pl_on != last) {
+                uint32_t st = (beat_count * 2u + (synth_beat >> 31)) % 4u;
+                notes_ok &= seq_int[st] == -128 || pl_on == (uint8_t)(60 + seq_int[st]);
+                n++;
+            }
+            last = pl_on;
+        }
+        check("SEQ: the pattern's steps over the note held, in eighths", notes_ok && n >= 6u && n <= 16u);
+        midi_in(1, 0x80, 60, 0);
+        run_ms(600);
+        check("SEQ: let go: it waits again", pl_on == KB_SILENT && held() == 0u);
+        sys.seq[0] = 0;
+    }
+    for (k = 0; k < 4u; k++) {
+        sys.adsr[k] = keep[k]; sys.vca[k] = keep[4 + k]; sys.lfo[k] = keep[8 + k];
+        sys.arp[k] = keep[12 + k]; sys.seq[k] = keep[16 + k];
+    }
+    sys.bpm = bpm;
+    reset();
+}
+
 int main(int argc, char **argv)
 {
     uint32_t k, hz;
@@ -721,9 +869,21 @@ int main(int argc, char **argv)
         check("every folio: core 1 stops answering, the same", same_gone);
         check("every folio: in range", inrange);
     }
+    {   /* the same with the modules on: the LFO, the ARP, DRIVE (all their state on core 0, before the split) */
+        uint32_t ch, same = 1;
+        sys.lfo[1] = 90; sys.arp[0] = 100; sys.vca[3] = 80;
+        for (ch = 0; ch < NCHAR; ch++) {
+            uint64_t one = passage(0, ch), two = passage(1, ch), thr = passage(2, ch);
+            same &= one == two && one == thr;
+        }
+        sys.lfo[1] = 0; sys.arp[0] = 0; sys.vca[3] = 0;
+        reset();
+        check("every folio with LFO, ARP and DRIVE on: two cores bit for bit one core's", same);
+    }
     morphic_tests();
     keyboard_tests();
     folio_tests();
+    module_tests();
     c1_jobs = 0;
     c1_mode = 1;
     reset();

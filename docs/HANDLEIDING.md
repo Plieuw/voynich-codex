@@ -145,14 +145,89 @@ geeft het ritme.
 | Toetsen | spelen: een gewoon klavier (27 toetsen) |
 | OCT- / OCT+ | octaaf (-3 .. +3) |
 | PRESETS | de folio: HERBARIUM, ASTRA, ROSETTA, BALNEA |
-| KNOB 1 .. 4 | de vier knoppen van de folio (zie hierboven; je ziet ze alleen in de tekening) |
+| SELECT | bladert door de pagina's: FOLIO, ADSR, VCA, SEQ, ARP, LFO |
+| ENV / SEQ / ARP / LFO | opent die pagina direct; nog eens drukken: terug naar de folio |
+| KNOB 1 .. 4 | de vier knoppen van de pagina die openstaat (je ziet ze alleen in de tekening) |
 | ALGORITHM | tempo, 40 .. 240 BPM (RHYTHM, de stappen van HERBARIUM, het hart van BALNEA, PLUCK van ROSETTA) |
 | HOME + ALGORITHM | hoe sterk de koppelingen van de folio werken (bijvoorbeeld: hoge noten helderder) |
-| SAVE | bewaart octaaf, folio, de knoppen, tempo en koppeling |
+| SAVE | bewaart octaaf, folio, alle knoppen (ook van de modules), tempo en koppeling |
 | GLO | 1× BLE MIDI (NETWORK), 2× terug |
 | MASTER | volume |
 
 Klinkende noten volgen de knoppen: draai je, dan glijden ze in een paar milliseconden naar de nieuwe stand.
+
+## De modules: ADSR, VCA, SEQ, ARP, LFO
+
+Naast de folio (de klankbron) zijn er vijf modules die op elke folio werken. Elke module heeft een eigen pagina: een
+levende tekening naar de bladen die bij die functie passen. De folionummers verwijzen naar het manuscript; dat ze
+hier synthesizerbediening voorstellen is een ontwerpkeuze, niet de betekenis van de tekeningen.
+
+### ADSR: groei, bloei, verval, rust (de badfiguren, f75r–f84v)
+
+| Knop | Wat |
+| --- | --- |
+| KNOB 1 A | aanzet: ~2 ms .. ~1,8 s (een folio zet zijn eigen A en R als je hem kiest) |
+| KNOB 2 D | verval naar het sustainniveau: ~3 ms .. ~1,5 s |
+| KNOB 3 S | het niveau zolang je vasthoudt (0 .. vol; draaien werkt ook terwijl je vasthoudt) |
+| KNOB 4 R | uitklinken na loslaten: ~12 ms .. ~3 s |
+
+De tekening is de envelope zelf, als poelen en buizen. Water stroomt in (A: hoe korter, hoe steiler en breder de
+straal), loopt door een buis omlaag (D: de lengte), staat in een poel (S: de waterhoogte) en loopt weg (R: de lengte
+van de afvoer). De stemmen zijn figuren die staan waar hun envelope nu is.
+
+### VCA: openen, sluiten, doorstroming, intensiteit (de apothekerspotten, f88r–f102v)
+
+| Knop | Wat |
+| --- | --- |
+| KNOB 1 LEVEL | het volume (de opening van de pot); 100 is normaal |
+| KNOB 2 CURVE | hoe de envelope het volume opent: 0 log (vol vanaf het begin), 64 lineair, 127 exp (traag, dan snel); de vorm van de pot |
+| KNOB 3 VELO | hoeveel de aanslag uitmaakt (0: elke noot even hard) |
+| KNOB 4 DRIVE | verzadiging: de klank loopt over, warm en vol in plaats van hard te clippen |
+
+De pot vult zich met wat er klinkt. De kleine potjes onderaan zijn de stemmen, en bij DRIVE loopt de pot over.
+
+### SEQ: cycli, herhaling, patronen (de receptenbladen met sterren, f103r–f116r)
+
+| Knop | Wat |
+| --- | --- |
+| KNOB 1 STEPS | 0: uit; daarna 1 tot 16 stappen (sterren) |
+| KNOB 2 RATE | 1/4 tot 1/32 op het tempo |
+| KNOB 3 ACCENT | hoeveel sterren een rood teken krijgen: luid; een deel daarvan dubbel (ratchet) |
+| KNOB 4 VARIATION | per ronde verandert er af en toe een stap: de tekens worden herschreven |
+
+Houd een toets vast: het patroon speelt vanaf die noot (elke ster is een interval erboven of een rust). Laat je los,
+dan wacht de sequencer. De tekening: regels schrift met een ster in de kantlijn per stap. De klinkende ster licht op,
+de rode tekens zijn accenten, en de lengte van het schrift is het interval.
+
+### ARP: vertakkingen, spiralen, opeenvolging (de zodiac-bladen, f70v–f73v)
+
+| Knop | Wat |
+| --- | --- |
+| KNOB 1 MODE | UIT, OP, NEER, AFWISSELEND (op en neer), SPIRAAL (elke ronde één verder), WILLEKEURIG |
+| KNOB 2 RATE | 1/4 tot 1/32 op het tempo |
+| KNOB 3 RANGE | 1 tot 4 octaven |
+| KNOB 4 GATE | hoe lang elke noot klinkt (kort .. bijna gebonden) |
+
+Houd noten vast: de ARP speelt ze, rond de cirkel geordend op toonhoogte. De tekening is een zodiac-cirkel met
+twaalf segmenten (de toonklassen) en ringen voor de octaven. De vastgehouden noten staan erop, een wijzer wijst de
+klinkende aan, en het verlichte boogje is de GATE.
+
+**SEQ en ARP samen**: als STEPS aanstaat, gaat de SEQ voor. Zolang een van beide aanstaat, klinken je toetsen (en
+MIDI-noten) niet zelf. De noten die jij speelt voeden wel de sequence van HERBARIUM; die van de ARP of SEQ niet.
+
+### LFO: golven, periodiciteit, natuurlijke ritmes (het rozettenblad, f85v–f86r)
+
+Vier gekoppelde LFO's, één op elke knop van de folio (TIMBRE, MOTION, RHYTHM, SPACE, of wat de folio ervan maakt).
+
+| Knop | Wat |
+| --- | --- |
+| KNOB 1 RATE | ~0,03 .. ~7 Hz |
+| KNOB 2 DEPTH | 0: uit; 127: tot ±64 op de knop |
+| KNOB 3 SPREAD | zet de vier uit elkaar: hun fasen tot een kwart slag elk, hun snelheden 1 : 1,25 : 1,5 : 1,75 |
+| KNOB 4 SHAPE | morpht van sinus naar driehoek, blok en sample & hold (willekeurig) |
+
+De tekening: negen verbonden rozetten. Vier ervan zijn de LFO's (hun vorm rond de rand, een punt waar ze nu zijn),
+de middelste hun klok. De verbindingen lichten op met de LFO's.
 
 ## Het scherm: de folio als levende tekening
 
@@ -192,6 +267,8 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **Nieuw in v0.1.2**: de modules ADSR, VCA, SEQ, ARP en LFO met hun pagina's. Op de computer getest (de envelope,
+  de VCA, de LFO's, de ARP- en SEQ-volgorde op het tempo, twee cores gelijk met alles aan); op de FM-1 nog niet.
 - **Nieuw in v0.1.1**: de folio's als tekeningen over het hele scherm. Ook dit is alleen op de computer bekeken;
   op de FM-1 kost het tekenen meer tijd dan het oude scherm (alleen het scherm, niet het geluid: dat loopt apart).
 - **Eruit sinds v0.1.0**: de zeven klanken van LIMINAL en zijn FM-stem, de speelmodellen (ORBIT, MYCELIUM, FLUX,

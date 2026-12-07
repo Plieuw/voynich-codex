@@ -37,6 +37,12 @@ lines) gets them back. Before anything goes onto an FM-1:
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.
+- The modules (the user's design, 7 Dec; the folio pages are their choice): ADSR (synth.c ST_DEC, blk.sus), VCA
+  (curve, velocity, level, drive at the master), LFO (four on the folio's knobs, lfo_settle/lfo_advance on core 0),
+  ARP and SEQ (keys.c player_block: notes held are taken, generated ones go through events.c as SRC_GEN, which does
+  not seed HERBARIUM). Pages: SELECT through FOLIO ADSR VCA SEQ ARP LFO, or ENV/SEQ/ARP/LFO; drawings in folio_ui.c.
+  Settings: mods[20] appended to the record. Tests: module_tests(). tools/build.py refuses constants in the chip ROM's
+  range (0xFFC00000..): angle steps of 2^22 can become such masks, and hex like 0x02000000u trips the MMIO check.
 
 # LIMINAL (the basis)
 

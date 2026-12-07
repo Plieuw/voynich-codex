@@ -19,6 +19,13 @@ static volatile struct {
     uint8_t lvl[4];              /* synth.c: the zone levels TIMBRE MOTION RHYTHM SPACE, 0..127 (KNOB 1..4) */
     uint8_t bpm;                 /* synth.c: the RHYTHM zone's tempo, 40..240 (ALGORITHM) */
     uint8_t coupling;            /* synth.c: how strongly the folio's couplings act, 0..127 (HOME + ALGORITHM) */
+    uint8_t adsr[4];             /* synth.c: the envelope A D S R, 0..127 (the ADSR page) */
+    uint8_t vca[4];              /* synth.c: LEVEL CURVE VELO DRIVE, 0..127 (the VCA page) */
+    uint8_t lfo[4];              /* synth.c: RATE DEPTH SPREAD SHAPE, 0..127 (the LFO page: on the folio's knobs) */
+    uint8_t arp[4];              /* keys.c: MODE RATE RANGE GATE, 0..127 (the ARP page; MODE 0..15: off) */
+    uint8_t seq[4];              /* keys.c: STEPS RATE ACCENT VARIATION, 0..127 (the SEQ page; STEPS 0: off) */
 } sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 120, .coupling = 100,
          .lvl = {0, 0, 0, 64},
+         .adsr = {10, 40, 127, 80}, .vca = {100, 64, 100, 0}, .lfo = {40, 0, 32, 0}, .arp = {0, 60, 0, 80},
+         .seq = {0, 60, 40, 20},
          .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0};

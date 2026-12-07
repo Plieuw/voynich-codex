@@ -140,7 +140,8 @@ static const int16_t SINE[257] = {
 };
 
 
-enum { ST_OFF, ST_ATK, ST_SUS, ST_REL };
+enum { ST_OFF, ST_ATK, ST_DEC, ST_SUS, ST_REL };
+#define ST_HELD(st) ((st) == ST_ATK || (st) == ST_DEC || (st) == ST_SUS)   /* (a key or a MIDI note holds it) */
 #define ENV_ONE (1 << 24)
 #define ENV_FLOOR (1 << 10)                      /* below this the voice is off (~-84 dB) */
 #define LFO_INC 15580000u                        /* the vibrato: ~5 Hz, per block of CTL frames */
@@ -181,7 +182,10 @@ static struct {
     uint8_t coupling;
     int16_t lvl[ND];                             /* the levels, index by dimension */
     uint32_t beat0, beat_inc;                    /* the shared beat (RHYTHM's grid) at the block's start, per sample */
-    int32_t atk_step, rel_shift;
+    int32_t atk_step, dec_shift, sus, rel_shift; /* ADSR: attack per sample, decay and release time constants (2^n
+                                                  * samples), the sustain level (of ENV_ONE) */
+    int32_t vca_curve, vca_velo;                 /* VCA: the curve, -64 (log) .. 0 (linear) .. 63 (exp); velocity 0..127 */
+    int32_t lfo_val[4];                          /* LFO: the four LFOs now, Q15 (the drawing shows them too) */
     int32_t herb_spacing, herb_accent;           /* HERBARIUM: the sequence's step now: spacing Q12, accent Q15 */
     int32_t herb_slot;                           /* HERBARIUM: which of herb_mem sounds now (-1: none yet; the screen) */
     int32_t heart;                               /* BALNEA: the heart now (lub-dub on the beat), 0..32767 */
@@ -479,19 +483,28 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc)
 static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
 {
     uint32_t i, cinc, steps, bph = blk.beat0;
-    int32_t pan, g = v->vel + 1;
+    int32_t pan, g = 128 - blk.vca_velo * (127 - (int32_t)v->vel) / 127;   /* (VELO 0: every note the same) */
     osc_t o;
     voice_block(v, &cinc, &pan, &steps);
     osc_setup(v, &o, &cinc, &pan, &steps);
     for (i = 0; i < n; i++) {
         int32_t c, a, gt;
-        if (v->stage == ST_ATK) {
+        if (v->stage == ST_ATK) {                /* ADSR: up to the top ... */
             v->env += blk.atk_step;
             if (v->env >= ENV_ONE) {
                 v->env = ENV_ONE;
+                v->stage = ST_DEC;
+            }
+        } else if (v->stage == ST_DEC) {         /* ... down towards the sustain level (a curve) ... */
+            int32_t d = v->env - blk.sus;
+            v->env -= (d >> blk.dec_shift) + (d > 0);
+            if (v->env <= blk.sus) {
+                v->env = blk.sus;
                 v->stage = ST_SUS;
             }
-        } else if (v->stage == ST_REL) {
+        } else if (v->stage == ST_SUS) {         /* ... held there (it follows the S knob) ... */
+            v->env += (blk.sus - v->env) >> 10;
+        } else if (v->stage == ST_REL) {         /* ... and away when let go */
             v->env -= (v->env >> blk.rel_shift) + 1;
             if (v->env < ENV_FLOOR) {
                 v->env = 0;
@@ -505,7 +518,11 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         if (steps)                               /* RHYTHM: on for the first half of each step of the shared beat */
             gt = bph * steps < 0x80000000u ? 32767 : 0;
         v->gate_g += (gt - v->gate_g) >> 5;
-        a = ((((c * (v->env >> 9)) >> 15) * g) >> 7) * v->gate_g >> 15;
+        {   /* VCA: the envelope through its curve, the velocity as much as VELO says */
+            int32_t e = v->env >> 9, e2 = (e >> 1) * (e >> 1) >> 13;   /* (e Q15; e2 = e^2) */
+            e += blk.vca_curve >= 0 ? (e2 - e) * blk.vca_curve / 63 : (e - e2) * -blk.vca_curve / 64;
+            a = ((((c * e) >> 15) * g) >> 7) * v->gate_g >> 15;
+        }
         l[i] += (a * (32767 - pan)) >> 15;
         r[i] += (a * pan) >> 15;
     }
@@ -523,6 +540,49 @@ static void c1_voices(uint32_t arg)
             voice_render(&voice[k], n, c1_l, c1_r);
 }
 
+/* LFO (the rosettes): four coupled LFOs, one on each of the folio's knobs (TIMBRE MOTION RHYTHM SPACE, or what the
+ * folio makes of them). RATE ~0.03 .. ~7 Hz; DEPTH up to +-64 on the knob; SPREAD sets them apart: their phases a
+ * quarter turn each and their rates 1, 1.25, 1.5, 1.75 times the first at 127; SHAPE morphs sine -> triangle ->
+ * square -> sample-and-hold. On core 0, once a block (synth_render moves it on): both cores read the result */
+static uint32_t lfo_ph[4];
+static int32_t lfo_sh[4];
+static uint32_t lfo_rnd = 0x51A5u;
+static int32_t lfo_shape(uint32_t ph, uint32_t k, uint32_t shape)   /* one LFO's value, Q15 */
+{
+    int32_t w[4], f;
+    uint32_t z;
+    w[0] = sine_at(ph);
+    w[1] = ph < 0x80000000u ? -32767 + (int32_t)(ph >> 15) : 32767 - (int32_t)((ph - 0x80000000u) >> 15);   /* (a triangle) */
+    w[1] = clamp(w[1], -32767, 32767);
+    w[2] = ph < 0x80000000u ? 32767 : -32767;
+    w[3] = lfo_sh[k];
+    z = shape * 3u;                              /* (0 .. 381: which pair, and how far between them) */
+    f = (int32_t)(z % 127u) * 258;
+    z /= 127u;
+    if (z >= 3u)
+        return w[3];
+    return w[z] + (int32_t)((int64_t)(w[z + 1u] - w[z]) * f >> 15);
+}
+static void lfo_settle(void)
+{
+    uint32_t k, depth = sys.lfo[1] & 127u, spread = sys.lfo[2] & 127u, shape = sys.lfo[3] & 127u;
+    for (k = 0; k < 4u; k++) {
+        uint32_t ph = lfo_ph[k] + k * spread * (0x40000000u / 127u);
+        blk.lfo_val[k] = depth ? lfo_shape(ph, k, shape) : 0;
+    }
+}
+static void lfo_advance(uint32_t n)              /* (core 0, after the block) */
+{
+    uint32_t k, r = sys.lfo[0] & 127u, spread = sys.lfo[2] & 127u;
+    uint32_t inc = (93459u << (r / 16u)) / 16u * (16u + r % 16u) * n / CTL;   /* (0.03 Hz x 2^(r / 16), a block) */
+    for (k = 0; k < 4u; k++) {
+        uint32_t was = lfo_ph[k];
+        lfo_ph[k] += inc + inc / 4u * k * spread / 127u;
+        if (lfo_ph[k] < was)                     /* (a round: sample-and-hold takes a new value) */
+            lfo_sh[k] = (int32_t)(lcg(&lfo_rnd) >> 16) - 32768;
+    }
+}
+
 /* the block's shared values from the knobs (core 0, before the split); also at a note on */
 static void synth_settle(void)
 {
@@ -534,9 +594,16 @@ static void synth_settle(void)
         blk.lvl[j] = (int16_t)(sys.lvl[j - 1] & 127u);
     blk.beat_inc = (uint32_t)clamp(sys.bpm, 40, 240) * GATE_PER_BPM;
     blk.beat0 = synth_beat;
-    blk.atk_step = ENV_ONE / (220 + blk.ch->atk * blk.ch->atk * 4);   /* ~5 ms .. ~1.5 s */
-    rel = blk.ch->rel;
-    blk.rel_shift = 10 + (int32_t)(rel * 6u / 127u);   /* time constant ~23 ms .. ~1.5 s */
+    rel = sys.adsr[0] & 127u;                    /* ADSR (the page's knobs; a folio sets them when it is chosen) */
+    blk.atk_step = ENV_ONE / (90 + (int32_t)(rel * rel) * 5);   /* A: ~2 ms .. ~1.8 s */
+    blk.dec_shift = 7 + (sys.adsr[1] & 127u) * 9 / 127;      /* D: time constant ~3 ms .. ~1.5 s */
+    blk.sus = (int32_t)(sys.adsr[2] & 127u) * (ENV_ONE / 127);   /* S: 0 .. the top */
+    blk.rel_shift = 9 + (sys.adsr[3] & 127u) * 8 / 127;      /* R: time constant ~12 ms .. ~3 s */
+    blk.vca_curve = (int32_t)(sys.vca[1] & 127u) - 64;
+    blk.vca_velo = sys.vca[2] & 127u;
+    lfo_settle();
+    for (j = 1; j < ND; j++)                     /* (the LFOs on the four knobs: DEPTH 127 is +-64) */
+        blk.lvl[j] = (int16_t)clamp(blk.lvl[j] + blk.lfo_val[j - 1] * (int32_t)(sys.lfo[1] & 127u) / 65026, 0, 127);
     herb_step();
     {   /* BALNEA's heart: lub at the beat, dub at 0.28 of it, each a quick rise and a falling curve */
         uint32_t p = blk.beat0 >> 16, q, L = 9830u;   /* (0.15 of a beat each) */
@@ -629,7 +696,7 @@ static void synth_note_off(uint32_t note)
 {
     uint32_t k;
     for (k = 0; k < NVOICE; k++)
-        if (voice[k].note == (note & 127u) && (voice[k].stage == ST_ATK || voice[k].stage == ST_SUS))
+        if (voice[k].note == (note & 127u) && ST_HELD(voice[k].stage))
             voice[k].stage = ST_REL;
 }
 
@@ -654,6 +721,11 @@ static void synth_kill(void)                     /* (tests) silence at once */
             voice[k].apx[j] = voice[k].apy[j] = 0;
     }
     herb_n = herb_w = 0;                         /* (HERBARIUM's sequence: empty again) */
+    for (j = 0; j < 4u; j++) {                   /* (the LFOs from the start: runs repeat) */
+        lfo_ph[j] = 0;
+        lfo_sh[j] = 0;
+    }
+    lfo_rnd = 0x51A5u;
     beat_count = 0;
 }
 
@@ -667,11 +739,11 @@ static void synth_render(int32_t *out, uint32_t n)
     {   /* the CPU guard lowered the voices: the oldest over the limit let go, quickly */
         uint32_t busy = 0;
         for (k = 0; k < NVOICE; k++)
-            busy += voice[k].stage == ST_ATK || voice[k].stage == ST_SUS;
+            busy += ST_HELD(voice[k].stage);
         while (busy > synth_max) {
             uint32_t o = NVOICE, a = 0xFFFFFFFFu;
             for (k = 0; k < NVOICE; k++)
-                if ((voice[k].stage == ST_ATK || voice[k].stage == ST_SUS) && voice[k].age < a) {
+                if (ST_HELD(voice[k].stage) && voice[k].age < a) {
                     a = voice[k].age;
                     o = k;
                 }
@@ -704,10 +776,23 @@ static void synth_render(int32_t *out, uint32_t n)
         }
     }
     {
-        int32_t m = sys.master_q12;
+        int32_t m = sys.master_q12 * (int32_t)(sys.vca[0] & 127u) / 100;   /* VCA LEVEL: 100 is as it was */
+        int32_t drive = sys.vca[3] & 127u, k8 = 256 + drive * 6;   /* VCA DRIVE: up to ~4 x into a soft curve */
         for (i = 0; i < n; i++) {                /* (8 voices: +6 dB over one, centred; then MASTER) */
-            out[2u * i] = clamp(((l[i] >> 1) * m) >> 12, -32767, 32767);
-            out[2u * i + 1u] = clamp(((r[i] >> 1) * m) >> 12, -32767, 32767);
+            int32_t x[2], c;
+            x[0] = ((l[i] >> 1) * m) >> 12;
+            x[1] = ((r[i] >> 1) * m) >> 12;
+            for (c = 0; c < 2; c++) {
+                int32_t v = x[c];
+                if (drive) {                     /* v - 4/27 v^3, v up to 1.5: 1.5 lands on 1, smoothly */
+                    int32_t sq, t3;
+                    v = clamp((v * k8) >> 8, -49151, 49151);
+                    sq = (v >> 1) * (v >> 1) >> 13;
+                    t3 = (sq >> 1) * (v >> 1) >> 13;
+                    v -= t3 * 4 / 27;
+                }
+                out[2u * i + (uint32_t)c] = clamp(v, -32767, 32767);
+            }
         }
     }
     sys.voices = (uint8_t)nv;
@@ -716,4 +801,5 @@ static void synth_render(int32_t *out, uint32_t n)
         synth_beat += n * blk.beat_inc;          /* (the beat moves on) */
         beat_count += synth_beat < was;          /* (a beat passed: HERBARIUM's steps, BALNEA's meridian count them) */
     }
+    lfo_advance(n);
 }

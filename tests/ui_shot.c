@@ -106,6 +106,12 @@ static uint32_t fm1_ticks(void) { return 12345u; }
 #include "../firmware/src/synth.c"
 #include "../firmware/src/events.c"
 static void midi_out_event(uint32_t pkt) { (void)pkt; }
+#define MQ 64u                                   /* (keys.c: the MIDI in rings, empty here) */
+static uint32_t midi_in_q[MQ];
+static uint8_t midi_in_source[MQ];
+static volatile uint32_t mi_w, mi_r;
+static volatile uint8_t midi_in_overflow;
+#include "../firmware/src/keys.c"
 #include "../firmware/src/ui.c"
 
 static int32_t abuf_[2 * CTL];
@@ -165,6 +171,31 @@ int main(int argc, char **argv)
         run_ms(300);
         snprintf(name, sizeof name, "%02u_%s", ch + 1u, CHARACTERS[ch].name);
         shot(dir, name, 1);
+    }
+    {   /* the module pages: ADSR VCA SEQ ARP LFO, a few voices sounding, three notes held for the ARP */
+        uint32_t m;
+        uint8_t a0 = sys.arp[0], s0 = sys.seq[0], l1 = sys.lfo[1], v3 = sys.vca[3];
+        sys.seq[0] = 90; sys.lfo[1] = 90; sys.vca[3] = 60;
+        seq_reset();
+        for (m = 1; m < NMOD; m++) {
+            char name[32];
+            ui_mod = (uint8_t)m;
+            synth_kill();
+            pl_n = 3; pl_held[0] = 60; pl_held[1] = 64; pl_held[2] = 79; pl_on = 64;
+            sys.arp[0] = m == MOD_ARP ? 40 : 0;
+            synth_note_on(48, 100, ZONE_ALL);
+            synth_note_on(64, 60, ZONE_ALL);
+            synth_note_on(71, 127, ZONE_ALL);
+            run_ms(m == MOD_ADSR ? 60 : 400);
+            if (m == MOD_ADSR)
+                synth_note_off(71);
+            run_ms(30);
+            snprintf(name, sizeof name, "3%u_%s", m, MOD_NAME[m]);
+            shot(dir, name, 1);
+        }
+        ui_mod = MOD_OSC;
+        pl_n = 0; pl_on = KB_SILENT;
+        sys.arp[0] = a0; sys.seq[0] = s0; sys.lfo[1] = l1; sys.vca[3] = v3;
     }
     enc_steps[panel.enc[EN_K1]] = 5;                        /* a knob turned: its status line */
     ui_input();

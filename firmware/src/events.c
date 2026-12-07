@@ -11,7 +11,7 @@
  * Audio ISR only (keys.c's keys_block calls it once a block): no locking needed. */
 
 enum { EV_NOTE_ON, EV_NOTE_OFF, EV_ALL_OFF };
-enum { SRC_KEY, SRC_USB, SRC_TRS, SRC_BLE };
+enum { SRC_KEY, SRC_USB, SRC_TRS, SRC_BLE, SRC_GEN };   /* GEN: the ARP's and SEQ's notes (keys.c) */
 
 typedef struct {
     uint8_t type, src;
@@ -38,7 +38,8 @@ static void ev_dispatch(const lm_ev_t *e)
             return;
         if (ev_held[e->note] < 255u)
             ev_held[e->note]++;
-        synth_seed(e->note, e->vel);             /* (VOYNICH CODEX: what is played seeds HERBARIUM's sequence) */
+        if (e->src != SRC_GEN)
+            synth_seed(e->note, e->vel);         /* (VOYNICH CODEX: what is played seeds HERBARIUM's sequence) */
         synth_note_on(e->note, e->vel, e->zones);   /* (again while held: the synth takes its own voice over) */
         break;
     case EV_NOTE_OFF:
@@ -67,4 +68,9 @@ static void ev_note(uint32_t type, uint32_t src, uint32_t note, uint32_t vel, ui
     e.key = (uint8_t)key;
     e.zones = ZONE_ALL;
     ev_dispatch(&e);
+}
+
+static void ev_seed(uint32_t note, uint32_t vel)  /* a note the ARP / SEQ took: it still seeds HERBARIUM's sequence */
+{
+    synth_seed(note & 127u, vel & 127u);
 }

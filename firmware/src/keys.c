@@ -27,8 +27,10 @@ static void key_out(uint32_t on, uint32_t note, uint32_t ch)   /* the keys' note
         midi_out_event(0x08u | (0x80u | ch) << 8 | (note & 127u) << 16);
 }
 
+static void pl_all_off(void);
 static void keys_all_off(void)
 {
+    pl_all_off();
     uint32_t k;
     for (k = 0; k < NKEYS; k++)                  /* (the keys' notes end, with their note offs out) */
         if (kb_note[k] != KB_SILENT) {
@@ -37,6 +39,151 @@ static void keys_all_off(void)
             kb_note[k] = KB_SILENT;
         }
     ev_note(EV_ALL_OFF, SRC_KEY, 0, 0, 0xFFu);
+}
+
+/* ------------------------------------------------- the ARP and the SEQ --- */
+/* VOYNICH CODEX's players (the ARP and SEQ pages). While one is on, the notes played (keys and MIDI) are not sounded
+ * themselves: they are held here, and the player plays from them on the tempo's grid, through events.c (SRC_GEN).
+ *   SEQ (on when STEPS > 0; it goes first): a pattern of up to 16 steps, the stars of the recipe pages: each an
+ *       interval over the last note held, or a rest; ACCENT marks steps loud (and some of those doubled: ratchets);
+ *       VARIATION lets a step change each time round. Nothing held: it waits.
+ *   ARP (on when MODE is past OFF): the notes held, ordered round the circle by pitch, over RANGE octaves: UP, DOWN,
+ *       ALT (up and down), SPIRAL (each round one further on), RANDOM. GATE: how long each sounds.
+ * RATE: a quarter .. a 32nd (as RHYTHM). Audio ISR (keys_block), before the block renders: repeatable. */
+#define PL_MAX 16u
+static uint8_t pl_held[PL_MAX], pl_vel[PL_MAX], pl_n;   /* the notes held, in the order played */
+static uint8_t pl_on = KB_SILENT, pl_twice;      /* the note the player sounds now; a ratchet's second hit done */
+static uint32_t pl_last = 0xFFFFFFFFu, pl_i, pl_rnd = 0xA5A5u;
+static int8_t seq_int[16];                       /* the SEQ's pattern: an interval a step (-128: a rest) */
+static uint8_t seq_acc[16];                      /* its marks: 0..127 (under ACCENT: loud; under ACCENT / 3: twice) */
+static const int8_t SEQ_INT[16] = {0, 7, 12, 3, 5, 0, 10, 7, -5, 12, 15, 5, 0, -2, 7, 19};
+static void seq_reset(void)
+{
+    uint32_t k;
+    for (k = 0; k < 16u; k++) {                  /* (the glyphs: always the same page to begin with) */
+        uint32_t h = (k + 1u) * 2654435761u;
+        h ^= h >> 15;
+        seq_int[k] = (h >> 4 & 15u) == 9u ? -128 : SEQ_INT[(k * 5u + (h & 3u)) & 15u];
+        seq_acc[k] = (uint8_t)(h >> 9 & 127u);
+    }
+}
+static int pl_active(void) { return sys.seq[0] >= 8u || sys.arp[0] >= 16u; }
+static void pl_off(void)
+{
+    if (pl_on != KB_SILENT) {
+        ev_note(EV_NOTE_OFF, SRC_GEN, pl_on, 0, 0xFFu);
+        pl_on = KB_SILENT;
+    }
+}
+static void pl_take(uint32_t on, uint32_t note, uint32_t vel)   /* a note played while a player is on */
+{
+    uint32_t k, j;
+    for (k = 0; k < pl_n && pl_held[k] != note; k++) {}
+    if (on) {
+        if (k == pl_n && pl_n < PL_MAX) {
+            pl_held[pl_n] = (uint8_t)note;
+            pl_vel[pl_n++] = (uint8_t)vel;
+        }
+        ev_seed(note, vel);
+    } else if (k < pl_n) {
+        for (j = k; j + 1u < pl_n; j++) {
+            pl_held[j] = pl_held[j + 1u];
+            pl_vel[j] = pl_vel[j + 1u];
+        }
+        pl_n--;
+    }
+}
+static void play_note(uint32_t on, uint32_t src, uint32_t note, uint32_t vel, uint32_t key)   /* keys and MIDI in */
+{
+    if (pl_active()) {
+        pl_take(on, note, vel);
+        if (!on && ev_held[note & 127u] && pl_on != (note & 127u))   /* (sounding from before the player came on) */
+            ev_note(EV_NOTE_OFF, src, note, 0u, key);
+    } else
+        ev_note(on ? EV_NOTE_ON : EV_NOTE_OFF, src, note, on ? vel : 0u, key);
+}
+static int32_t arp_note(uint32_t i)              /* the ARP's i-th note, -1: none */
+{
+    uint8_t s[PL_MAX];
+    uint32_t n = pl_n, k, j, range = 1u + (sys.arp[2] & 127u) * 3u / 127u, L, mode = ((sys.arp[0] & 127u) - 16u) * 5u / 112u, x;
+    if (!n)
+        return -1;
+    for (k = 0; k < n; k++)                      /* (round the circle: by pitch) */
+        s[k] = pl_held[k];
+    for (k = 1; k < n; k++)
+        for (j = k; j > 0 && s[j - 1u] > s[j]; j--) {
+            uint8_t t = s[j];
+            s[j] = s[j - 1u];
+            s[j - 1u] = t;
+        }
+    L = n * range;
+    switch (mode) {
+    case 0: x = i % L; break;                                    /* UP */
+    case 1: x = L - 1u - i % L; break;                           /* DOWN */
+    case 2: x = L > 1u ? i % (2u * L - 2u) : 0u;                 /* ALT */
+        if (x >= L)
+            x = 2u * L - 2u - x;
+        break;
+    case 3: x = (i % L + i / L) % L; break;                      /* SPIRAL: each round one further on */
+    default: x = (lcg(&pl_rnd) >> 16) % L; break;                /* RANDOM */
+    }
+    return clamp((int32_t)s[x % n] + 12 * (int32_t)(x / n), 0, 127);
+}
+static void player_block(void)
+{
+    uint32_t seq = sys.seq[0] >= 8u, rate, steps, pos, frac, gate;
+    if (!pl_active()) {
+        pl_off();
+        pl_n = 0;
+        pl_last = 0xFFFFFFFFu;
+        return;
+    }
+    rate = seq ? sys.seq[1] & 127u : sys.arp[1] & 127u;
+    steps = RHYTHM_STEPS[rate * 6u / 128u];
+    pos = beat_count * steps + (uint32_t)(((uint64_t)synth_beat * steps) >> 32);
+    frac = synth_beat * steps;                   /* (how far into the step, 2^32 a step) */
+    if (pos != pl_last) {                        /* a new step */
+        int32_t note = -1, vel = pl_n ? pl_vel[pl_n - 1u] : 100;
+        pl_last = pos;
+        pl_off();
+        pl_twice = 0;
+        if (seq) {
+            uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u, k = pos % len;
+            if (k == 0u && (lcg(&pl_rnd) >> 25) < (sys.seq[3] & 127u)) {   /* VARIATION: a step changes, each round */
+                uint32_t r = lcg(&pl_rnd), m = (r >> 8) % len;
+                seq_int[m] = (r >> 20 & 15u) == 9u ? -128 : SEQ_INT[(r >> 24) & 15u];
+                seq_acc[m] = (uint8_t)(r >> 13 & 127u);
+            }
+            if (pl_n && seq_int[k] != -128) {
+                note = clamp((int32_t)pl_held[pl_n - 1u] + seq_int[k], 0, 127);
+                vel = seq_acc[k] < (sys.seq[2] & 127u) ? 127 : 80;   /* ACCENT: the red marks */
+            }
+        } else {
+            note = arp_note(pl_i);
+            if (pl_n)
+                pl_i++;
+            else
+                pl_i = 0;
+        }
+        if (note >= 0) {
+            ev_note(EV_NOTE_ON, SRC_GEN, (uint32_t)note, (uint32_t)vel, 0xFFu);
+            pl_on = (uint8_t)note;
+        }
+        return;
+    }
+    gate = seq ? 0xC0000000u : 0x20000000u + (sys.arp[3] & 127u) * (0xD0000000u / 127u);   /* (SEQ 3/4; ARP 1/8 .. 15/16) */
+    if (seq && pl_on != KB_SILENT && !pl_twice && frac >= 0x80000000u) {   /* a ratchet: the step's second hit */
+        uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u, k = pos % len;
+        if (seq_acc[k] < (sys.seq[2] & 127u) / 3u) {
+            uint8_t n = pl_on;
+            pl_off();
+            ev_note(EV_NOTE_ON, SRC_GEN, n, 127u, 0xFFu);
+            pl_on = n;
+        }
+        pl_twice = 1;
+    }
+    if (pl_on != KB_SILENT && frac >= gate && (!seq || pl_twice))
+        pl_off();
 }
 
 static void keyboard_block(void)                 /* the keys: a plain keyboard, the key is the note */
@@ -54,10 +201,10 @@ static void keyboard_block(void)                 /* the keys: a plain keyboard, 
                 continue;
             kb_note[k] = (uint8_t)n;
             kb_ch[k] = (uint8_t)tx;
-            ev_note(EV_NOTE_ON, SRC_KEY, (uint32_t)n, KEY_VEL, k);
+            play_note(1, SRC_KEY, (uint32_t)n, KEY_VEL, k);
             key_out(1, (uint32_t)n, tx);
         } else if (kb_note[k] != KB_SILENT) {    /* up: the note it started (whatever the octave is now) */
-            ev_note(EV_NOTE_OFF, SRC_KEY, kb_note[k], 0, k);
+            play_note(0, SRC_KEY, kb_note[k], 0, k);
             key_out(0, kb_note[k], kb_ch[k]);
             kb_note[k] = KB_SILENT;
         }
@@ -83,9 +230,9 @@ static void midi_in_block(void)
         if (st < 0xF0u && rx && ((pkt >> 8) & 0x0Fu) != (rx - 1u) % 16u)
             continue;                            /* (another channel than RX) */
         if (st == 0x90u && d2)
-            ev_note(EV_NOTE_ON, s, d1, d2, 0xFFu);
+            play_note(1, s, d1, d2, 0xFFu);
         else if (st == 0x80u || st == 0x90u)     /* (note on with velocity 0 is a note off) */
-            ev_note(EV_NOTE_OFF, s, d1, 0, 0xFFu);
+            play_note(0, s, d1, 0, 0xFFu);
         else if (st == 0xB0u && (d1 == 120u || d1 == 123u))
             ev_note(EV_ALL_OFF, s, 0, 0, 0xFFu);
     }
@@ -98,6 +245,12 @@ static void keys_init(void)
     for (k = 0; k < NKEYS; k++)
         kb_note[k] = KB_SILENT;
     kb_prev = 0;
+    pl_n = 0;
+    pl_on = KB_SILENT;
+    pl_last = 0xFFFFFFFFu;
+    pl_i = 0;
+    pl_rnd = 0xA5A5u;
+    seq_reset();
     ev_init();
 }
 
@@ -109,4 +262,11 @@ static void keys_block(void)
     }
     keyboard_block();
     midi_in_block();
+    player_block();
+}
+
+static void pl_all_off(void)                     /* (panic, CC 120 / 123: the player lets go too) */
+{
+    pl_off();
+    pl_n = 0;
 }
