@@ -40,7 +40,16 @@ static inline int32_t pr_sat(int32_t x)          /* soft clip: x - 4/27 x^3 for 
 }
 
 /* ---- the folds. g: the drive, Q8 (256: unity, up to ~16 x) ---- */
-static inline uint32_t pr_ang(int32_t x, int32_t g) { return (uint32_t)(x * g) << 7; }   /* (x 1, g 1: a quarter turn) */
+/* x made opaque to the compiler: a clamped x is often the constant -32767, which x 128 becomes 0xFFC00080, an
+ * immediate in the chip ROM's range that tools/build.py refuses (it cannot tell arithmetic from an address). pr_zero
+ * is always 0 (synth_settle: the MASTER pot >> 15, at most 4096), but the compiler cannot know it; no asm outside hal/ */
+static int32_t pr_zero;
+#define PR_OPAQUE(x) ((x) ^= pr_zero)
+static inline uint32_t pr_ang(int32_t x, int32_t g)   /* (x 1, g 1: a quarter turn) */
+{
+    PR_OPAQUE(x);
+    return (uint32_t)(x * g) << 7;
+}
 static inline int32_t pf_sine(int32_t x, int32_t g) { return sine_at(pr_ang(x, g)); }
 static inline int32_t pf_lockhart(int32_t x, int32_t g)   /* organic: a sine fold, its peaks rounded off */
 {
@@ -81,7 +90,9 @@ static inline int32_t pf_spectral(int32_t x, int32_t g)   /* the odd and the eve
 static inline int32_t pf_sine_adaa(int32_t x1, int32_t *x0p, int32_t g)
 {
     int32_t x0 = *x0p, den, y;
-    int64_t dd = (int64_t)(x1 - x0) * g * 128;  /* (the true step in angle, not wrapped) */
+    int64_t dd;
+    PR_OPAQUE(x1);
+    dd = (int64_t)(x1 - x0) * g * 128;  /* (the true step in angle, not wrapped) */
     *x0p = x1;
     if (dd > -(1 << 20) && dd < (1 << 20))
         return sine_at((uint32_t)((x0 + x1) >> 1) * (uint32_t)g << 7);
