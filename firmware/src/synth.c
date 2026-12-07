@@ -183,6 +183,7 @@ static struct {
     uint32_t beat0, beat_inc;                    /* the shared beat (RHYTHM's grid) at the block's start, per sample */
     int32_t atk_step, rel_shift;
     int32_t herb_spacing, herb_accent;           /* HERBARIUM: the sequence's step now: spacing Q12, accent Q15 */
+    int32_t herb_slot;                           /* HERBARIUM: which of herb_mem sounds now (-1: none yet; the screen) */
     int32_t heart;                               /* BALNEA: the heart now (lub-dub on the beat), 0..32767 */
     uint32_t round;                              /* BALNEA: the meridian's round (a turn every four beats) */
 } blk;
@@ -204,6 +205,7 @@ static void herb_step(void)
     if (!herb_n) {                               /* nothing played yet: the harmonic series, full */
         blk.herb_spacing = 4096;
         blk.herb_accent = 32767;
+        blk.herb_slot = -1;
         return;
     }
     for (i = 0; i < herb_n; i++)
@@ -212,6 +214,7 @@ static void herb_step(void)
     slot = (herb_w + 4u - herb_n + slot) & 3u;   /* (the oldest of the notes held first) */
     blk.herb_spacing = HERB_SPACING[clamp((int32_t)herb_mem[slot] - (int32_t)root, 0, 24)];
     blk.herb_accent = 16384 + herb_vel[slot] * 16383 / 127;
+    blk.herb_slot = (int32_t)slot;
 }
 
 static inline uint32_t lcg(uint32_t *s) { *s = *s * 1664525u + 1013904223u; return *s; }

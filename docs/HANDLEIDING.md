@@ -74,7 +74,7 @@ ASTRA begint bij **ruis** en wordt, door **klokdeling in serie**, steeds **harmo
 | KNOB 3 RHYTHM | pulseren op het tempo, zoals altijd |
 | KNOB 4 SPACE | links of rechts |
 
-Het scherm toont ENTRO en DRIFT. Hoge noten krijgen minder delers, omdat de klok niet sneller mag dan de helft van de
+Hoge noten krijgen minder delers, omdat de klok niet sneller mag dan de helft van de
 samplefrequentie. Daardoor blijft daar iets meer ruis over.
 
 ### ROSETTA — de rozetten (een wiskundige snaar)
@@ -101,7 +101,7 @@ heeft, zwijgt:
 
 | Knop | Wat |
 | --- | --- |
-| KNOB 1 POSITION | het aanslagpunt in 24 stappen; het scherm toont "POSITION 8/24" |
+| KNOB 1 POSITION | het aanslagpunt in 24 stappen (op het scherm: de lichtende streep op het medaillon) |
 | KNOB 2 MIRROR | de spiegeling: 0 even, 64 uit, 127 oneven |
 | KNOB 3 PLUCK | slaat de snaar opnieuw aan op het tempo (1/4 tot 1/32); 0: één aanslag per noot |
 | KNOB 4 SPACE | links of rechts |
@@ -126,7 +126,7 @@ all-pass-filters** (de vaten), gemengd met het droge signaal. Dat geeft bewegend
 **Het hart** klopt op het tempo (ALGORITHM): elke tel een lub-dub. Bij elke slag pompt het in de kruismodulatie, rekt
 het de sync op, schuiven de all-pass-filters mee en zwelt het volume een beetje.
 
-**De knoppen worden het lichaam.** Het scherm toont dan SIZE, THICK, MERID en TENSE:
+**De knoppen worden het lichaam:**
 
 | Knop | Wat |
 | --- | --- |
@@ -145,7 +145,7 @@ geeft het ritme.
 | Toetsen | spelen: een gewoon klavier (27 toetsen) |
 | OCT- / OCT+ | octaaf (-3 .. +3) |
 | PRESETS | de folio: HERBARIUM, ASTRA, ROSETTA, BALNEA |
-| KNOB 1 .. 4 | de vier knoppen van de folio (zie hierboven; het scherm toont hun namen) |
+| KNOB 1 .. 4 | de vier knoppen van de folio (zie hierboven; je ziet ze alleen in de tekening) |
 | ALGORITHM | tempo, 40 .. 240 BPM (RHYTHM, de stappen van HERBARIUM, het hart van BALNEA, PLUCK van ROSETTA) |
 | HOME + ALGORITHM | hoe sterk de koppelingen van de folio werken (bijvoorbeeld: hoge noten helderder) |
 | SAVE | bewaart octaaf, folio, de knoppen, tempo en koppeling |
@@ -154,10 +154,19 @@ geeft het ritme.
 
 Klinkende noten volgen de knoppen: draai je, dan glijden ze in een paar milliseconden naar de nieuwe stand.
 
-**Het scherm.** Boven: VOYNICH CODEX, welke folio (FOLIO 1/4), de naam van de folio en de vijf dimensies met hun
-stand. De bogen ertussen zijn de koppelingen. Onder: elke klinkende stem als een punt (links-rechts de plaats, hoogte
-de noot, grootte het volume, een ring de klankkleur), daaronder noot, octaaf, stemmen, tempo, de tweede core en de
-CPU-belasting.
+## Het scherm: de folio als levende tekening
+
+Het hele scherm is een tekening naar de bladen van het manuscript, en die leeft mee met wat je speelt. Er staan geen
+getallen of balken op: elke knop heeft een plek in de tekening. Alleen bij een wissel van folio staat even de naam
+onderin, en na SAVE even SAVED. De getallen (noot, octaaf, stemmen, tempo, de tweede core, CPU, versie) staan op de
+GLO-pagina, onder de BLE-instellingen.
+
+| Folio | Naar | Wat je ziet |
+| --- | --- | --- |
+| HERBARIUM | de plantenbladen (vanaf f1v) | Een plant die **groeit** terwijl je speelt. De wortels zijn de vier gespeelde noten (de wortel van de klinkende stap licht op), de zes bladeren de zes stralen: hun afstand op de stengel is de spacing, hun grootte TIMBRE. MOTION laat hem wiegen, de bloemen (één per stem) gaan open en dicht op RHYTHM, SPACE laat hem leunen. Zonder noten: een zaadje |
+| ASTRA | de sterrenbladen (f68r) | Een zon in een **ruimte** vol sterren. Hoge ENTROPY: de sterren liggen verstrooid en flikkeren; naar harmonie schuiven ze in ringen en verbinden ze zich tot figuren. DRIFT laat de orde dwalen, de stemmen zijn planeten (hun baan de toonhoogte), SPACE draait de hemel |
+| ROSETTA | de negen rozetten (f85v-86r) | Een **wiskundig** medaillon met 24 streepjes, de snaar als middellijn die echt in zijn harmonischen trilt, het aanslagpunt en het spiegelpunt. De rozet eromheen is de som van de harmonischen. De acht medaillons rondom zijn de acht stemmen; PLUCK flitst over de verbindingen |
+| BALNEA | de badbladen (vanaf f75r) | Poelen met buizen die **kloppen** op het hart (lub-dub op het tempo); druppels stromen op de slag. SIZE maakt figuren en poelen groter, THICK de buizen dikker, TENSION knijpt de buizen en heft de armen van de figuren, MERIDIAN is een lichtje dat in een liggende acht door alles reist |
 
 ## BLE MIDI (voynich-codex-ble.fwsc, GLO 1×)
 
@@ -179,9 +188,11 @@ sequence van HERBARIUM.
   opnieuw aan op het tempo. Het hart van BALNEA klopt lub-dub op de tel, de morph is aan de uiteinden een
   echte sinus en driehoek, MERIDIAN beweegt de klank door het stereobeeld en de filters blijven begrensd. Twee cores
   geven bit voor bit hetzelfde als één.
-- **Nog niet op de FM-1 getest**: deze hele beta. Let op de CPU-belasting onderin het scherm. ROSETTA is de zwaarste
+- **Nog niet op de FM-1 getest**: deze hele beta. Let op de CPU-belasting (GLO-pagina, onderin). ROSETTA is de zwaarste
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **Nieuw in v0.1.1**: de folio's als tekeningen over het hele scherm. Ook dit is alleen op de computer bekeken;
+  op de FM-1 kost het tekenen meer tijd dan het oude scherm (alleen het scherm, niet het geluid: dat loopt apart).
 - **Eruit sinds v0.1.0**: de zeven klanken van LIMINAL en zijn FM-stem, de speelmodellen (ORBIT, MYCELIUM, FLUX,
   TOTEM), de modi (MATRIX, ECOSYSTEM; het gedrag is nu altijd: noten volgen de knoppen), de beeldwerelden en SYNAPTIC.

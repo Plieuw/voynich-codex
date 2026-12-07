@@ -34,6 +34,9 @@ lines) gets them back. Before anything goes onto an FM-1:
   POSITION/MIRROR/PLUCK), BALNEA (a bloodstream: two true-morph oscs sine->tri->saw, phase-distortion cross-mod,
   hard sync, four all-passes; a lub-dub heart on the tempo; knobs = SIZE THICK MERIDIAN TENSION, ui.c `zone_name()`).
   Tests: `folio_tests()` in `tests/liminal_test.c`. Hardware: untested.
+- The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
+  (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
+  page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.
 
 # LIMINAL (the basis)
 

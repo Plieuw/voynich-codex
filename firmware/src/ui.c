@@ -1,13 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* VOYNICH CODEX: the screen, the LEDs, the buttons and the saved settings. Main loop only.
  *
- * The screen is one canvas (no virtual buttons or menus), in two parts:
- *   top     the folio, the five zones with their levels (named as the folio uses them) and the couplings (arcs)
- *   bottom  the voices: every sounding voice where it is (across: SPACE, up: PITCH, size: its level, a ring:
- *           TIMBRE); then the note, octave, voices, tempo, the second core, the audio load, a status line
+ * The screen is the folio playing, drawn over all of it after the manuscript's pages, living with the sound
+ * (folio_ui.c): no numbers, no bars; every knob has its place in the drawing. A word now and then (the folio's
+ * name when PRESETS turns, SAVED). The NETWORK page (GLO) has the BLE MIDI settings and, below, the numbers: note,
+ * octave, voices, tempo, the second core, the audio load, the version.
  * Controls:
  *   PRESETS   the folio (HERBARIUM, ASTRA, ROSETTA, BALNEA): its oscillator, levels, couplings
- *   KNOB 1..4 the levels of the four zones (TIMBRE, MOTION, RHYTHM, SPACE, or the folio's own names)
+ *   KNOB 1..4 the folio's four knobs (TIMBRE, MOTION, RHYTHM, SPACE, or the folio's own meanings), shown only in
+ *             the drawing
  *   ALGORITHM the tempo (RHYTHM, the folios' steps and heart); with HOME held: how strongly the couplings act
  *   OCT- / OCT+ the octave (both held 5 s: update mode, main.c); SAVE keeps all of it
  *   GLO       the NETWORK view (BLE MIDI), connected as on HAWK CHUA's BLE MIDI page: KNOB 1 BLE MODE (OFF, DEVICE,
@@ -107,27 +108,7 @@ static int settings_save(void)           /* 0 = saved */
 }
 
 /* ------------------------------------------------------------ screen --- */
-static const char *const ZONE_NAME[ND] = {"PITCH", "TIMBRE", "MOTION", "RHYTHM", "SPACE"};
-static const char *const ZONE_CELL[ND] = {"PITCH", "TIMBRE", "MOTION", "RHYTM", "SPACE"};   /* (what fits a cell) */
-/* BALNEA (VOYNICH CODEX): its knobs are the body */
-static const char *const BODY_NAME[ND] = {"PITCH", "SIZE", "THICK", "MERIDIAN", "TENSION"};
-static const char *const BODY_CELL[ND] = {"PITCH", "SIZE", "THICK", "MERID", "TENSE"};
-/* ASTRA (VOYNICH CODEX): KNOB 1 the entropy, KNOB 2 its drift */
-static const char *const ASTRA_NAME[ND] = {"PITCH", "ENTROPY", "DRIFT", "RHYTHM", "SPACE"};
-static const char *const ASTRA_CELL[ND] = {"PITCH", "ENTRO", "DRIFT", "RHYTM", "SPACE"};
-/* ROSETTA (VOYNICH CODEX): the string's strike point, its mirror, its re-strike */
-static const char *const STRING_NAME[ND] = {"PITCH", "POSITION", "MIRROR", "PLUCK", "SPACE"};
-static const char *const STRING_CELL[ND] = {"PITCH", "POS", "MIRROR", "PLUCK", "SPACE"};
-static const char *zone_name(uint32_t z)
-{
-    uint8_t o = CHARACTERS[sys.character % NCHAR].osc;
-    return o == OSC_BALNEA ? BODY_NAME[z] : o == OSC_ASTRA ? ASTRA_NAME[z] : o == OSC_ROSETTA ? STRING_NAME[z] : ZONE_NAME[z];
-}
-static const char *zone_cell(uint32_t z)
-{
-    uint8_t o = CHARACTERS[sys.character % NCHAR].osc;
-    return o == OSC_BALNEA ? BODY_CELL[z] : o == OSC_ASTRA ? ASTRA_CELL[z] : o == OSC_ROSETTA ? STRING_CELL[z] : ZONE_CELL[z];
-}
+#include "folio_ui.c"                            /* (the folios drawn) */
 
 static void note_name(char *b, uint32_t n)
 {
@@ -194,82 +175,11 @@ static void draw_network(void)                   /* the top, in the NETWORK view
     cv_blit(0, 0);
 }
 
-static uint32_t top_key(void)                    /* what the top shows: redrawn when it changes */
-{
-    return sys.character | (uint32_t)sys.lvl[0] << 6 | (uint32_t)sys.lvl[1] << 13 |
-           (uint32_t)sys.lvl[2] << 20 | (uint32_t)(sys.lvl[3] ^ sys.coupling) << 25;
-}
-
-static void draw_top(void)                       /* rows 0 .. 115 */
-{
-    const character_t *c = &CHARACTERS[sys.character % NCHAR];
-    uint32_t z, i;
-    char b[24], v[8];
-    cv_begin(240, 116, T_BG);
-    cv_text(8, 4, &AF_S, "VOYNICH CODEX", T_MID);
-    str_cpy(b, "FOLIO ", sizeof b);              /* (which of the four) */
-    fmt_int(v, (int32_t)(sys.character % NCHAR) + 1);
-    ui_cat(b, sizeof b, v);
-    ui_cat(b, sizeof b, "/");
-    fmt_int(v, (int32_t)NCHAR);
-    ui_cat(b, sizeof b, v);
-    cv_text_r(232, 4, &AF_S, b, T_THEME, T_BG);
-    cv_text(ink_in(&AF_L, c->name, 240), 20, &AF_L, c->name, T_TEXT);
-    for (i = 0; i < ND; i++)                     /* the couplings: an arc from cell i to cell j, its height the strength */
-        for (z = 0; z < ND; z++) {
-            int32_t w = c->cpl[i][z] * sys.coupling / 127, x0, x1, xm, h;
-            if (i == z || !w)
-                continue;
-            x0 = (int32_t)i * 48 + 23;
-            x1 = (int32_t)z * 48 + 23;
-            xm = (x0 + x1) / 2;
-            h = 6 + (w < 0 ? -w : w) / 4;
-            cv_line(x0, 72, xm, 72 - h, w > 0 ? T_THEME : T_ACCENT);
-            cv_line(xm, 72 - h, x1, 72, w > 0 ? T_THEME : T_ACCENT);
-        }
-    for (z = 0; z < ND; z++) {                   /* the five zones: a cell each, its level as a fill */
-        int32_t x = (int32_t)z * 48, lv = z == D_PITCH ? 127 : sys.lvl[z - 1];
-        cv_frame(x, 74, 47, 38, T_LINE);
-        if (lv)
-            cv_rect(x + 1, 74 + 37 - lv * 36 / 127, 45, lv * 36 / 127, T_SEL);
-        cv_text(x + ink_in(&AF_S, zone_cell(z), 47), 78, &AF_S, zone_cell(z), lv ? T_TEXT : T_DIM);
-        if (z != D_PITCH) {
-            fmt_int(v, lv);
-            cv_text(x + ink_in(&AF_S, v, 47), 94, &AF_S, v, T_TEXT);
-        }
-    }
-    cv_blit(0, 0);
-}
-
-/* the voices, in the 240 x 78 above the text: every voice where it is (across SPACE, up PITCH, its size the level, a
- * ring TIMBRE). A snapshot of the audio side's voices: it moves on, the picture follows a frame later */
-static void draw_voices(void)
-{
-    uint32_t k;
-    for (k = 0; k < NVOICE; k++) {
-        const voice_t *vo = &voice[k];
-        int32_t x, y, r, e;
-        if (vo->stage == ST_OFF)
-            continue;
-        e = vo->env >> 16;                       /* 0..256 */
-        x = 6 + vo->dim[D_SPACE] * 228 / 127;
-        y = 74 - ((int32_t)vo->note - 24) * 68 / 84;
-        y = clamp(y, 4, 76);
-        r = 1 + e * 5 / 256;
-        cv_rect(x - r, y - r, 2 * r + 1, 2 * r + 1, vo->stage == ST_REL ? T_MID : T_ACCENT);
-        if (vo->dim[D_TIMBRE] > 8) {
-            int32_t q = r + 2 + vo->dim[D_TIMBRE] / 32;
-            cv_frame(x - q, y - q, 2 * q + 1, 2 * q + 1, T_THEME);
-        }
-    }
-}
-
-static void draw_bottom(void)                    /* rows 116 .. 239 */
+static void draw_info(void)                      /* the NETWORK page, rows 116 .. 239: the numbers */
 {
     char b[40], v[12];
     cv_begin(240, 124, T_BG);
     cv_rect(0, 0, 240, 1, T_LINE);
-    draw_voices();
     if (sys.last_note < 128u)
         note_name(b, sys.last_note);
     else
@@ -310,10 +220,11 @@ static void ui_draw(void)
     if (ui_force) {
         ui_force = 0;
         lcd_fill(0, 0, 240, 240, T_BG);
-        shown_top = ~top_key();
+        shown_top = 0;
+        folio_fresh();
         last = fm1_ms - 1000u;
     }
-    if (fm1_ms - last < 33u)                     /* (~30 frames/s) */
+    if (fm1_ms - last < 40u)                     /* (~25 frames/s) */
         return;
     last = fm1_ms;
     if (sys.page == PAGE_NETWORK) {
@@ -323,11 +234,16 @@ static void ui_draw(void)
             shown_top = 0xFFFFFFFEu;
             draw_network();
         }
-    } else if (top_key() != shown_top) {
-        shown_top = top_key();
-        draw_top();
+        draw_info();
+        return;
     }
-    draw_bottom();
+    shown_top = 0;
+    if (ui_event_ms && fm1_ms - ui_event_ms < 2000u)
+        draw_folio(ui_event);
+    else {
+        ui_event_ms = 0;
+        draw_folio(0);
+    }
 }
 
 static void draw_splash(void)
@@ -394,16 +310,6 @@ static void ui_leds_init(void)                           /* the idle glow under 
 }
 
 /* ------------------------------------------------------------- input --- */
-static void ui_value(const char *name, int32_t v)
-{
-    char b[24], n[12];
-    str_cpy(b, name, sizeof b);
-    ui_cat(b, sizeof b, " ");
-    fmt_int(n, v);
-    ui_cat(b, sizeof b, n);
-    ui_say(b);
-}
-
 static void ui_input(void)
 {
     uint32_t pressed = fm1_input_edges(0) | rm_btn, j;
@@ -451,27 +357,14 @@ static void ui_input(void)
         character_load((uint32_t)((int32_t)sys.character + NCHAR * 8 + d) % NCHAR);
         ui_say(CHARACTERS[sys.character].name);
     }
-    for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)
-        if ((d = panel_enc(EN_K1 + j)) != 0) {
+    for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them: no words) */
+        if ((d = panel_enc(EN_K1 + j)) != 0)
             sys.lvl[j] = (uint8_t)clamp(sys.lvl[j] + d * 2, 0, 127);
-            if (j == 0u && CHARACTERS[sys.character % NCHAR].osc == OSC_ROSETTA) {   /* (the strike point: k/24) */
-                char b[24], n[8];
-                str_cpy(b, "POSITION ", sizeof b);
-                fmt_int(n, (int32_t)rosetta_pos(sys.lvl[0]));
-                ui_cat(b, sizeof b, n);
-                ui_cat(b, sizeof b, "/24");
-                ui_say(b);
-            } else
-                ui_value(zone_name(j + 1u), sys.lvl[j]);
-        }
     if ((d = panel_enc(EN_ALGO)) != 0) {
-        if (home) {
+        if (home)
             sys.coupling = (uint8_t)clamp(sys.coupling + d * 2, 0, 127);
-            ui_value("COUPLING", sys.coupling);
-        } else {
-            sys.bpm = (uint8_t)clamp(sys.bpm + d, 40, 240);
-            ui_value("TEMPO", sys.bpm);
-        }
+        else
+            sys.bpm = (uint8_t)clamp(sys.bpm + d, 40, 240);   /* (ARP's light shows the beat) */
     }
     if (pressed & btn_bit(B_OCTDN) && sys.octave > OCT_MIN)
         sys.octave--;
