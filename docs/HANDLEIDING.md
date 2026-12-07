@@ -57,23 +57,57 @@ gewone boventonenreeks.
 - **MOTION**: vibrato.
 - Stralen boven de helft van de samplefrequentie blijven donker, dus hoge noten vouwen niet terug.
 
-### ASTRA — de sterren en de dierenriem
+### ASTRA — de sterren (van entropie naar harmonie)
 
-Twee **planeten** moduleren de toon: een in verhouding 1:1 en een in verhouding 3:2. Elk draait in een eigen baan, en
-de tweede baan gaat 1,618 keer zo snel (de gulden snede). Daardoor staan ze soms samen (helder), lopen ze uit elkaar
-en komen ze weer samen. Twee keer dezelfde stand komt bijna nooit voor.
+ASTRA begint bij **ruis** en wordt, door **klokdeling in serie**, steeds **harmonischer**.
 
-- **TIMBRE**: hoe ver de planeten reiken (helderheid).
-- **MOTION**: de omloopsnelheid, van 0,15 tot 2 omlopen per seconde.
+- **De bron** is een klok die D keer zo snel loopt als de noot. Elke tik van die klok **wiebelt door ruis** (jitter).
+- **De delers**: elke tik telt een deler op en de stand van de deler wordt een trap, één trede per tik. D loopt van
+  2 tot 256, als 1 tot 8 delers achter elkaar.
+- **Het effect**: hoe meer delers in serie, hoe meer de willekeur uitmiddelt. De toonhoogte is gemiddeld altijd de
+  noot.
 
-### ROSETTA — de rozetten (mathematisch)
+| Knop | Wat |
+| --- | --- |
+| KNOB 1 ENTROPY | 127: bovenaan, ruis. Maar 2 delingen, een wild wiebelende klok, elke trede een willekeurige hoogte (sample & hold). Draai je naar 0, dan komen er delers bij, wiebelt de klok minder en worden minder treden willekeurig. Bij 0: een zuivere zaagtand op de noot |
+| KNOB 2 DRIFT | de entropie dwaalt langzaam uit zichzelf, als een twinkelende ster (0: stil) |
+| KNOB 3 RHYTHM | pulseren op het tempo, zoals altijd |
+| KNOB 4 SPACE | links of rechts |
 
-Een **veelhoek** die rond de cirkel wordt getekend: de toon is de schaduw van de figuur.
+Het scherm toont ENTRO en DRIFT. Hoge noten krijgen minder delers, omdat de klok niet sneller mag dan de helft van de
+samplefrequentie. Daardoor blijft daar iets meer ruis over.
 
-- **TIMBRE**: het aantal hoeken, van 12 (bijna een sinus, zacht) naar 3 (een driehoek, scherp). Tussen twee hele
-  getallen in mengt hij de twee figuren.
-- **MOTION**: de figuur draait (tot ongeveer 0,4 omwenteling per seconde).
-- Hogere noten krijgen minder hoeken, dus blijven ze zuiver.
+### ROSETTA — de rozetten (een wiskundige snaar)
+
+Een **wiskundig snaarmodel**: de klank is de som van de eerste **24 harmonischen** van een snaar. Elke harmonische
+sterft vanzelf uit, de hogere eerder dan de lage. Zo hoor je hoe harmonischen zich tot elkaar verhouden.
+
+**De snaar is in 24 delen verdeeld.** Je slaat hem aan op punt k/24. Elke harmonische die op dat punt een knoop
+heeft, zwijgt:
+
+| POSITION | Wat er zwijgt |
+| --- | --- |
+| 12/24 (het midden) | alle even harmonischen (2, 4, 6 ...): hol, als een klarinet |
+| 8/24 (een derde) | elke derde harmonische (3, 6, 9 ...) |
+| 6/24 (een kwart) | elke vierde (4, 8, 12 ...) |
+| 1/24 (vlak bij de kam) | bijna niets: helder en rijk |
+
+**De spiegeling**: de snaar wordt ook aangeslagen op het gespiegelde punt (1 − k/24):
+
+- **dezelfde kant op** (MIRROR 127): de even harmonischen heffen elkaar op, alleen de oneven klinken;
+- **tegengesteld** (MIRROR 0): de oneven heffen elkaar op, alleen de even klinken. Je hoort de grondtoon dan niet,
+  de toon springt een octaaf omhoog;
+- **64**: geen spiegeling.
+
+| Knop | Wat |
+| --- | --- |
+| KNOB 1 POSITION | het aanslagpunt in 24 stappen; het scherm toont "POSITION 8/24" |
+| KNOB 2 MIRROR | de spiegeling: 0 even, 64 uit, 127 oneven |
+| KNOB 3 PLUCK | slaat de snaar opnieuw aan op het tempo (1/4 tot 1/32); 0: één aanslag per noot |
+| KNOB 4 SPACE | links of rechts |
+
+Positie en spiegeling werken ook op de snaar die al klinkt, dus je kunt harmonischen tijdens het spelen laten
+verdwijnen en terugkomen. De modus is MORPH. Harmonischen boven de helft van de samplefrequentie blijven stil.
 
 ### BALNEA — de mens (anatomie)
 
@@ -144,10 +178,12 @@ sequence van HERBARIUM. SYNAPTIC (GLO 2×) laat twee FM-1's samenspelen, met dez
 ## Getest en niet getest
 
 - **Op de computer getest**: alle folio's klinken zonder te clippen, de sequence van HERBARIUM pakt de vier gespeelde
-  noten en stapt per 1/8 op het tempo. Het hart van BALNEA klopt lub-dub op de tel, de morph is aan de uiteinden een
+  noten en stapt per 1/8 op het tempo. ASTRA gaat geleidelijk van ruis naar een zuivere
+  toon op de noot. ROSETTA laat de juiste harmonischen zwijgen bij 12/24, 8/24 en de spiegeling, en PLUCK slaat
+  opnieuw aan op het tempo. Het hart van BALNEA klopt lub-dub op de tel, de morph is aan de uiteinden een
   echte sinus en driehoek, MERIDIAN beweegt de klank door het stereobeeld en de filters blijven begrensd. Twee cores
   geven bit voor bit hetzelfde als één.
 - **Nog niet op de FM-1 getest**: deze hele beta. Let op de CPU-belasting onderin het scherm. De folio's rekenen meer
-  dan de gewone FM-stem (HERBARIUM is de zwaarste, met zes stralen per stem). Bij overbelasting laat de CPU-bewaking
+  dan de gewone FM-stem (ROSETTA is de zwaarste, met 24 harmonischen per stem; daarna HERBARIUM met zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
