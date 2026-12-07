@@ -100,7 +100,7 @@ jobs:
           FELUCCA_BLE_HW_CHECK=1 FELUCCA_BLE_CENTRAL=3 FELUCCA_VERSION="${{ steps.ver.outputs.label }}-hw" ./build.sh 2>&1 | tee ble-hw-log.txt
           FELUCCA_BLE_RUNTIME=1 FELUCCA_BLE_CENTRAL=3 FELUCCA_VERSION="${{ steps.ver.outputs.label }}-ble" ./build.sh 2>&1 | tee ble-runtime-log.txt
           grep -E "^  (ok|FAIL) |^package" ble-runtime-log.txt | sed 's/^/::notice title=BLE runtime build::/' || true
-          cp build/liminal.fwsc build/liminal-ble.fwsc     # (the ordinary build below writes liminal.fwsc again)
+          cp build/voynich-codex.fwsc build/voynich-codex-ble.fwsc     # (the ordinary build below writes voynich-codex.fwsc again)
 
       - name: Build
         shell: bash
@@ -113,9 +113,9 @@ jobs:
           }
           if [ -n "${{ steps.ver.outputs.release }}" ]; then
             ./build.sh --release "${{ steps.ver.outputs.release }}" 2>&1 | tee build-log.txt || report
-            cp "build/liminal-${{ steps.ver.outputs.release }}.fwsc" build/liminal.fwsc
-            cp build/liminal-ble.fwsc "build/release-${{ steps.ver.outputs.release }}/liminal-ble.fwsc"   # (the BLE build too)
-            (cd "build/release-${{ steps.ver.outputs.release }}" && sha256sum liminal-ble.fwsc >> SHA256SUMS)
+            cp "build/voynich-codex-${{ steps.ver.outputs.release }}.fwsc" build/voynich-codex.fwsc
+            cp build/voynich-codex-ble.fwsc "build/release-${{ steps.ver.outputs.release }}/voynich-codex-ble.fwsc"   # (the BLE build too)
+            (cd "build/release-${{ steps.ver.outputs.release }}" && sha256sum voynich-codex-ble.fwsc >> SHA256SUMS)
           else
             FELUCCA_VERSION="${{ steps.ver.outputs.label }}" ./build.sh 2>&1 | tee build-log.txt || report
           fi
@@ -132,11 +132,11 @@ jobs:
         run: |
           set -e
           if [ -n "${{ steps.ver.outputs.release }}" ] && [ "${{ github.event.inputs.tested }}" = "true" ]; then
-            python3 web/make_site.py build/liminal.fwsc "${{ steps.ver.outputs.label }}" site
+            python3 web/make_site.py build/voynich-codex.fwsc "${{ steps.ver.outputs.label }}" site
           else
             api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/latest"
             tag=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$api" 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin).get('tag_name',''))" 2>/dev/null || true)
-            if [ -n "$tag" ] && curl -fsSL -o build/latest-release.fwsc "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/liminal.fwsc"; then
+            if [ -n "$tag" ] && curl -fsSL -o build/latest-release.fwsc "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/voynich-codex.fwsc"; then
               echo "install page: the latest release, $tag"
               python3 web/make_site.py build/latest-release.fwsc "$tag" site
             else
@@ -154,17 +154,17 @@ jobs:
       - name: Firmware file
         uses: actions/upload-artifact@v4
         with:
-          name: liminal-${{ steps.ver.outputs.label }}
+          name: voynich-codex-${{ steps.ver.outputs.label }}
           path: |
-            build/liminal.fwsc
+            build/voynich-codex.fwsc
             build/felucca.bin
             build/felucca.sym
 
       - name: "BLE firmware file (experimental: the radio is unproven on an FM-1)"
         uses: actions/upload-artifact@v4
         with:
-          name: liminal-ble-${{ steps.ver.outputs.label }}
-          path: build/liminal-ble.fwsc
+          name: voynich-codex-ble-${{ steps.ver.outputs.label }}
+          path: build/voynich-codex-ble.fwsc
 
       - name: Release files
         if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release != ''
@@ -207,11 +207,11 @@ jobs:
           [ -n "${{ github.event.inputs.release }}" ] && TAG="v${{ github.event.inputs.release }}"
           if [ "${{ github.event.inputs.tested }}" = "true" ]; then
             PRE=""
-            NOTES="Install: open https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/ in Chrome or Edge, connect the FM-1 by USB and press Install. Or: python3 tools/fm1_install.py liminal.fwsc"
+            NOTES="Install: open https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/ in Chrome or Edge, connect the FM-1 by USB and press Install. Or: python3 tools/fm1_install.py voynich-codex.fwsc"
           else
             PRE="--prerelease"
-            NOTES="Not yet run on an FM-1. Try it on one FM-1 with an FM-1 Transporter at hand (install page: A LIMINAL file of your own). Or: python3 tools/fm1_install.py liminal.fwsc"
+            NOTES="Not yet run on an FM-1. Try it on one FM-1 with an FM-1 Transporter at hand (install page: A VOYNICH CODEX file of your own). Or: python3 tools/fm1_install.py voynich-codex.fwsc"
           fi
           gh release create "$TAG" $(find release -maxdepth 1 -type f) --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            $PRE --title "LIMINAL $TAG" \
+            $PRE --title "VOYNICH CODEX $TAG" \
             --notes "$NOTES"

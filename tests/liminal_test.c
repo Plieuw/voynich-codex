@@ -587,6 +587,152 @@ static void synaptic_tests(void)
     synth_kill();
 }
 
+/* VOYNICH CODEX: the folios' oscillators. A held C4 per folio: sounding, within range, and doing what its page says */
+static uint32_t folio_xings;                     /* (upward zero crossings in the last window) */
+static int64_t folio_window(uint32_t blocks)     /* first-difference energy x 1000 / energy: how bright */
+{
+    int64_t d = 0, e = 0;
+    int32_t prev = 0;
+    uint32_t b, i;
+    folio_xings = 0;
+    for (b = 0; b < blocks; b++) {
+        synth_render(buf, CTL);
+        for (i = 0; i < CTL; i++) {
+            int32_t x = buf[2 * i] + buf[2 * i + 1];
+            if (prev < 0 && x >= 0)
+                folio_xings++;
+            d += x - prev < 0 ? prev - x : x - prev;
+            e += x < 0 ? -x : x;
+            prev = x;
+        }
+    }
+    return e ? d * 1000 / e : -1;
+}
+static void folio_start(uint32_t ch, uint32_t timbre, uint32_t motion)
+{
+    uint32_t b;
+    reset();
+    sys.character = (uint8_t)ch;
+    sys.mode = MODE_MATRIX;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[ch].lvl[b];
+    sys.lvl[0] = (uint8_t)timbre;
+    sys.lvl[1] = (uint8_t)motion;
+    sys.coupling = 0;
+    synth_note_on(60, 127, ZONE_ALL);
+}
+static void folio_end(void)
+{
+    synth_kill();
+    sys.character = 0;
+    sys.mode = 0;
+    sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
+    sys.lvl[3] = 64;
+    sys.coupling = 100;
+}
+static void folio_tests(void)
+{
+    uint32_t ch, folios = 0, t, ok;
+    uint8_t cp = sys.coupling;
+    int64_t a, b2;
+    for (ch = 0; ch < NCHAR; ch++)
+        folios += CHARACTERS[ch].osc != OSC_PM;
+    check("VOYNICH CODEX: four folios, the first plays when nothing is saved",
+          folios == 4u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
+    ok = 1;
+    for (ch = 0; ch < NCHAR; ch++) {             /* every folio: a held C4 sounds, never at the rail */
+        if (CHARACTERS[ch].osc == OSC_PM)
+            continue;
+        for (t = 0; t < 128u; t += 127u) {
+            peak = 0;
+            folio_start(ch, t, 127);
+            a = folio_window(3000);
+            {
+                uint32_t i, pk = 0;
+                for (i = 0; i < 2u * CTL; i++)
+                    pk = (uint32_t)(buf[i] < 0 ? -buf[i] : buf[i]) > pk ? (uint32_t)(buf[i] < 0 ? -buf[i] : buf[i]) : pk;
+                if (folio_xings < 30u || pk < 500u || a < 0) {
+                    printf("  (%s TIMBRE %u: %u crossings, peak %u)\n", CHARACTERS[ch].name, t, folio_xings, pk);
+                    ok = 0;
+                }
+            }
+            folio_end();
+        }
+    }
+    check("every folio, TIMBRE 0 and 127: a held note sounds for 2 s", ok);
+    {   /* HERBARIUM: the sequence grows from what is played and steps on the tempo */
+        uint8_t bpm = sys.bpm;
+        uint32_t seen[4] = {0}, nd = 0, j, e;
+        folio_start(CHAR_BOOT, 100, 0);
+        check("HERBARIUM: nothing played yet: the harmonic series (spacing 1)", blk.herb_spacing == 4096);
+        synth_kill();
+        sys.bpm = 120;
+        midi_in(1, 0x90, 48, 127); midi_in(1, 0x90, 55, 90); midi_in(1, 0x90, 60, 60); midi_in(1, 0x90, 64, 30);
+        run_ms(2);
+        check("HERBARIUM: four notes played: the sequence holds them", herb_n == 4u);
+        for (e = 0; e < 16u; e++) {              /* 16 eighths at 120 BPM: 4 s */
+            run_ms(250);
+            for (j = 0; j < nd && seen[j] != (uint32_t)blk.herb_spacing; j++) {}
+            if (j == nd && nd < 4u)
+                seen[nd++] = (uint32_t)blk.herb_spacing;
+        }
+        check("HERBARIUM: it steps through the four intervals (C, G, C, E over C3)", nd == 4u);
+        {   /* the step in eighths: count the changes of spacing over 2 s at 120 BPM (8 eighths) */
+            uint32_t ch2 = 0, b; int32_t last = blk.herb_spacing;
+            for (b = 0; b < 2u * FS / CTL; b++) {
+                block();
+                ch2 += blk.herb_spacing != last;
+                last = blk.herb_spacing;
+            }
+            check("HERBARIUM: a step every eighth of the tempo (6..8 changes in 2 s)", ch2 >= 6u && ch2 <= 8u);
+        }
+        midi_in(1, 0x80, 48, 0); midi_in(1, 0x80, 55, 0); midi_in(1, 0x80, 60, 0); midi_in(1, 0x80, 64, 0);
+        run_ms(5);
+        sys.bpm = bpm;
+        folio_end();
+    }
+    for (ch = 0; ch < NCHAR && CHARACTERS[ch].osc != OSC_ASTRA; ch++) {}
+    {   /* ASTRA: the planets' brightness waxes and wanes */
+        int64_t lo = 1 << 30, hi = 0, x;
+        folio_start(ch, 127, 64);
+        for (t = 0; t < 40u; t++) {
+            x = folio_window(100);
+            lo = x < lo ? x : lo;
+            hi = x > hi ? x : hi;
+        }
+        check("ASTRA: the orbits move the brightness (aligning and parting)", hi > lo + lo / 4);
+        folio_end();
+    }
+    for (ch = 0; ch < NCHAR && CHARACTERS[ch].osc != OSC_ROSETTA; ch++) {}
+    folio_start(ch, 0, 0);
+    folio_window(100);
+    a = folio_window(500);
+    t = folio_xings;
+    folio_end();
+    folio_start(ch, 127, 0);
+    folio_window(100);
+    b2 = folio_window(500);
+    check("ROSETTA: a triangle (TIMBRE 127) brighter than the 12-gon (0)", b2 > a + 5);
+    check("ROSETTA: the pitch stays the note (C4, ~95 crossings in 0.36 s)", t >= 90u && t <= 100u && folio_xings >= 90u && folio_xings <= 100u);
+    folio_end();
+    for (ch = 0; ch < NCHAR && CHARACTERS[ch].osc != OSC_BALNEA; ch++) {}
+    folio_start(ch, 0, 0);
+    folio_window(200);
+    a = folio_window(500);
+    folio_end();
+    folio_start(ch, 127, 127);
+    folio_window(200);
+    b2 = folio_window(500);
+    {
+        uint32_t k, in = 1;
+        for (k = 0; k < NVOICE; k++)
+            in &= voice[k].p1b > -POOL_MAX && voice[k].p1b < POOL_MAX && voice[k].p2b > -POOL_MAX && voice[k].p2b < POOL_MAX;
+        check("BALNEA: U (TIMBRE 0) and I (127) sound apart; the pools never at their bound", (b2 > a + 10 || a > b2 + 10) && in);
+    }
+    folio_end();
+    sys.coupling = cp;
+}
+
 int main(int argc, char **argv)
 {
     uint32_t k, hz;
@@ -721,6 +867,7 @@ int main(int argc, char **argv)
     morphic_tests();
     model_tests();
     synaptic_tests();
+    folio_tests();
     c1_jobs = 0;
     c1_mode = 1;
     reset();

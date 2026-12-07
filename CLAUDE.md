@@ -20,7 +20,16 @@ lines) gets them back. Before anything goes onto an FM-1:
   F0 22 24 35 7D F7 helper page), M-VAVE's FM1 Open built unchanged (release `fm1-open-rescue`);
   github.com/kurogedelic/FM-1-transporter.
 
-# LIMINAL
+# VOYNICH CODEX
+
+- This firmware is VOYNICH CODEX (repo Plieuw/voynich-codex), started from LIMINAL beta v0.2.0 (Dec 2026); the user
+  fills in its direction. Package: `voynich-codex.fwsc` / `voynich-codex-ble.fwsc`. Manual (Dutch): `docs/HANDLEIDING.md`.
+- The folios (synth.c `OSC_*`, PRESETS, CHAR_BOOT = HERBARIUM): HERBARIUM (generative spectral: six rays at
+  f(1 + kS), S and accent from a 4-step sequence of the last four played notes, eighths on the tempo; `synth_seed()`
+  from events.c), ASTRA (two planets on golden-ratio orbits), ROSETTA (polygon), BALNEA (two coupled vowel pools).
+  Tests: `folio_tests()` in `tests/liminal_test.c`. Hardware: untested.
+
+# LIMINAL (the basis)
 
 - The concept: `LIMINAL_WORKDOCUMENT_v2.0.md` (and the first `docs/LIMINAL_Morphic_Keyboard_Werkdocument.pdf`); the plan: `docs/VOLGENDE-STAPPEN.md`; BLE: `docs/ble/`. Follow its order: hardware inventory, zone model,
   shared event layer, coupling, modes, screen, playability. Check what the FM-1 really has before assuming it.

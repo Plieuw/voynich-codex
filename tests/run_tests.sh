@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 # Host tests of the sources (no hardware). Run from the repo root:
 #   tests/run_tests.sh
-# Without build/liminal.fwsc (no ./build.sh yet) the two tests that need the package are skipped.
+# Without build/voynich-codex.fwsc (no ./build.sh yet) the two tests that need the package are skipped.
 #   liminal      the keyboard, MIDI in, the event layer and the synth (keys.c, events.c, synth.c), one core and two;
 #                also with ASan / UBSan and ThreadSanitizer; writes build/host/liminal.wav
 #   storage      the flash store (storage.c): A/B copies, torn writes, bit rot, object map
@@ -121,15 +121,15 @@ done
 
 run "installer CLI (fm1_install.py) against a simulated FM-1" python3 tests/install_test.py
 
-if [ -f build/liminal.fwsc ]; then
+if [ -f build/voynich-codex.fwsc ]; then
     $CC -DOWN_PKG=1 -o "$OUT/ota_test" tests/ota_test.c
-    run "M-UPGRADE entry (own loader)" "$OUT/ota_test" build/liminal.fwsc
+    run "M-UPGRADE entry (own loader)" "$OUT/ota_test" build/voynich-codex.fwsc
     head -c 200000 build/felucca.bin > "$OUT/old_app.bin"
     python3 tools/fm1pkg_make.py "$OUT/old_app.bin" build/loader/ota.bin "$OUT/old.fwsc" >/dev/null
     $CC -o "$OUT/ldr_test" tests/ldr_test.c
-    run "update loader: other app -> this build" "$OUT/ldr_test" "$OUT/old.fwsc" build/liminal.fwsc
+    run "update loader: other app -> this build" "$OUT/ldr_test" "$OUT/old.fwsc" build/voynich-codex.fwsc
 else
-    echo "== skip the update entry and loader tests (no build/liminal.fwsc: run ./build.sh first)"
+    echo "== skip the update entry and loader tests (no build/voynich-codex.fwsc: run ./build.sh first)"
 fi
 
 [ "$fail" = 0 ] && echo "all tests passed" || { echo "SOME TESTS FAILED"; exit 1; }

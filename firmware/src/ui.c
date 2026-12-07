@@ -80,14 +80,14 @@ static void settings_boot(void)          /* power-on, before the audio */
     if (fl_emulated())
         fm1_emu = 1;
     irq_restore(f);
-    character_load(0);
+    character_load(CHAR_BOOT);              /* (nothing saved: the first folio of the codex) */
     syn_id = 0;
     if (flash_ok) {
     memset(&s, 0, sizeof s);
     if (st_load(OBJ_SETTINGS, &s, sizeof s) >= (int)__builtin_offsetof(settings_t, node_id) && s.magic == SET_MAGIC) {
         uint32_t j;
         sys.octave = (int8_t)clamp(s.octave, OCT_MIN, OCT_MAX);
-        character_load(s.character);
+        character_load(s.character % NCHAR);
         sys.mode = (uint8_t)(s.mode % NMODES);
         sys.bpm = (uint8_t)clamp(s.bpm, 40, 240);
         sys.coupling = s.coupling & 127u;
@@ -157,7 +157,7 @@ static void draw_network(void)                   /* the top, in the NETWORK view
     cv_text_r(232, 4, &AF_S, "BLE MIDI", T_THEME, T_BG);
 #if !FELUCCA_BLE_RUNTIME
     cv_text(ink_in(&AF_M, "NO BLE IN THIS BUILD", 240), 40, &AF_M, "NO BLE IN THIS BUILD", T_TEXT);
-    cv_text(ink_in(&AF_S, "INSTALL LIMINAL-BLE.FWSC", 240), 64, &AF_S, "INSTALL LIMINAL-BLE.FWSC", T_MID);
+    cv_text(ink_in(&AF_S, "INSTALL VOYNICH-CODEX-BLE", 240), 64, &AF_S, "INSTALL VOYNICH-CODEX-BLE", T_MID);
     (void)st; (void)n; (void)i; (void)b;
 #else
     {   /* the two nodes: this FM-1 and the peer, a line between them while connected (SYNAPTIC's map, at its start) */
@@ -287,7 +287,7 @@ static void draw_top(void)                       /* rows 0 .. 115 */
     char b[24], v[8];
     cv_begin(240, 116, T_BG);
     {
-        char hd[24] = "LIMINAL  ";
+        char hd[24] = "CODEX  ";
         ui_cat(hd, sizeof hd, PM_NAME[sys.model % NPM]);
         cv_text(8, 4, &AF_S, hd, T_MID);
     }
@@ -495,8 +495,8 @@ static void ui_draw(void)
 static void draw_splash(void)
 {
     lcd_fill(0, 0, 240, 240, T_BG);
-    draw_text_box(0, 84, 240, &AF_L, "LIMINAL", T_THEME, 1);
-    draw_text_box(0, 128, 240, &AF_S, "MORPHIC KEYBOARD", T_MID, 1);
+    draw_text_box(0, 84, 240, &AF_L, "VOYNICH", T_THEME, 1);
+    draw_text_box(0, 128, 240, &AF_S, "CODEX", T_MID, 1);
     draw_text_box(0, 216, 240, &AF_S, UI_VERSION, T_DIM, 1);
 }
 

@@ -1,3 +1,11 @@
+# VOYNICH CODEX
+
+Firmware for the M-VAVE FM-1: an instrument played through the folios of the Voynich manuscript (plants, stars,
+rosettes, baths), each its own oscillator. Built on LIMINAL beta 0.2. Manual (Dutch): [docs/HANDLEIDING.md](docs/HANDLEIDING.md).
+Beta, not yet tested on an FM-1: try it on one unit with an FM-1 Transporter at hand.
+
+---
+
 # LIMINAL
 
 **An experimental instrument firmware for the M-VAVE FM-1**, by **plieuwski**. LIMINAL turns the keyboard into a

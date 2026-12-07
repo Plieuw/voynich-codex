@@ -26,7 +26,7 @@ static void ota_show(uint32_t step, int32_t code)
     static const char *const STEP[] = {"", "PACKAGE", "CHECK HEAD", "LOADER", "CONFIRM", "RESTART"};
     char b[24];
     lcd_fill(0, 0, 240, 240, T_BG);
-    draw_text_box(0, 72, 240, &AF_M, "LIMINAL FIRMWARE", T_TEXT, 1);
+    draw_text_box(0, 72, 240, &AF_M, "VOYNICH CODEX", T_TEXT, 1);
     draw_text_box(0, 96, 240, &AF_S, "UPDATE", T_MID, 1);
     if (step < 9u) {
         draw_text_box(0, 124, 240, &AF_S, STEP[step < 6u ? step : 0], T_THEME, 1);

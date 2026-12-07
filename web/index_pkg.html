@@ -5,7 +5,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LIMINAL installer</title>
+<title>VOYNICH CODEX installer</title>
 <style>
   :root { --bg: #edf0f2; --fg: #1a2330; --dim: #5b6878; --acc: #c0620c; --line: #c9d1da; }
   @media (prefers-color-scheme: dark) {
@@ -36,7 +36,7 @@
 <body>
 <main>
   <button class="lang" id="lang"></button>
-  <h1>LIMINAL</h1>
+  <h1>VOYNICH CODEX</h1>
   <p class="ver" id="ver"></p>
   <p data-t="intro"></p>
   <ol>
@@ -69,7 +69,7 @@
 
   <details>
     <summary data-t="aboutTitle"></summary>
-    <p class="small">LIMINAL: an experimental instrument for the FM-1, a Morphic Keyboard where one key press drives several
+    <p class="small">VOYNICH CODEX: an experimental instrument for the FM-1, a Morphic Keyboard where one key press drives several
       musical dimensions at once. By plieuwski. Built on Felucca by Leo Kuroshita (@kurogedelic),
       <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments</a>.
       Font: Inter Tight (The Inter Project Authors, SIL OFL 1.1). The package also holds three JieLi AC79 SDK files,
@@ -86,18 +86,18 @@ const $ = (id) => document.getElementById(id);
 const TEXT = {
   nl: {
     other: "English",
-    intro: "Zet LIMINAL op je M-VAVE FM-1, rechtstreeks vanuit de browser.",
+    intro: "Zet VOYNICH CODEX op je M-VAVE FM-1, rechtstreeks vanuit de browser.",
     s1: "Open deze pagina in Chrome of Edge op een computer.",
     s2: "Sluit de FM-1 aan met een USB-datakabel, rechtstreeks op de computer, en zet hem aan.",
-    s3: "Druk op Installeren en sta MIDI-toegang toe. Laat de kabel zitten tot er Klaar staat. Dat duurt een paar minuten, langer dan bij de officiële firmware: LIMINAL is een compleet pakket van ~600 KB (de firmware, de lettertypes, plus een eigen update-loader), en MIDI vervoert dat in stukjes van 512 bytes, 7 bits per byte, elk stukje apart opgevraagd en gecontroleerd.",
+    s3: "Druk op Installeren en sta MIDI-toegang toe. Laat de kabel zitten tot er Klaar staat. Dat duurt een paar minuten, langer dan bij de officiële firmware: VOYNICH CODEX is een compleet pakket van ~600 KB (de firmware, de lettertypes, plus een eigen update-loader), en MIDI vervoert dat in stukjes van 512 bytes, 7 bits per byte, elk stukje apart opgevraagd en gecontroleerd.",
     install: "Installeren",
     risk: "Eigen risico: dit is zelfgemaakte firmware zonder garantie. Volgende versies installeer je op dezelfde manier.",
     brick: "Start de FM-1 na een mislukte installatie niet meer op, dan is herstel mogelijk met",
-    ownTitle: "Een LIMINAL-bestand van jezelf (beta)",
+    ownTitle: "Een VOYNICH CODEX-bestand van jezelf (beta)",
     ownText: "Een beta is niet op een FM-1 getest. Probeer hem op één FM-1, met een Transporter bij de hand als hij niet meer start.",
-    ownFile: "LIMINAL .fwsc (uit een GitHub Actions-run)", ownGo: "Dit bestand installeren", ownValid: "Bestand gecontroleerd: ",
-    ownBad: "Geen LIMINAL-bestand (Felucca) voor de FM-1.",
-    norelease: "Er is nog geen release: LIMINAL is nog niet op een FM-1 getest. Installeer een beta-bestand hieronder, op één FM-1.",
+    ownFile: "VOYNICH CODEX .fwsc (uit een GitHub Actions-run)", ownGo: "Dit bestand installeren", ownValid: "Bestand gecontroleerd: ",
+    ownBad: "Geen VOYNICH CODEX-bestand (Felucca) voor de FM-1.",
+    norelease: "Er is nog geen release: VOYNICH CODEX is nog niet op een FM-1 getest. Installeer een beta-bestand hieronder, op één FM-1.",
     stockTitle: "Terug naar de officiële firmware (V15)",
     back: "Download de officiële FM-1 V15 bij M-VAVE en kies het ongewijzigde FM-1.fwsc. De browser controleert het bestand op deze computer; het wordt nergens naartoe gestuurd.",
     stockFile: "Officieel FM-1.fwsc", stockGo: "Officiële V15 installeren", stockValid: "Officiële V15 gecontroleerd. ",
@@ -105,7 +105,7 @@ const TEXT = {
     aboutTitle: "Over deze firmware",
     nomidi: "Deze browser kan dit niet. Open de pagina in Chrome of Edge.", loadfail: "Firmware niet geladen: ",
     start: "Starten", verify: "Controleren", loader: "Naar update-modus", write: "Schrijven",
-    reboot: "Herstarten", done: "Klaar. LIMINAL staat op je FM-1.", stopped: "Gestopt. Steek de USB-kabel opnieuw in en druk nog eens op Installeren.",
+    reboot: "Herstarten", done: "Klaar. VOYNICH CODEX staat op je FM-1.", stopped: "Gestopt. Steek de USB-kabel opnieuw in en druk nog eens op Installeren.",
     error: "Fout: ",
     denied: "MIDI (SysEx) is niet toegestaan. Sta MIDI toe via het slotje in de adresbalk en druk nog eens op Installeren.",
     notfound: "Geen FM-1 gevonden. Controleer de kabel (een datakabel), sluit andere programma's die MIDI gebruiken en probeer opnieuw.",
@@ -120,18 +120,18 @@ const TEXT = {
   },
   en: {
     other: "Nederlands",
-    intro: "Put LIMINAL on your M-VAVE FM-1, straight from the browser.",
+    intro: "Put VOYNICH CODEX on your M-VAVE FM-1, straight from the browser.",
     s1: "Open this page in Chrome or Edge on a computer.",
     s2: "Connect the FM-1 with a USB data cable, directly to the computer, and switch it on.",
-    s3: "Press Install and allow MIDI access. Keep the cable in until it says Done. This takes a few minutes, longer than the official firmware: LIMINAL is a complete ~600 KB package (the firmware, the fonts, plus its own update loader), and MIDI carries it in 512-byte pieces, 7 bits a byte, each piece asked for and checked on its own.",
+    s3: "Press Install and allow MIDI access. Keep the cable in until it says Done. This takes a few minutes, longer than the official firmware: VOYNICH CODEX is a complete ~600 KB package (the firmware, the fonts, plus its own update loader), and MIDI carries it in 512-byte pieces, 7 bits a byte, each piece asked for and checked on its own.",
     install: "Install",
     risk: "At your own risk: this is home-made firmware with no warranty. Later versions install the same way.",
     brick: "If an install fails and the FM-1 no longer starts, it can be recovered with",
-    ownTitle: "A LIMINAL file of your own (beta)",
+    ownTitle: "A VOYNICH CODEX file of your own (beta)",
     ownText: "A beta is untested on an FM-1. Try it on one FM-1, with a Transporter at hand in case it no longer starts.",
-    ownFile: "LIMINAL .fwsc (from a GitHub Actions run)", ownGo: "Install this file", ownValid: "File checked: ",
-    ownBad: "Not a LIMINAL (Felucca) file for the FM-1.",
-    norelease: "No release yet: LIMINAL has not been tested on an FM-1. Install a beta file below, on one FM-1.",
+    ownFile: "VOYNICH CODEX .fwsc (from a GitHub Actions run)", ownGo: "Install this file", ownValid: "File checked: ",
+    ownBad: "Not a VOYNICH CODEX (Felucca) file for the FM-1.",
+    norelease: "No release yet: VOYNICH CODEX has not been tested on an FM-1. Install a beta file below, on one FM-1.",
     stockTitle: "Back to the official firmware (V15)",
     back: "Download the official FM-1 V15 from M-VAVE and select the unmodified FM-1.fwsc. The browser checks it on this computer; it is not sent anywhere.",
     stockFile: "Official FM-1.fwsc", stockGo: "Install official V15", stockValid: "Official V15 verified. ",
@@ -139,7 +139,7 @@ const TEXT = {
     aboutTitle: "About this firmware",
     nomidi: "This browser cannot do it. Open the page in Chrome or Edge.", loadfail: "Could not load the firmware: ",
     start: "Starting", verify: "Verifying", loader: "Switching to update mode", write: "Writing",
-    reboot: "Restarting", done: "Done. LIMINAL is on your FM-1.", stopped: "Stopped. Replug the USB cable and press Install again.",
+    reboot: "Restarting", done: "Done. VOYNICH CODEX is on your FM-1.", stopped: "Stopped. Replug the USB cable and press Install again.",
     error: "Error: ",
     denied: "MIDI (SysEx) access was not allowed. Allow MIDI in the site settings (address bar) and press Install again.",
     notfound: "FM-1 not found. Check the USB cable (a data cable), close other apps that use MIDI, and press Install again.",
@@ -192,7 +192,7 @@ window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault
     const pkg = new Uint8Array(await r.arrayBuffer());
     if (productOf(pkg) !== meta.product) { sayK("badpkg"); return; }
     image = logicalImage(pkg);
-    sayK("ready", "LIMINAL " + meta.version);
+    sayK("ready", "VOYNICH CODEX " + meta.version);
     $("go").disabled = false;
   } catch (e) { sayK("loadfail", e.message); }
 })();
@@ -245,7 +245,7 @@ $("stock-file").addEventListener("change", async () => {
 });
 $("stock-go").addEventListener("click", () => { if (stock) run(stock.image, stock.product); });
 
-/* a LIMINAL package of your own (a beta, the run's artifact): the same identity, Felucca's loader in it (no vendor
+/* a VOYNICH CODEX package of your own (a beta, the run's artifact): the same identity, Felucca's loader in it (no vendor
  * files), installed as the page's own */
 const MARK = new TextEncoder().encode("FELUCCA-LOADER-1");
 function hasMark(b) {

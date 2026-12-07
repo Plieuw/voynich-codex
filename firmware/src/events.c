@@ -59,6 +59,8 @@ static void ev_dispatch(const lm_ev_t *e)
             return;
         if (ev_held[e->note] < 255u)
             ev_held[e->note]++;
+        if (e->src != SRC_NET && e->src != SRC_ECHO)
+            synth_seed(e->note, e->vel);         /* (VOYNICH CODEX: what is played seeds HERBARIUM's sequence) */
         synth_note_on(e->note, e->vel, e->zones);   /* (again while held: the synth takes its own voice over) */
         break;
     case EV_NOTE_OFF:

@@ -6,7 +6,7 @@ The fake device is the one in web/test_web.mjs: identity on the handshake,
 then "device asks, host answers" reads of the logical image. Run from the repo root:
   python3 tests/install_test.py
 Also checks logical_image/product_of against web/fm1pkg.js (needs node and
-build/liminal.fwsc, skipped otherwise)."""
+build/voynich-codex.fwsc, skipped otherwise)."""
 import io
 import queue
 import shutil
@@ -275,9 +275,9 @@ def errors():
 
 
 def against_js():
-    clean = ROOT / "build/liminal.fwsc"
+    clean = ROOT / "build/voynich-codex.fwsc"
     if not shutil.which("node") or not clean.exists() or not (ROOT / "web/fm1pkg.js").exists():
-        print("logical image vs fm1pkg.js: skipped (needs node, web/fm1pkg.js and build/liminal.fwsc)")
+        print("logical image vs fm1pkg.js: skipped (needs node, web/fm1pkg.js and build/voynich-codex.fwsc)")
         return
     js = ("import { logicalImage, productOf } from %r; import { readFileSync } from 'node:fs';"
           "const p = readFileSync(process.argv[1]); process.stderr.write(productOf(p));"

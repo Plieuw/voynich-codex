@@ -8,7 +8,7 @@
                               JieLi SDK files under Apache-2.0, see LICENSING.md)
   webapp/installer/index.html index_pkg.html, self-contained (fm1pkg.js, fm1ota.js, metadata inlined)
 
-  web/make_site.py build/liminal-X.Y.fwsc X.Y OUT_DIR
+  web/make_site.py build/voynich-codex-X.Y.fwsc X.Y OUT_DIR
   web/make_site.py - none OUT_DIR       no release yet: the page installs only a file of your own (a beta)
 
   SOURCE_URL (environment)    the source repository, linked from the installer (GitHub Actions: the repository's URL)
@@ -62,7 +62,7 @@ def main(pkg, version, out):
     lib = strip_module((HERE / "fm1pkg.js").read_text(encoding="utf-8")) + "\n" + \
         strip_module((HERE / "fm1ota.js").read_text(encoding="utf-8")) + "\n" + \
         strip_module((HERE / "fm1backup.js").read_text(encoding="utf-8"))
-    name = f"liminal-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}.fwsc"
+    name = f"voynich-codex-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}.fwsc"
     meta = json.dumps({"version": version if raw is not None else "", "product": product,
                        "pkg": "../../firmware/" + name if raw is not None else "",
                        "source": os.environ.get("SOURCE_URL", "")})
@@ -73,7 +73,7 @@ def main(pkg, version, out):
     inst, fw = out / "webapp" / "installer", out / "firmware"
     for d in (inst, fw):
         d.mkdir(parents=True, exist_ok=True)
-    for old in fw.glob("liminal-*.fwsc"):          # one package: the current one
+    for old in fw.glob("voynich-codex-*.fwsc"):          # one package: the current one
         old.unlink()
     (inst / "index.html").write_text(html, encoding="utf-8")
     if raw is not None:
@@ -91,9 +91,9 @@ def main(pkg, version, out):
     for doc in ("LICENSE", "LICENSING.md"):
         shutil.copy(HERE.parent / doc, fw / doc)
     (out / "index.html").write_text(
-        '<!doctype html><meta charset="utf-8"><title>LIMINAL</title>'
+        '<!doctype html><meta charset="utf-8"><title>VOYNICH CODEX</title>'
         '<meta http-equiv="refresh" content="0; url=webapp/installer/">'
-        '<a href="webapp/installer/">LIMINAL installer</a>\n', encoding="utf-8")
+        '<a href="webapp/installer/">VOYNICH CODEX installer</a>\n', encoding="utf-8")
     print(f"site: {out}: webapp/installer ({len(html)} B), " +
           (f"firmware/{name} ({len(raw)} B, {product})" if raw is not None else f"no release yet ({product}: own files only)"))
 
