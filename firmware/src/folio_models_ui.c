@@ -530,7 +530,8 @@ static void mod_fold(uint32_t t)
     fu_line(30 << 4, 120 << 4, 210 << 4, 120 << 4, T_DIM);
     fu_line(120 << 4, 30 << 4, 120 << 4, 210 << 4, T_DIM);
     for (i = 0; i <= 64u; i++) {                 /* the curve: in (across) to out (up) */
-        int32_t x = -32767 + (int32_t)i * 1023, y;
+        int32_t x = -32767 + (int32_t)i * 1023 + (int32_t)(sys.fold[3] >> 7), y;   /* (the volatile read keeps the
+                                * compiler from folding x = -32767 into a constant in the ROM's range: build.py) */
         y = type ? pf_fold(type, x, g, bias, fu_sin(t * 500000u, 20000), 0, &x0) : x;
         y = x + (int32_t)((int64_t)(clamp(y, -32767, 32767) - x) * mix >> 15);
         {
