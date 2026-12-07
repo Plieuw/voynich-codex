@@ -1,0 +1,820 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Host test of the LIMINAL basis app: the keyboard and MIDI in (keys.c), the event layer (events.c) and the synth
+ * (synth.c), the same sources as the firmware. The second core is played by this program: off, run at once, or a
+ * real second thread (under ThreadSanitizer: run_tests.sh). Writes build/host/liminal.wav when given a path. */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+
+#define memset felucca_memset              /* (libc.c's own, beside the host's) */
+#define memcpy felucca_memcpy
+#define memcmp felucca_memcmp
+#include "../firmware/src/libc.c"
+#undef memset
+#undef memcpy
+#undef memcmp
+static struct { volatile uint32_t notes, buttons; } fm1_in;
+
+#include "../firmware/src/core.h"
+
+/* the MIDI rings of usb.c */
+#define MQ 64u
+static uint32_t midi_in_q[MQ];
+static uint8_t midi_in_source[MQ];             /* 1 USB, 2 TRS */
+static volatile uint32_t mi_w, mi_r;
+static volatile uint8_t midi_in_overflow;
+static uint32_t out_log[256], out_n;
+static void midi_out_event(uint32_t pkt) { if (out_n < 256u) out_log[out_n++] = pkt; }
+static void midi_in(uint32_t src, uint32_t st, uint32_t d1, uint32_t d2)
+{
+    midi_in_q[mi_w % MQ] = (st >> 4) | st << 8 | d1 << 16 | d2 << 24;
+    midi_in_source[mi_w % MQ] = (uint8_t)src;
+    mi_w++;
+}
+
+/* the second core: 0 off, 1 run at once, 2 a real thread, 3 it stops answering (core 0 takes its voices back) */
+#include <pthread.h>
+static int c1_mode;
+static void (*c1_fn)(uint32_t);
+static uint32_t c1_arg, c1_jobs;
+static pthread_t c1_thread;
+static void *c1_thread_main(void *p) { (void)p; c1_fn(c1_arg); return 0; }
+static int c1_run(void (*fn)(uint32_t), uint32_t arg)
+{
+    c1_fn = fn;
+    c1_arg = arg;
+    c1_jobs++;
+    if (c1_mode == 1)
+        fn(arg);
+    else if (c1_mode == 2)
+        pthread_create(&c1_thread, 0, c1_thread_main, 0);
+    return 1;
+}
+static int c1_wait(void)
+{
+    if (c1_mode == 2)
+        pthread_join(c1_thread, 0);
+    return c1_mode == 3 ? -1 : 0;
+}
+#define C1_ON() (c1_mode != 0)
+#define C1_RUN(fn, arg) c1_run(fn, arg)
+#define C1_WAIT() c1_wait()
+#include "../firmware/src/synth.c"
+#include "../firmware/src/events.c"
+#include "../firmware/src/keys.c"
+
+/* SYNAPTIC against a fake peer: its own router (synaptic.c) on the other end of the BLE link */
+static uint8_t ble_ready = 1;
+uint8_t ble_app_status(void) { return ble_ready ? BLE_APP_ST_READY : BLE_APP_ST_OFF; }
+#include "../firmware/src/synaptic.c"
+static sn_node_t fake;                           /* the peer */
+static uint8_t inbox[16][SN_FRAME_MAX];
+static uint32_t inbox_n[16], ib_w, ib_r;
+static int fake_got[SN_NTYPES], fake_notes[128];
+static int fake_tx(void *ctx, uint32_t link, const uint8_t *b, uint32_t n)
+{
+    (void)ctx; (void)link;
+    if (!ble_ready || ib_w - ib_r >= 16u) return -1;
+    memcpy(inbox[ib_w % 16u], b, n);
+    inbox_n[ib_w % 16u] = n;
+    ib_w++;
+    return 0;
+}
+static void fake_deliver(void *ctx, const sn_frame_t *f, uint32_t peer)
+{
+    (void)ctx; (void)peer;
+    fake_got[f->type]++;
+    if (f->type == SN_NOTE_ON) fake_notes[f->p[0]]++;
+}
+int ble_app_sysex_send(const uint8_t *b, uint32_t n) { if (!ble_ready) return -1; sn_rx(&fake, 0, b, n, fm1_ms); return 0; }
+int ble_app_sysex_take(uint8_t *b, uint32_t max)
+{
+    uint32_t n;
+    if (ib_r == ib_w) return 0;
+    n = inbox_n[ib_r % 16u];
+    memcpy(b, inbox[ib_r % 16u], n < max ? n : max);
+    ib_r++;
+    return (int)n;
+}
+#include "../firmware/src/synnet.c"
+
+static int bad;
+static void check(const char *what, int ok)
+{
+    printf("%-66s %s\n", what, ok ? "ok" : "FAIL");
+    bad += !ok;
+}
+
+static int32_t buf[2 * CTL];
+static int32_t peak;
+static FILE *wav;
+static void block(void)                      /* audio.c's audio_block, minus the USB tap */
+{
+    uint32_t i;
+    keys_block();
+    synth_render(buf, CTL);
+    for (i = 0; i < 2u * CTL; i++) {
+        int32_t a = buf[i] < 0 ? -buf[i] : buf[i];
+        if (a > peak)
+            peak = a;
+    }
+    if (wav)
+        for (i = 0; i < CTL; i++) {
+            int16_t s[2] = {(int16_t)buf[2 * i], (int16_t)buf[2 * i + 1]};
+            fwrite(s, 2, 2, wav);
+        }
+}
+static uint32_t ms_frac;
+static void run_ms(uint32_t ms)
+{
+    uint32_t n = ms * FS / 1000u / CTL + 1u;
+    while (n--) {
+        block();
+        ms_frac += CTL;                          /* (the clock with the audio; the network side every ms) */
+        while (ms_frac >= FS / 1000u) {
+            ms_frac -= FS / 1000u;
+            fm1_ms++;
+            if (syn.send)
+                syn_service();
+            if (fake.send)
+                sn_tick(&fake, fm1_ms);
+        }
+    }
+}
+static uint32_t sounding(void) { uint32_t i, n = 0; for (i = 0; i < NVOICE; i++) n += voice[i].stage != ST_OFF; return n; }
+static uint32_t held(void) { uint32_t i, n = 0; for (i = 0; i < NVOICE; i++) n += voice[i].stage == ST_ATK || voice[i].stage == ST_SUS; return n; }
+static uint32_t key_of_c4(void) { return 60u - KEY_BASE_NOTE; }
+static void reset(void)
+{
+    synth_kill();
+    keys_init();
+    fm1_in.notes = 0;
+    mi_r = mi_w = 0;
+    out_n = 0;
+    sys.octave = 0;
+    run_ms(5);
+}
+
+/* one second of a held note: upward zero crossings */
+static uint32_t measure_hz(uint32_t note)
+{
+    uint32_t frames = 0, cross = 0, i;
+    int32_t prev = 0;
+    reset();
+    synth_note_on(note, 127, ZONE_ALL);
+    while (frames < (uint32_t)FS) {
+        synth_render(buf, CTL);
+        for (i = 0; i < CTL; i++, frames++) {
+            if (prev < 0 && buf[2 * i] >= 0)
+                cross++;
+            prev = buf[2 * i];
+        }
+    }
+    synth_kill();
+    return cross;
+}
+
+/* a fixed passage, its output hashed: the same on one core, two, a thread, and a core that stops */
+static uint64_t passage(int mode, uint32_t ch, uint32_t md)
+{
+    uint64_t h = 1469598103934665603ull;
+    uint32_t b, i;
+    c1_mode = mode;
+    reset();
+    sys.character = (uint8_t)ch;
+    sys.mode = (uint8_t)md;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[ch].lvl[b];
+    memset(eco_drift, 0, sizeof eco_drift);
+    eco_rnd = 0x1234567u;
+    eco_t = 0;
+    synth_beat = 0;
+    beat_nudge = 0;
+    beat_req_seen = beat_req_n;
+    for (b = 0; b < 3000u; b++) {
+        if (b == 1200u)
+            sys.lvl[0] = 110;                    /* (a knob turned while notes sound) */
+        if (b % 40u == 0u)
+            fm1_in.notes ^= 1u << ((b / 40u * 7u) % NKEYS);
+        if (b == 900u)
+            midi_in(1, 0x90, 60, 90);
+        if (b == 1500u)
+            midi_in(2, 0x80, 60, 0);
+        keys_block();
+        synth_render(buf, CTL);
+        for (i = 0; i < 2u * CTL; i++)
+            h = (h ^ (uint32_t)buf[i]) * 1099511628211ull;
+    }
+    fm1_in.notes = 0;
+    c1_mode = 0;
+    sys.character = 0;
+    sys.mode = 0;
+    sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
+    sys.lvl[3] = 64;
+    return h;
+}
+
+/* RHYTHM: pulses a second (rising edges of the level over a window) */
+static uint32_t pulses_per_s(void)
+{
+    uint32_t b, i, edges = 0, on = 0;
+    for (b = 0; b < (uint32_t)FS / CTL; b++) {
+        int32_t pk = 0;
+        synth_render(buf, CTL);
+        for (i = 0; i < 2u * CTL; i++)
+            pk = buf[i] > pk ? buf[i] : -buf[i] > pk ? -buf[i] : pk;
+        if (!on && pk > 2000) { on = 1; edges++; }
+        else if (on && pk < 300) on = 0;
+    }
+    return edges;
+}
+
+static void morphic_tests(void)
+{
+    uint32_t k;
+    int32_t lpk, rpk;
+    voice_t *v;
+    reset();
+    sys.character = 3;                           /* PULSE: RHYTHM 70 -> 1/16 at 120 BPM = 8 a second */
+    sys.mode = MODE_MATRIX;
+    sys.lvl[0] = 30; sys.lvl[1] = 0; sys.lvl[2] = 70; sys.lvl[3] = 64;
+    sys.coupling = 0;
+    synth_note_on(60, 100, ZONE_ALL);
+    k = pulses_per_s();
+    check("RHYTHM 70 at 120 BPM: 8 pulses a second (+-1)", k >= 7u && k <= 9u);
+    sys.bpm = 60;
+    synth_kill();
+    synth_note_on(60, 100, ZONE_ALL);
+    k = pulses_per_s();
+    check("the same at 60 BPM: 4 a second (+-1)", k >= 3u && k <= 5u);
+    sys.bpm = 120;
+    synth_kill();
+
+    sys.character = 0;                           /* SPACE: 0 all left, 127 all right */
+    for (k = 0; k < 2u; k++) {
+        uint32_t b, i;
+        sys.lvl[3] = k ? 127 : 0;
+        synth_kill();
+        synth_note_on(60, 127, ZONE_ALL);
+        lpk = rpk = 0;
+        for (b = 0; b < 200u; b++) {
+            synth_render(buf, CTL);
+            for (i = 0; i < CTL; i++) {
+                if (abs(buf[2 * i]) > lpk) lpk = abs(buf[2 * i]);
+                if (abs(buf[2 * i + 1]) > rpk) rpk = abs(buf[2 * i + 1]);
+            }
+        }
+        check(k ? "SPACE 127: on the right only" : "SPACE 0: on the left only",
+              k ? rpk > 1000 && lpk < 200 : lpk > 1000 && rpk < 200);
+    }
+    sys.lvl[3] = 64;
+    synth_kill();
+
+    sys.mode = MODE_MATRIX;                      /* MATRIX keeps a note's values; MORPH follows the knob */
+    sys.lvl[0] = 20;
+    synth_note_on(60, 100, ZONE_ALL);
+    sys.lvl[0] = 100;
+    run_ms(100);
+    v = &voice[0];
+    check("MATRIX: a sounding note keeps its TIMBRE when the knob turns", v->dim[D_TIMBRE] == 20);
+    sys.mode = MODE_MORPH;
+    run_ms(100);
+    check("MORPH: it glides to the knob's TIMBRE", v->dim[D_TIMBRE] == 100);
+    sys.mode = MODE_MATRIX;
+    sys.lvl[0] = 0;
+    synth_kill();
+
+    sys.character = 2;                           /* ORGANISM: PITCH -> TIMBRE: a higher note brighter */
+    sys.coupling = 127;
+    sys.lvl[0] = 50;
+    synth_note_on(40, 100, ZONE_ALL);
+    synth_note_on(84, 100, ZONE_ALL);
+    check("coupling PITCH -> TIMBRE: C6 brighter than E2", voice[1].dim[D_TIMBRE] > voice[0].dim[D_TIMBRE] + 20);
+    sys.coupling = 0;
+    synth_kill();
+    synth_note_on(40, 100, ZONE_ALL);
+    synth_note_on(84, 100, ZONE_ALL);
+    check("coupling 0: the same TIMBRE for both", voice[1].dim[D_TIMBRE] == voice[0].dim[D_TIMBRE]);
+    synth_kill();
+    sys.coupling = 100;
+
+    sys.character = 1;                           /* MATRIX's split layout: the keys' DNA */
+    keys_init();
+    check("split layout: F3 drives TIMBRE, not RHYTHM",
+          (key_dna[0] & ZONE_TIMBRE) && !(key_dna[0] & ZONE_RHYTHM));
+    check("split layout: G5 drives RHYTHM, not TIMBRE",
+          (key_dna[26] & ZONE_RHYTHM) && !(key_dna[26] & ZONE_TIMBRE));
+    fm1_in.notes = 1u << 26;
+    run_ms(5);
+    check("a G5 key: its note pulses (RHYTHM set), its TIMBRE neutral", voice[0].dim[D_RHYTHM] > 0 && voice[0].dim[D_TIMBRE] == 0);
+    fm1_in.notes = 0;
+    run_ms(5);
+    synth_kill();
+
+    sys.character = 6;                           /* RESONANCE, ECOSYSTEM: a new note pulls the others' timbre */
+    sys.mode = MODE_ECO;
+    for (k = 0; k < 4u; k++)
+        sys.lvl[k] = CHARACTERS[6].lvl[k];
+    synth_note_on(48, 100, ZONE_ALL);
+    run_ms(20);
+    sys.lvl[0] = 120;
+    synth_note_on(72, 100, ZONE_ALL);
+    check("ECOSYSTEM: the new note pulls the sounding one's TIMBRE", voice[0].nudge[D_TIMBRE] > 0);
+    {
+        int32_t lo = 0, hi = 0;
+        for (k = 0; k < 2000u; k++) {
+            synth_render(buf, CTL);
+            for (uint32_t j = 1; j < ND; j++) {
+                if (eco_drift[j] < lo) lo = eco_drift[j];
+                if (eco_drift[j] > hi) hi = eco_drift[j];
+            }
+        }
+        check("ECOSYSTEM: the levels drift, within +-24", (lo < 0 || hi > 0) && lo >= -24 && hi <= 24);
+    }
+    synth_kill();
+    sys.character = 0;
+    sys.mode = MODE_MATRIX;
+    sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
+    sys.lvl[3] = 64;
+    keys_init();
+}
+
+static void press(uint32_t k) { fm1_in.notes |= 1u << k; run_ms(5); }
+static void lift(uint32_t k) { fm1_in.notes &= ~(1u << k); run_ms(5); }
+/* the note lifecycle under everything at once (blueprint §15.2): keys in every play model, USB / TRS / BLE MIDI
+ * (repeated ons, stray offs), a peer's notes, ALL OFF, panic, character, mode, model and CPU-guard changes, at random
+ * (seeded). Then every source lets go: nothing may sound on, nothing may stay held anywhere */
+static void lifecycle_fuzz(void)
+{
+    uint32_t r = 12345u, step, i, bad_hold = 0, peers_on[128] = {0};
+    uint8_t mon[4][128];
+    memset(mon, 0, sizeof mon);
+    reset();
+    for (step = 0; step < 6000u; step++) {
+        uint32_t a, x;
+        r = r * 1664525u + 1013904223u;
+        a = r >> 24;
+        x = (r >> 8) & 0xFFFFu;
+        if (a < 70u)                             /* a key down or up */
+            fm1_in.notes ^= 1u << (x % NKEYS);
+        else if (a < 140u) {                     /* MIDI from USB, TRS or BLE */
+            uint32_t src = 1u + x % 3u, n = 36u + (x >> 4) % 48u;
+            if ((x >> 10) & 1u) { midi_in(src, 0x90, n, 1u + (x >> 11) % 126u); mon[src][n] = 1; }
+            else { midi_in(src, 0x80, n, 0); mon[src][n] = 0; }
+        } else if (a < 180u) {                   /* a peer's note */
+            uint32_t n = 40u + (x >> 3) % 40u;
+            net_ev_t e = {(x & 1u) ? EV_NOTE_ON : EV_NOTE_OFF, (uint8_t)n, 90, ZONE_ALL, 0, 0, 0};
+            if (!net_push(net_in_q, &ni_w, &ni_r, &e))
+                peers_on[n] = e.type == EV_NOTE_ON;
+        } else if (a < 186u)
+            sys.model = (uint8_t)(x % NPM);
+        else if (a < 192u) {
+            sys.character = (uint8_t)(x % NCHAR);
+            sys.mode = (uint8_t)((x >> 4) % NMODES);
+        } else if (a < 196u)
+            synth_max = (uint8_t)(4u + x % 5u);
+        else if (a == 196u)
+            keys_panic_req = 1;
+        else if (a == 197u)
+            midi_in(1u + x % 3u, 0xB0, 123, 0);
+        else if (a == 198u) {                    /* the peer goes */
+            net_ev_t e = {EV_ALL_OFF, 0, 0, 0, 0, 0, 0};
+            (void)net_push(net_in_q, &ni_w, &ni_r, &e);
+            memset(peers_on, 0, sizeof peers_on);
+        }
+        run_ms(1u + (x & 7u));
+    }
+    fm1_in.notes = 0;                            /* every source lets go */
+    run_ms(10);
+    for (i = 0; i < 128u; i++) {
+        uint32_t s2;
+        for (s2 = 1; s2 <= 3u; s2++)
+            if (mon[s2][i]) midi_in(s2, 0x80, i, 0);
+        if (peers_on[i]) {
+            net_ev_t e = {EV_NOTE_OFF, (uint8_t)i, 0, 0, 0, 0, 0};
+            while (net_push(net_in_q, &ni_w, &ni_r, &e))
+                run_ms(1);
+        }
+        if ((i & 15u) == 15u)
+            run_ms(2);
+    }
+    sys.model = PM_KEYS;                         /* (TOTEM's objects end with the model) */
+    synth_max = NVOICE;
+    run_ms(3000);
+    for (i = 0; i < 128u; i++)
+        bad_hold += ev_held[i] != 0u;
+    for (i = 0; i < NET_PEERS * 16u; i++)
+        bad_hold += net_held[i / 16u][i % 16u] != 0u;
+    for (i = 0; i < LATER_N; i++)
+        bad_hold += later[i].used;
+    check("lifecycle fuzz (6000 random steps, every source): all let go, nothing held anywhere", bad_hold == 0u);
+    check("... and nothing sounds", sounding() == 0u);
+    sys.character = 0;
+    sys.mode = 0;
+    reset();
+}
+
+static void model_tests(void)
+{
+    uint32_t k;
+    reset();
+    sys.model = PM_ORBIT;                        /* ORBIT: neighbouring keys a fifth apart */
+    run_ms(2);
+    press(0); k = sys.last_note; lift(0);
+    press(1);
+    check("ORBIT: key 0 is F3, key 1 a fifth up (C4)", k == 53u && sys.last_note == 60u);
+    lift(1);
+    press(2);
+    check("... key 2 G3 (folded into the octave)", sys.last_note == 55u);
+    lift(2);
+    run_ms(500);
+    check("... nothing left sounding", held() == 0u);
+
+    sys.model = PM_MYCELIUM;                     /* MYCELIUM: one press, branches later */
+    run_ms(2);
+    press(7);
+    k = sys.ev_count;
+    run_ms(1200);
+    check("MYCELIUM: one press grows three branches (six more events)", sys.ev_count - k == 6u);
+    lift(7);
+    run_ms(800);
+    check("... and they all end", held() == 0u);
+
+    sys.model = PM_FLUX;                         /* FLUX: one voice, gliding */
+    run_ms(2);
+    press(7);
+    press(12);
+    check("FLUX: a second key glides the one voice there (no new note)", held() == 1u && sys.last_note == 65u &&
+          voice[0].glide == NOTE_INC[65]);
+    run_ms(100);
+    check("... the pitch arrives", voice[0].inc == NOTE_INC[65]);
+    lift(12);
+    check("... letting go glides back to the key still held", held() == 1u && voice[0].note == 60u);
+    lift(7);
+    check("... the last one ends it", held() == 0u && ev_held[60] == 0u && ev_held[65] == 0u);
+
+    sys.model = PM_TOTEM;                        /* TOTEM: objects that stay */
+    run_ms(2);
+    press(2); lift(2);
+    check("TOTEM: a low key's drone stays after the key is let go", held() == 1u);
+    press(12); lift(12);
+    {
+        uint32_t j, ok = 0;
+        for (j = 0; j < NVOICE; j++)
+            ok |= voice[j].note == 65u && voice[j].stage != ST_OFF && voice[j].dim[D_RHYTHM] >= 48;
+        check("... a middle key's rhythm cell pulses at RHYTHM 0", held() == 2u && ok);
+    }
+    press(20); lift(20);
+    check("... a top key's chord (three notes)", held() == 5u);
+    press(2); lift(2);
+    check("... pressed again: the drone ends", held() == 4u);
+    sys.model = PM_KEYS;
+    run_ms(5);
+    check("another model: every object ends", held() == 0u);
+
+    sys.character = 3;                           /* the CPU guard: fewer voices allowed, the oldest let go */
+    synth_kill();
+    for (k = 0; k < 8u; k++)
+        midi_in(1, 0x90, 50 + k, 100);
+    run_ms(5);
+    synth_max = 5;
+    run_ms(5);
+    check("CPU guard at 5: the three oldest let go", held() == 5u);
+    midi_in(1, 0x90, 70, 100);
+    run_ms(5);
+    check("... a new note takes an old one's voice, still 5", held() == 5u && sys.last_note == 70u);
+    synth_max = NVOICE;
+    midi_in(1, 0xB0, 123, 0);
+    run_ms(1000);
+    sys.character = 0;
+    reset();
+}
+
+static void fake_play(uint32_t type, uint32_t note, uint32_t vel)
+{
+    uint8_t p[3] = {(uint8_t)note, (uint8_t)vel, ZONE_ALL};
+    sn_send(&fake, type, syn.id, p, 3, fm1_ms);
+}
+static void synaptic_tests(void)
+{
+    peer_cfg_t *c;
+    int k;
+    reset();
+    syn_init(0x0123);
+    sn_init(&fake, 0x0456, 1);
+    fake.send = fake_tx;
+    fake.deliver = fake_deliver;
+    fake.link_up[0] = 1;
+    fake.hello[0] = 4; fake.nhello = 1;          /* (it plays DREAM) */
+    run_ms(1500);
+    k = sn_peer_find(&syn, fake.id);
+    check("DUET: the two nodes find each other over the BLE link", k >= 0 && sn_peer_find(&fake, syn.id) >= 0);
+    check("... and this one knows what the peer plays (HELLO: DREAM)", k >= 0 && syn.peer[k].caps[0] == 4);
+    c = syn_cfg((uint32_t)k);
+
+    memset(fake_got, 0, sizeof fake_got);
+    fm1_in.notes = 1u << key_of_c4();
+    run_ms(10);
+    fm1_in.notes = 0;
+    run_ms(10);
+    check("a key here: the peer gets its note on and its note off", fake_got[SN_NOTE_ON] == 1 && fake_got[SN_NOTE_OFF] == 1);
+
+    fake_play(SN_NOTE_ON, 72, 100);
+    run_ms(10);
+    check("the peer's note sounds here (PLAY)", held() == 1u && sys.last_note == 72u);
+    memset(fake_got, 0, sizeof fake_got);
+    run_ms(10);
+    check("... and is never sent back to it (no loop)", fake_got[SN_NOTE_ON] == 0);
+    fake_play(SN_NOTE_OFF, 72, 0);
+    run_ms(10);
+    check("its note off ends it", held() == 0u);
+
+    fake_play(SN_NOTE_ON, 74, 100);
+    run_ms(10);
+    fake.send = 0;                               /* the peer goes silent (no HELLO, nothing) */
+    run_ms(4000);
+    check("the peer gone (no HELLO for 3.5 s): forgotten, its note released", sn_peers(&syn) == 0u && held() == 0u);
+    fake.send = fake_tx;
+    run_ms(1500);
+    k = sn_peer_find(&syn, fake.id);
+    c = syn_cfg((uint32_t)k);
+    check("it comes back: found again", k >= 0);
+
+    c->mode = IM_ECHO;
+    synth_kill();
+    fake_play(SN_NOTE_ON, 60, 100);
+    run_ms(20);
+    check("ECHO: the peer's note sounds at once", sys.last_note == 60u);
+    run_ms(600);                                 /* (a beat at 120 BPM: 500 ms) */
+    check("... and again a beat later, a fifth up", sys.last_note == 67u && held() == 2u);
+    fake_play(SN_NOTE_OFF, 60, 0);
+    run_ms(600);
+    check("... both end when it lets go", held() == 0u);
+
+    c->mode = IM_CALL;
+    synth_kill();
+    memset(fake_got, 0, sizeof fake_got);
+    memset(fake_notes, 0, sizeof fake_notes);
+    fake_play(SN_NOTE_ON, 60, 100); run_ms(150); fake_play(SN_NOTE_OFF, 60, 0); run_ms(50);
+    fake_play(SN_NOTE_ON, 64, 100); run_ms(150); fake_play(SN_NOTE_OFF, 64, 0); run_ms(50);
+    fake_play(SN_NOTE_ON, 67, 100); run_ms(150); fake_play(SN_NOTE_OFF, 67, 0);
+    run_ms(300);
+    check("CALL: the phrase is heard, not played as it comes", held() == 0u && !fake_got[SN_NOTE_ON]);
+    run_ms(1200);
+    check("... then answered, mirrored round its first note (C E G -> C G# F)",
+          fake_notes[60] == 1 && fake_notes[56] == 1 && fake_notes[53] == 1);
+    run_ms(500);
+    check("... the answer ends (no note left sounding)", held() == 0u);
+
+    c->mode = IM_MUTATION;
+    c->influence = 127;
+    sys.lvl[0] = 10;
+    {
+        uint8_t p[6] = {2, 1, 110, 0, 0, 64};
+        sn_send(&fake, SN_LEVELS, syn.id, p, 6, fm1_ms);
+        run_ms(5);
+        check("MUTATION: the peer's TIMBRE pulls ours towards it", sys.lvl[0] > 10u && sys.lvl[0] < 110u);
+        c->mode = IM_GRAFT;
+        sys.character = 0;
+        sn_send(&fake, SN_LEVELS, syn.id, p, 6, fm1_ms);
+        run_ms(5);
+        check("GRAFT: its character worn here (ORGANISM)", sys.character == 2u && sys.lvl[0] == 110u);
+        c->mode = IM_PLAY;
+        run_ms(5);
+        check("... and ours back when GRAFT is off", sys.character == 0u && sys.lvl[0] != 110u);
+    }
+
+    c->mode = IM_FUSION;                         /* FUSION: into the harmony held here */
+    synth_kill();
+    midi_in(1, 0x90, 60, 100);                   /* (C and G held here) */
+    midi_in(1, 0x90, 67, 100);
+    run_ms(5);
+    fake_play(SN_NOTE_ON, 63, 100);              /* (the peer plays D#: nearest held pitch class C or G -> ...) */
+    run_ms(10);
+    check("FUSION: the peer's D#4 joins the C-G held here (moves to C)", sys.last_note == 60u || sys.last_note == 67u);
+    fake_play(SN_NOTE_OFF, 63, 0);
+    run_ms(10);
+    midi_in(1, 0xB0, 123, 0);
+    run_ms(10);
+    check("... and its note off ends the note it was moved to", held() == 0u);
+
+    c->mode = IM_COLLECTIVE;                     /* COLLECTIVE: this node has the higher ID? the lower leads */
+    {
+        uint8_t p[3] = {50, 0, 0};               /* (100 BPM, at the beat) */
+        sys.bpm = 120;
+        sn_send(&fake, SN_BEAT, syn.id, p, 3, fm1_ms);
+        run_ms(5);
+        check("COLLECTIVE: a peer with a higher ID does not lead this one", sys.bpm == 120u);
+        fake.id = 0x0050;                        /* (now the peer's ID is the lowest) */
+        run_ms(1500);
+        k = sn_peer_find(&syn, fake.id);
+        c = syn_cfg((uint32_t)k);
+        c->mode = IM_COLLECTIVE;
+        {
+            uint32_t ph = (synth_beat + 0x40000000u) >> 18;   /* (a quarter beat ahead of ours) */
+            uint8_t q[3] = {50, (uint8_t)(ph >> 7), (uint8_t)(ph & 127u)};
+            uint32_t before = synth_beat;
+            sn_send(&fake, SN_BEAT, syn.id, q, 3, fm1_ms);
+            run_ms(5);
+            (void)before;
+            check("... the lowest ID leads: its tempo taken (100 BPM)", sys.bpm == 100u && syn_led == 1u);
+            run_ms(2500);                        /* (an eighth faster than the beat: a quarter beat in ~2 beats) */
+            check("... and its beat: the phase correction taken in", beat_nudge == 0 && beat_req_seen == beat_req_n);
+        }
+        sys.bpm = 120;
+        c->mode = IM_PLAY;
+    }
+
+    c->recv = SEND_NONE;
+    synth_kill();
+    fake_play(SN_NOTE_ON, 80, 100);
+    run_ms(10);
+    check("RECEIVE NONE: the peer's notes are not taken", held() == 0u);
+    c->recv = SEND_ALL;
+    c->send = SEND_NONE;
+    memset(fake_got, 0, sizeof fake_got);
+    fm1_in.notes = 1u;
+    run_ms(10);
+    fm1_in.notes = 0;
+    run_ms(10);
+    check("SEND NONE: this node's notes stay here", !fake_got[SN_NOTE_ON]);
+    c->send = SEND_ALL;
+
+    {   /* a full ring: note ons dropped, note offs still go in */
+        net_ev_t on = {EV_NOTE_ON, 50, 100, ZONE_ALL, 0, 0, 0}, off = on;
+        uint32_t i, w0;
+        off.type = EV_NOTE_OFF;
+        for (i = 0; i < NETQ; i++)
+            (void)net_push(net_in_q, &ni_w, &ni_r, &on);
+        w0 = ni_w;
+        check("a full ring: no more note ons, but a note off still goes in",
+              net_push(net_in_q, &ni_w, &ni_r, &on) != 0 && net_push(net_in_q, &ni_w, &ni_r, &off) == 0 && ni_w == w0 + 1u);
+        run_ms(50);
+    }
+    keys_panic_req = 1;
+    run_ms(5);
+    fake.send = 0;
+    syn.send = 0;
+    synth_kill();
+}
+
+int main(int argc, char **argv)
+{
+    uint32_t k, hz;
+    if (argc > 1)
+        wav = fopen(argv[1], "wb");
+    if (wav) {                                   /* (a WAV header for 2 x 16 bit; sizes left open) */
+        static const uint8_t H[44] = {'R','I','F','F',0xFF,0xFF,0xFF,0x7F,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,2,0,
+                                      0x5C,0xAC,0,0,0x70,0xB1,2,0,4,0,16,0,'d','a','t','a',0xFF,0xFF,0xFF,0x7F};
+        fwrite(H, 1, 44, wav);
+    }
+    sys.master_q12 = 4096;
+    c1_mode = 1;
+
+    reset();
+    fm1_in.notes = 1u << key_of_c4();
+    run_ms(10);
+    check("a key plays a voice", held() == 1u && sys.last_note == 60u);
+    check("its note on goes out on USB MIDI (ch 1, vel 100)", out_n == 1u && out_log[0] == (0x09u | 0x90u << 8 | 60u << 16 | 100u << 24));
+    fm1_in.notes = 0;
+    run_ms(10);
+    check("letting go releases it, its note off goes out", held() == 0u && out_n == 2u && ((out_log[1] >> 8) & 0xF0u) == 0x80u);
+    run_ms(1000);
+    check("the release ends", sounding() == 0u);
+
+    reset();
+    sys.octave = 2;
+    fm1_in.notes = 1u << key_of_c4();
+    run_ms(5);
+    sys.octave = -1;                             /* (changed while held) */
+    fm1_in.notes = 0;
+    run_ms(5);
+    check("OCT +2: C6; the octave changed under the key leaves nothing hanging", sys.last_note == 84u && held() == 0u);
+
+    reset();
+    midi_in(1, 0x90, 64, 80);
+    run_ms(2);
+    check("USB MIDI note on plays", held() == 1u && sys.last_note == 64u && sys.last_vel == 80u);
+    midi_in(2, 0x90, 64, 0);
+    run_ms(2);
+    check("another source's note off (TRS) does not end USB's note", held() == 1u);
+    midi_in(1, 0x90, 64, 0);
+    run_ms(2);
+    check("note on with velocity 0 is a note off", held() == 0u);
+    midi_in(1, 0x90, 62, 100);
+    midi_in(1, 0x90, 62, 100);                   /* (a repeated note on from one source) */
+    run_ms(2);
+    midi_in(1, 0x80, 62, 0);
+    run_ms(2);
+    check("a repeated note on, then one note off: nothing left hanging", held() == 0u && ev_held[62] == 0u);
+    midi_in(3, 0x90, 67, 90);
+    run_ms(2);
+    check("BLE MIDI (source 3) note on plays", held() == 1u && sys.last_note == 67u);
+    midi_in(3, 0x80, 67, 0);
+    run_ms(2);
+    check("its note off ends it", held() == 0u);
+
+    reset();
+    fm1_in.notes = 1u << key_of_c4();            /* the key and MIDI on the same note: one voice, held till the last */
+    midi_in(1, 0x90, 60, 100);
+    run_ms(3);
+    check("a key and MIDI on one note: one voice", held() == 1u);
+    fm1_in.notes = 0;
+    run_ms(3);
+    check("the key let go, MIDI still holds it", held() == 1u);
+    midi_in(1, 0x80, 60, 0);
+    run_ms(3);
+    check("MIDI's off ends it", held() == 0u);
+    midi_in(1, 0x80, 60, 0);
+    run_ms(3);
+    check("a stray note off does nothing", held() == 0u && ev_held[60] == 0u);
+
+    reset();
+    for (k = 0; k < 12u; k++)
+        midi_in(1, 0x90, 48 + k, 100);
+    run_ms(3);
+    check("12 notes on 8 voices: 8 sound, the newest", held() == NVOICE && sys.last_note == 59u);
+    midi_in(1, 0xB0, 123, 0);
+    run_ms(3);
+    check("CC 123 releases everything", held() == 0u);
+
+    reset();
+    for (k = 0; k < 12u; k++)
+        midi_in(1, 0x90, 48 + k, 127);
+    run_ms(2);
+    keys_panic_req = 1;
+    run_ms(3);
+    check("keys_panic_req releases everything", held() == 0u);
+
+    reset();
+    sys.midi_rx = 3;
+    midi_in(1, 0x90, 60, 100);
+    midi_in(1, 0x92, 62, 100);
+    run_ms(3);
+    check("RX channel 3: channel 1 ignored, channel 3 plays", held() == 1u && sys.last_note == 62u);
+    sys.midi_rx = 0;
+
+    reset();
+    kb_boot_hold = 1;
+    fm1_in.notes = 1u;
+    run_ms(3);
+    check("keys silent under the splash", held() == 0u && out_n == 0u);
+    kb_boot_hold = 0;
+    fm1_in.notes = 0;
+
+    for (k = 0; k < 2u; k++) {
+        hz = measure_hz(k ? 81u : 69u);
+        check(k ? "A5 sounds at 880 Hz (+-1)" : "A4 sounds at 440 Hz (+-1)", abs((int)hz - (k ? 880 : 440)) <= 1);
+    }
+
+    reset();
+    peak = 0;
+    for (k = 0; k < NVOICE; k++)
+        midi_in(1, 0x90, 40 + 5 * k, 127);
+    run_ms(500);
+    check("8 voices at full level stay in range", peak <= 32767);
+    midi_in(1, 0xB0, 123, 0);
+    run_ms(1000);
+
+    {
+        uint32_t ch, md, same = 1, same_thr = 1, same_gone = 1, inrange = 1;
+        for (ch = 0; ch < NCHAR; ch++)
+            for (md = 0; md < NMODES; md++) {
+                uint64_t one, two, thr, gone;
+                peak = 0;
+                one = passage(0, ch, md);
+                inrange &= peak <= 32767;
+                two = passage(1, ch, md);
+                thr = passage(2, ch, md);
+                gone = passage(3, ch, md);
+                if (one != two || one != thr || one != gone)
+                    printf("  (%s %s differs)\n", CHARACTERS[ch].name, MODE_NAME[md]);
+                same &= one == two;
+                same_thr &= one == thr;
+                same_gone &= one == gone;
+            }
+        check("every character x mode: two cores bit for bit one core's", same);
+        check("every character x mode: core 1 as a real thread, the same", same_thr);
+        check("every character x mode: core 1 stops answering, the same", same_gone);
+        check("every character x mode: in range", inrange);
+    }
+    morphic_tests();
+    model_tests();
+    lifecycle_fuzz();
+    synaptic_tests();
+    c1_jobs = 0;
+    c1_mode = 1;
+    reset();
+    midi_in(1, 0x90, 60, 100);
+    midi_in(1, 0x90, 64, 100);
+    run_ms(10);
+    check("two voices sounding: core 1 gets a job each block", c1_jobs > 0u && c1_blocks > 0u);
+    synth_kill();
+
+    if (wav)
+        fclose(wav);
+    printf(bad ? "%d FAILED\n" : "all ok\n", bad);
+    return bad != 0;
+}

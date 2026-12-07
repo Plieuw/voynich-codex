@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#071412"/><stop offset=".55" stop-color="#10121b"/><stop offset="1" stop-color="#211329"/></linearGradient>
+ <linearGradient id="gold" x2="1" y2="1"><stop stop-color="#f2d69a"/><stop offset="1" stop-color="#b77c48"/></linearGradient>
+ <radialGradient id="bloom"><stop stop-color="#f6c87d" stop-opacity=".9"/><stop offset=".35" stop-color="#a95caa" stop-opacity=".65"/><stop offset="1" stop-color="#1b8c83" stop-opacity="0"/></radialGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="7"/></filter>
+ <pattern id="grain" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="4" cy="7" r="1" fill="#d4c29a" opacity=".18"/><circle cx="19" cy="20" r=".8" fill="#8bb4a8" opacity=".16"/></pattern>
+</defs>
+<rect width="1600" height="1000" fill="url(#bg)"/><rect width="1600" height="1000" fill="url(#grain)"/>
+<g fill="none" stroke="#d4b77c" opacity=".45"><path d="M0 400H1600M0 690H1600M1070 0V400M1260 0V400M530 690V1000M1080 690V1000"/></g>
+<text x="52" y="82" fill="#f3dfb8" font-family="Georgia,serif" font-size="54" letter-spacing="9">LIMINAL</text>
+<text x="56" y="116" fill="#c6a878" font-family="Georgia,serif" font-size="17" letter-spacing="4">THE PLAYABLE CANVAS · VISUAL MOODBOARD</text>
+<text x="56" y="165" fill="#e8d8bc" font-family="Georgia,serif" font-size="25" font-style="italic">Small rules. Infinite expressions.</text>
+<text x="56" y="201" fill="#a9b5a8" font-family="Arial,sans-serif" font-size="15">A living visual instrument shaped by sound, gesture, memory and curiosity.</text>
+<!-- hero bloom -->
+<g transform="translate(520 265)">
+ <circle r="175" fill="url(#bloom)" filter="url(#glow)"/>
+ <g fill="none" stroke-linecap="round">
+  <g stroke="#e5c38b" stroke-width="2" opacity=".8">
+   <path d="M0 0 C-130 -150 -175 -70 -105 12 C-35 90 -8 48 0 0 C8 48 35 90 105 12 C175 -70 130 -150 0 0Z"/>
+   <path d="M0 0 C-70 -175 12 -190 32 -98 C48 -25 18 -5 0 0 C-18 -5 -48 -25 -32 -98 C-12 -190 70 -175 0 0Z"/>
+   <path d="M0 0 C-160 -20 -155 100 -65 78 C-20 66 -8 20 0 0 C8 20 20 66 65 78 C155 100 160 -20 0 0Z"/>
+   <path d="M0 0 Q-95 -80 -125 -35 M0 0 Q95 -80 125 -35 M0 0 Q-70 90 -30 145 M0 0 Q70 90 30 145"/>
+  </g>
+  <g stroke="#75c5b0" stroke-width="1.5" opacity=".8"><circle r="120"/><circle r="80" stroke-dasharray="4 9"/><path d="M-205 0H205M0 -205V205M-145 -145L145 145M145 -145L-145 145"/></g>
+  <g fill="#eacb8b" stroke="#091614" stroke-width="2"><circle cx="0" cy="-145" r="5"/><circle cx="126" cy="40" r="5"/><circle cx="-108" cy="92" r="5"/><circle cx="0" cy="0" r="9"/></g>
+ </g>
+</g>
+<text x="780" y="245" fill="#e9d5b0" font-family="Georgia,serif" font-size="25">A canvas that plays back</text>
+<text x="780" y="280" fill="#aebbb0" font-family="Arial,sans-serif" font-size="16">Not a dashboard with decoration.</text>
+<text x="780" y="307" fill="#aebbb0" font-family="Arial,sans-serif" font-size="16">A second expressive layer of the instrument.</text>
+<g transform="translate(780 350)" font-family="Arial,sans-serif" font-size="15" fill="#d6c6a6">
+ <circle cx="8" cy="8" r="5" fill="#d4a96b"/><text x="25" y="13">MUSIC → visual gesture</text>
+ <circle cx="8" cy="43" r="5" fill="#83b9aa"/><text x="25" y="48">WORLD → compact grammar</text>
+ <circle cx="8" cy="78" r="5" fill="#b68bc6"/><text x="25" y="83">SEED → evolving identity</text>
+</g>
+<!-- principles -->
+<text x="1100" y="55" fill="#f0d9ae" font-family="Georgia,serif" font-size="22">DESIGN LAWS</text>
+<g font-family="Arial,sans-serif" fill="#d7c8ad" font-size="15">
+ <text x="1100" y="105">01 · BOUNDED GENERATIVE ARTISTRY</text><text x="1120" y="129" fill="#99aaa0">Maximum imagination, minimal grammar.</text>
+ <text x="1100" y="175">02 · MUSICAL CAUSALITY</text><text x="1120" y="199" fill="#99aaa0">Every meaningful gesture has a source.</text>
+ <text x="1100" y="245">03 · ADAPTIVE COMPLEXITY</text><text x="1120" y="269" fill="#99aaa0">SEED → GROWTH → ECOSYSTEM.</text>
+ <text x="1100" y="315">04 · PLAYABILITY FIRST</text><text x="1120" y="339" fill="#99aaa0">Physical controls and legibility endure.</text>
+</g>
+<!-- world tiles -->
+<text x="52" y="445" fill="#f0d9ae" font-family="Georgia,serif" font-size="23">WORLD GRAMMARS · EACH WORLD, ITS OWN VISUAL SPECIES</text>
+<g transform="translate(52 470)">
+ <g>
+  <rect width="230" height="185" rx="12" fill="#102c31" stroke="#557f79"/><g transform="translate(115 80)" fill="none" stroke="#8fd0bd"><path d="M0 65Q-45 5 -10 -40Q-35 -65 -58 -40M0 65Q45 5 10 -40Q35 -65 58 -40M0 65V-70" stroke-width="3"/><path d="M-10 -40q-30 -30 -42 -3q25 22 42 3M10 -40q30 -30 42 -3q-25 22 -42 3"/></g><text x="18" y="150" fill="#f1dfbd" font-family="Georgia,serif" font-size="19">HERBARIUM</text><text x="18" y="173" fill="#9fb5a9" font-size="12">growth · branching · bloom</text>
+ </g>
+ <g transform="translate(245)">
+  <rect width="230" height="185" rx="12" fill="#171d36" stroke="#7276a4"/><g transform="translate(115 75)" fill="none" stroke="#b6a9e8"><ellipse rx="82" ry="28" transform="rotate(-35)"/><ellipse rx="82" ry="28" transform="rotate(35)"/><circle r="8" fill="#d5b878"/><circle r="58" stroke-dasharray="3 7"/></g><text x="18" y="150" fill="#f1dfbd" font-family="Georgia,serif" font-size="19">ASTROLABE</text><text x="18" y="173" fill="#b1b2ce" font-size="12">orbits · phase · cycles</text>
+ </g>
+ <g transform="translate(490)">
+  <rect width="230" height="185" rx="12" fill="#102b2a" stroke="#538c83"/><g transform="translate(115 70)" fill="none" stroke="#80c7bb" stroke-width="2"><path d="M-90 20Q-45 -65 0 0T90 -20M-90 48Q-40 -35 5 25T90 5M-85 -20Q-20 65 25 -15T90 30"/></g><text x="18" y="150" fill="#f1dfbd" font-family="Georgia,serif" font-size="19">BALNEA</text><text x="18" y="173" fill="#a5c2b9" font-size="12">flow · pools · resonance</text>
+ </g>
+ <g transform="translate(735)">
+  <rect width="230" height="185" rx="12" fill="#29202e" stroke="#9a7298"/><g transform="translate(115 75)" fill="none" stroke="#d4a9cf"><path d="M-60 -30L0 -65L58 -20L35 45L-35 50Z M-60 -30L35 45M0 -65L-35 50M58 -20L-35 50"/><circle r="18"/><path d="M-80 0q80 -100 160 0q-80 100 -160 0"/></g><text x="18" y="150" fill="#f1dfbd" font-family="Georgia,serif" font-size="19">GLYPH</text><text x="18" y="173" fill="#c9a9c5" font-size="12">symbols · syntax · mutation</text>
+ </g>
+ <g transform="translate(980)">
+  <rect width="230" height="185" rx="12" fill="#282819" stroke="#9a9660"/><g transform="translate(115 75)" fill="none" stroke="#d5c77d"><path d="M0 -65L56 -32L56 32L0 65L-56 32L-56 -32Z M0 -65V65M-56 -32L56 32M56 -32L-56 32"/><path d="M-28 -16L0 -32L28 -16V16L0 32L-28 16Z"/></g><text x="18" y="150" fill="#f1dfbd" font-family="Georgia,serif" font-size="19">CRYSTAL</text><text x="18" y="173" fill="#c7c09a" font-size="12">facets · lattice · defects</text>
+ </g>
+ <g transform="translate(1225)">
+  <rect width="230" height="185" rx="12" fill="#18252b" stroke="#658c9a"/><g transform="translate(115 75)" fill="none" stroke="#8fc2ce"><g stroke-width="2"><path d="M0 0L-48 -38L-78 -15M0 0L48 -38L78 -15M0 0L-35 50L-60 65M0 0L35 50L60 65"/><circle r="10" fill="#d5b878"/></g><g fill="#a8d1d1"><circle cx="-48" cy="-38" r="5"/><circle cx="48" cy="-38" r="5"/><circle cx="-35" cy="50" r="5"/><circle cx="35" cy="50" r="5"/></g></g><text x="18" y="150" fill="#f1dfbd" font-family="Georgia,serif" font-size="19">MYCELIUM</text><text x="18" y="173" fill="#a7c3ca" font-size="12">network · relation · growth</text>
+ </g>
+</g>
+<!-- bottom play -->
+<text x="52" y="730" fill="#f0d9ae" font-family="Georgia,serif" font-size="23">THE PLAYABLE CANVAS · A GENERATIVE PERFORMANCE, NOT A STATIC SKIN</text>
+<g transform="translate(52 760)" font-family="Arial,sans-serif">
+ <rect width="460" height="170" rx="12" fill="#0c1a1e" stroke="#547b77"/>
+ <path d="M25 120Q85 15 145 95T265 75T430 40" fill="none" stroke="#82c5b1" stroke-width="2"/>
+ <g fill="#d5b878"><circle cx="25" cy="120" r="5"/><circle cx="145" cy="95" r="5"/><circle cx="265" cy="75" r="5"/><circle cx="430" cy="40" r="5"/></g>
+ <g fill="none" stroke="#b68bc6"><circle cx="145" cy="95" r="25"/><circle cx="265" cy="75" r="40" stroke-dasharray="4 7"/></g>
+ <text x="22" y="28" fill="#e8d9bd" font-size="15">NOTE · ENVELOPE · RHYTHM · TIMBRE</text>
+ <text x="22" y="153" fill="#8fa99e" font-size="12">real musical events become visual gestures</text>
+</g>
+<g transform="translate(555 770)" font-family="Arial,sans-serif">
+ <text x="0" y="0" fill="#e8d9bd" font-size="17">GENERATION LOOP</text>
+ <g fill="#d8c6a6" font-size="14"><text x="0" y="38">01  Choose a world grammar</text><text x="0" y="70">02  Seed it with musical state</text><text x="0" y="102">03  Evolve within hard bounds</text><text x="0" y="134">04  Crossbreed with clear ancestry</text></g>
+</g>
+<g transform="translate(1080 770)" font-family="Arial,sans-serif">
+ <text x="0" y="0" fill="#e8d9bd" font-size="17">HARD BOUNDARIES</text>
+ <g fill="#9fb1a5" font-size="14"><text x="0" y="38">• bounded objects and branches</text><text x="0" y="70">• deterministic seeds where useful</text><text x="0" y="102">• adaptive SEED / GROWTH / ECOSYSTEM</text><text x="0" y="134">• audio and controls always win</text></g>
+</g>
+<text x="52" y="975" fill="#b89b70" font-family="Georgia,serif" font-size="14" letter-spacing="3">NATURE  ·  MATHEMATICS  ·  ELECTRICITY  ·  MEMORY  ·  MUSIC  ·  EVOLUTION</text>
+</svg>
