@@ -349,8 +349,13 @@ static void folio_tests(void)
     int64_t a, b2;
     for (ch = 0; ch < NCHAR; ch++)
         folios += CHARACTERS[ch].osc < NOSC;
-    check("VOYNICH CODEX: the four folios and nothing else, HERBARIUM plays when nothing is saved",
-          folios == 4u && NCHAR == 4u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
+    {
+        uint32_t seen = 0;
+        for (ch = 0; ch < NCHAR; ch++)
+            seen |= 1u << CHARACTERS[ch].osc;
+        check("VOYNICH CODEX: the four folios and the seventeen models, each once, HERBARIUM plays when nothing is saved",
+              folios == NOSC && NCHAR == 21u && seen == (1u << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
+    }
     ok = 1;
     for (ch = 0; ch < NCHAR; ch++) {             /* every folio: a held C4 sounds, never at the rail */
         for (t = 0; t < 128u; t += 127u) {
@@ -760,6 +765,141 @@ static int64_t fx_run(uint32_t blocks, uint32_t *xings)
     }
     return e / (int64_t)(blocks * CTL);
 }
+/* the seventeen models of v0.1.4 (osc_models.c): each sounds over its knobs' whole range and at low and high notes,
+ * stays inside the rails, sits near the others' level, and every knob changes the sound */
+static uint64_t mt_hash;
+static uint32_t mt_rail;
+static int64_t mt_rms(uint32_t blocks)           /* the mean |x| over the window (and its hash, its rail samples) */
+{
+    int64_t e = 0;
+    uint32_t b, i;
+    mt_rail = 0;
+    for (b = 0; b < blocks; b++) {
+        synth_render(buf, CTL);
+        for (i = 0; i < 2u * CTL; i++) {
+            e += buf[i] < 0 ? -buf[i] : buf[i];
+            mt_rail += buf[i] >= 32767 || buf[i] <= -32767;
+            mt_hash = mt_hash * 1099511628211u ^ (uint32_t)buf[i];
+        }
+    }
+    return e / (blocks * 2 * CTL);
+}
+static int64_t mt_play(uint32_t ch, const uint8_t *kn, uint32_t note, uint32_t blocks)
+{
+    int64_t r;
+    uint32_t k;
+    reset();
+    sys.character = (uint8_t)ch;
+    for (k = 0; k < 4u; k++)
+        sys.lvl[k] = kn[k];
+    sys.coupling = 0;
+    mt_hash = 1469598103934665603u;
+    synth_note_on(note, 110, ZONE_ALL);
+    mt_rms(40);                                  /* (past the attack) */
+    r = mt_rms(blocks);
+    synth_kill();
+    return r;
+}
+static void osc_model_tests(void)
+{
+    static const uint8_t SET[7][4] = {{0, 0, 0, 0}, {127, 127, 127, 127}, {64, 64, 64, 64}, {127, 0, 127, 0},
+                                      {0, 127, 0, 127}, {100, 30, 90, 10}, {20, 110, 15, 120}};
+    uint32_t ch, s, k, sounds = 1, rails = 1, levels = 1, knobs = 1, notes = 1;
+    int surv = getenv("SURVEY") != NULL;
+    uint8_t bpm = sys.bpm;
+    sys.bpm = 120;
+    for (ch = 0; ch < NCHAR; ch++) {
+        int64_t def = mt_play(ch, CHARACTERS[ch].lvl, 60, 400), lo = 1 << 30, hi = 0, nl, nh;
+        if (CHARACTERS[ch].osc < OSC_COMPLEX)
+            continue;
+        for (s = 0; s < 7u; s++) {
+            int64_t r = mt_play(ch, SET[s], 60, 300);
+            lo = r < lo ? r : lo;
+            hi = r > hi ? r : hi;
+            if (r < 60) {
+                printf("  (%s set %u: silent, %lld)\n", CHARACTERS[ch].name, s, (long long)r);
+                sounds = 0;
+            }
+            if (mt_rail > 2u * 300u * CTL / 50u) {   /* (more than 2 % at the rail) */
+                printf("  (%s set %u: %u at the rail)\n", CHARACTERS[ch].name, s, mt_rail);
+                rails = 0;
+            }
+        }
+        nl = mt_play(ch, CHARACTERS[ch].lvl, 31, 300);
+        nh = mt_play(ch, CHARACTERS[ch].lvl, 96, 300);
+        if (nl < 60 || nh < 60) {
+            printf("  (%s: note 31 %lld, note 96 %lld)\n", CHARACTERS[ch].name, (long long)nl, (long long)nh);
+            notes = 0;
+        }
+        if (def < 900 || def > 9000) {           /* (HERBARIUM, the others: ~2000..5000) */
+            printf("  (%s: level %lld)\n", CHARACTERS[ch].name, (long long)def);
+            levels = 0;
+        }
+        for (k = 0; k < 4u; k++) {               /* each knob: 20 and 110 sound different */
+            uint8_t kn[4];
+            uint64_t h0;
+            memcpy(kn, CHARACTERS[ch].lvl, 4);
+            kn[k] = 20;
+            mt_play(ch, kn, 60, 200);
+            h0 = mt_hash;
+            kn[k] = 110;
+            mt_play(ch, kn, 60, 200);
+            if (h0 == mt_hash) {
+                printf("  (%s: KNOB %u changes nothing)\n", CHARACTERS[ch].name, k + 1u);
+                knobs = 0;
+            }
+        }
+        if (surv)
+            printf("  %-22s level %5lld  range %5lld..%5lld  notes 31 %5lld 96 %5lld\n", CHARACTERS[ch].name,
+                   (long long)def, (long long)lo, (long long)hi, (long long)nl, (long long)nh);
+    }
+    sys.bpm = bpm;
+    reset();
+    check("17 models: every knob setting sounds", sounds);
+    check("17 models: under 2 % of the samples at the rail, every setting", rails);
+    check("17 models: low and high notes sound", notes);
+    check("17 models: near the others' level at the folio's own setting", levels);
+    check("17 models: every knob changes the sound", knobs);
+    {   /* the FOLD module: each of the ten changes the sound, stays in range; ADAA smoother than the plain fold */
+        uint32_t t, all = 1, inr = 1;
+        uint64_t h0;
+        uint8_t kn[4] = {64, 64, 64, 64};
+        mt_play(CHAR_BOOT, kn, 60, 100);
+        h0 = mt_hash;
+        for (t = 1; t < NFOLD; t++) {
+            sys.fold[0] = (uint8_t)((t * 128u + 10u) / 11u + 1u);
+            sys.fold[1] = 80;
+            peak = 0;
+            mt_play(CHAR_BOOT, kn, 60, 100);
+            if (blk.fold_type != t || mt_hash == h0) {
+                printf("  (FOLD %u: type %u, same %d)\n", t, blk.fold_type, mt_hash == h0);
+                all = 0;
+            }
+            inr &= mt_rail < 100u * CTL / 50u;
+        }
+        sys.fold[0] = 0;
+        sys.fold[1] = 30;
+        check("FOLD: the ten types, each its own sound", all);
+        check("FOLD: in range", inr);
+    }
+    {
+        int32_t i, x0 = 0, a, b, pa = 0, pb = 0;
+        int64_t da = 0, db = 0;
+        uint32_t ph = 0;
+        for (i = 0; i < 20000; i++) {            /* a high sine (2 kHz) folded hard (12 x) */
+            int32_t x = sine_at(ph);
+            ph += 194700000u;
+            a = pf_sine_adaa(x, &x0, 3072);
+            b = pf_sine(x, 3072);
+            da += (a - pa) < 0 ? pa - a : a - pa;
+            db += (b - pb) < 0 ? pb - b : b - pb;
+            pa = a;
+            pb = b;
+        }
+        check("FOLD: ADAA's sine fold is smoother than the plain one at high drive (less aliasing)", da < db);
+    }
+}
+
 static void fx_tests(void)
 {
     uint32_t a, ok_range = 1, ok_heard = 1, k;
@@ -997,11 +1137,13 @@ int main(int argc, char **argv)
         sys.lfo[1] = 90; sys.arp[0] = 100; sys.vca[3] = 80;
         for (ch = 0; ch < NCHAR; ch++) {
             uint64_t one, two, thr;
-            sys.fx_algo = (uint8_t)(1u + ch * 2u);   /* (and an FX each: CONSTELLATION, CHOIR, METAL, ALCHEMIST) */
+            sys.fx_algo = (uint8_t)(1u + ch * 2u % (NFX - 1u));   /* (and an FX each) */
+            sys.fold[0] = (uint8_t)(12u + ch * 12u % 120u);   /* (and a FOLD each, from v0.1.4) */
+            sys.fold[1] = 70;
             one = passage(0, ch); two = passage(1, ch); thr = passage(2, ch);
             same &= one == two && one == thr;
         }
-        sys.lfo[1] = 0; sys.arp[0] = 0; sys.vca[3] = 0; sys.fx_algo = 0;
+        sys.lfo[1] = 0; sys.arp[0] = 0; sys.vca[3] = 0; sys.fx_algo = 0; sys.fold[0] = 0; sys.fold[1] = 30;
         reset();
         check("every folio with LFO, ARP, DRIVE and an FX on: two cores bit for bit one core's", same);
     }
@@ -1010,6 +1152,7 @@ int main(int argc, char **argv)
     folio_tests();
     module_tests();
     fx_tests();
+    osc_model_tests();
     c1_jobs = 0;
     c1_mode = 1;
     reset();

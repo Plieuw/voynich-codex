@@ -911,6 +911,8 @@ static void fx_scene(uint32_t t)
     }
 }
 
+#include "folio_models_ui.c"                     /* (the seventeen models of v0.1.4, the FOLD module) */
+
 /* the folio playing now, drawn over the whole screen in two strips (the canvas holds 240 x 124 at most) */
 static uint32_t fu_hash_kept[2][CV_NBAND], fu_key_kept[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
 static void folio_scene(uint32_t t)
@@ -922,8 +924,11 @@ static void folio_scene(uint32_t t)
     case MOD_ARP: mod_arp(t); return;
     case MOD_LFO: mod_lfo(t); return;
     case MOD_FX: fx_scene(t); return;
+    case MOD_FOLD: mod_fold(t); return;
     default: break;
     }
+    if (fu_model_scene(CHARACTERS[sys.character % NCHAR].osc, t))
+        return;
     switch (CHARACTERS[sys.character % NCHAR].osc) {
     case OSC_HERBARIUM: folio_herbarium(t); break;
     case OSC_ASTRA: folio_astra(t); break;

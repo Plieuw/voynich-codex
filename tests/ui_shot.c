@@ -183,6 +183,8 @@ int main(int argc, char **argv)
             synth_kill();
             pl_n = 3; pl_held[0] = 60; pl_held[1] = 64; pl_held[2] = 79; pl_on = 64;
             sys.arp[0] = m == MOD_ARP ? 40 : 0;
+            sys.fold[0] = m == MOD_FOLD ? 60 : 0;   /* (FOLD: a buchla-like fold) */
+            sys.fold[1] = m == MOD_FOLD ? 50 : 30;
             synth_note_on(48, 100, ZONE_ALL);
             synth_note_on(64, 60, ZONE_ALL);
             synth_note_on(71, 127, ZONE_ALL);

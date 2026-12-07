@@ -34,6 +34,13 @@ lines) gets them back. Before anything goes onto an FM-1:
   POSITION/MIRROR/PLUCK), BALNEA (a bloodstream: two true-morph oscs sine->tri->saw, phase-distortion cross-mod,
   hard sync, four all-passes; a lub-dub heart on the tempo; knobs = SIZE THICK MERIDIAN TENSION, ui.c `zone_name()`).
   Tests: `folio_tests()` in `tests/liminal_test.c`. Hardware: untested.
+- The oscillator architecture (the user's design, 7 Dec; v0.1.4): 17 more models, each its own algorithm
+  (`osc_models.c`: model_setup / model_sample, its own state in voice_t pa pb pc ms[] bloom tw[]; TUBE's delay lines
+  in .pool), the shared small functions in `dsp_prim.h` (phase, the ten folds with ADAA on the sine fold, Chebyshev,
+  soft clip). CHARACTERS: the four first models, then the families' new ones, VOYNICH COMPLEX last (21). The knobs are
+  the model's (no vibrato, gate or pan). ROSETTA CROSS-MOD and CROSS FOLD read xbus, the last block's sum (written on
+  core 0 after the voices: two cores stay equal). FOLD module: sys.fold, page MOD_FOLD on EDIT, applied per voice
+  after the oscillator. Drawings: `folio_models_ui.c`. Tests: osc_model_tests() (SURVEY=1 prints the levels).
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.

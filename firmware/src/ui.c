@@ -57,6 +57,7 @@ typedef struct {
     uint8_t unused_model, unused_world;          /* used; the record keeps its layout, so older saves still load) */
     uint8_t mods[20];                            /* ADSR VCA SEQ ARP LFO, 4 each (v0.1.2; saved before: the defaults) */
     uint8_t fx_algo, fx[4];                      /* the FX hybrid and its knobs (v0.1.3) */
+    uint8_t fold[4];                             /* the FOLD module (v0.1.4) */
 } settings_t;
 
 static void character_load(uint32_t ch)          /* its levels (the knobs then change them) */
@@ -72,13 +73,13 @@ static void character_load(uint32_t ch)          /* its levels (the knobs then c
 
 /* the module pages (VOYNICH CODEX): the folio (OSC), ADSR, VCA, SEQ, ARP, LFO. SELECT turns through them; ENV,
  * SEQ, ARP, LFO open theirs (again: back to the folio). The four knobs act on the page open */
-enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, NMOD };
-static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX"};
+enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, NMOD };   /* (FOLD: v0.1.4, EDIT) */
+static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD"};
 static uint8_t ui_mod;
 static volatile uint8_t *mod_knobs(uint32_t m)
 {
     return m == MOD_ADSR ? sys.adsr : m == MOD_VCA ? sys.vca : m == MOD_SEQ ? sys.seq : m == MOD_ARP ? sys.arp :
-           m == MOD_LFO ? sys.lfo : m == MOD_FX ? sys.fx : sys.lvl;
+           m == MOD_LFO ? sys.lfo : m == MOD_FX ? sys.fx : m == MOD_FOLD ? sys.fold : sys.lvl;
 }
 
 static void settings_boot(void)          /* power-on, before the audio */
@@ -110,6 +111,9 @@ static void settings_boot(void)          /* power-on, before the audio */
             for (j = 0; j < 4u; j++)
                 sys.fx[j] = s.fx[j] & 127u;
         }
+        if (n >= (int)__builtin_offsetof(settings_t, fold) + 4)   /* (FOLD: since v0.1.4) */
+            for (j = 0; j < 4u; j++)
+                sys.fold[j] = s.fold[j] & 127u;
     }
     }
 }
@@ -134,6 +138,8 @@ static int settings_save(void)           /* 0 = saved */
         s.fx_algo = sys.fx_algo;
         for (j = 0; j < 4u; j++)
             s.fx[j] = sys.fx[j];
+        for (j = 0; j < 4u; j++)
+            s.fold[j] = sys.fold[j];
     }
     return st_save(OBJ_SETTINGS, &s, sizeof s);
 }
@@ -319,6 +325,8 @@ static void ui_leds(void)
         led_on(nl, panel.btn[B_PLAY]);
     if (ui_mod == MOD_FX || sys.fx_algo)                 /* FX: lit while open or playing */
         led_on(nl, panel.btn[B_FX]);
+    if (ui_mod == MOD_FOLD || sys.fold[0] >= 12u)        /* EDIT (FOLD): lit while open or folding */
+        led_on(nl, panel.btn[B_EDIT]);
     if (ui_mod == MOD_ADSR)                              /* the module page open: its button lit */
         led_on(nl, panel.btn[B_ENV]);
     if (ui_mod == MOD_LFO || (sys.lfo[1] && synth_beat < 0x40000000u))   /* (LFO on: it blinks on the beat) */
@@ -402,12 +410,12 @@ static void ui_input(void)
         }
     }
     if (sys.page == PAGE_MORPHIC) {              /* the module pages: SELECT through them, or their own buttons */
-        static const uint8_t BTN[5][2] = {{B_ENV, MOD_ADSR}, {B_SEQ, MOD_SEQ}, {B_ARP, MOD_ARP}, {B_LFO, MOD_LFO},
-                                          {B_FX, MOD_FX}};
+        static const uint8_t BTN[6][2] = {{B_ENV, MOD_ADSR}, {B_SEQ, MOD_SEQ}, {B_ARP, MOD_ARP}, {B_LFO, MOD_LFO},
+                                          {B_FX, MOD_FX}, {B_EDIT, MOD_FOLD}};
         uint32_t was = ui_mod;
         if ((d = panel_enc(EN_SELECT)) != 0)
             ui_mod = (uint8_t)(((int32_t)ui_mod + d + NMOD * 8) % NMOD);
-        for (j = 0; j < 5u; j++)
+        for (j = 0; j < 6u; j++)
             if (pressed & btn_bit(BTN[j][0]))
                 ui_mod = ui_mod == BTN[j][1] ? MOD_OSC : BTN[j][1];
         if (ui_mod != was)
@@ -417,7 +425,10 @@ static void ui_input(void)
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them: no words) */
         if ((d = panel_enc(EN_K1 + j)) != 0) {
             volatile uint8_t *kn = mod_knobs(ui_mod);
+            uint32_t was = kn[j] * 11u / 128u;
             kn[j] = (uint8_t)clamp(kn[j] + d * 2, 0, 127);
+            if (ui_mod == MOD_FOLD && j == 0u && kn[0] * 11u / 128u != was)   /* (the fold's type: its name) */
+                ui_say(FOLD_NAME[kn[0] * 11u / 128u]);
         }
     if ((d = panel_enc(EN_ALGO)) != 0) {
         if (home)

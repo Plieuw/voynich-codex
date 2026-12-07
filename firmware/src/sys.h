@@ -27,8 +27,9 @@ static volatile struct {
     uint8_t seq[4];              /* keys.c: STEPS RATE ACCENT VARIATION, 0..127 (the SEQ page; STEPS 0: off) */
     uint8_t fx_algo;             /* fx.c: the hybrid playing (FX_*; 0: off; the FX page: PRESETS) */
     uint8_t fx[4];               /* fx.c: its three knobs and MIX, 0..127 */
+    uint8_t fold[4];             /* synth.c: the FOLD module TYPE DRIVE BIAS MIX, 0..127 (TYPE 0..11: off) */
 } sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 120, .coupling = 100,
          .lvl = {0, 0, 0, 64},
          .adsr = {10, 40, 127, 80}, .vca = {100, 64, 100, 0}, .lfo = {40, 0, 32, 0}, .arp = {0, 60, 0, 80},
-         .seq = {0, 60, 40, 20}, .fx_algo = 0, .fx = {64, 50, 50, 50},
+         .seq = {0, 60, 40, 20}, .fx_algo = 0, .fx = {64, 50, 50, 50}, .fold = {0, 30, 64, 127},
          .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0};

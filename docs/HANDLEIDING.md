@@ -21,8 +21,10 @@ De basis is LIMINAL beta 0.2 (het platform, de klankmotor en BLE MIDI). Daarop k
 
 ## De folio's (PRESETS)
 
-Er zijn vier klanken, de vier folio's: HERBARIUM, ASTRA, ROSETTA en BALNEA. Na het aanzetten speelt **HERBARIUM**,
-behalve als er iets bewaard is. Met PRESETS blader je rond.
+Er zijn vier families, de vier folio's: HERBARIUM, ASTRA, ROSETTA en BALNEA. Elke familie begint met zijn eerste
+model (hieronder beschreven) en heeft sinds v0.1.4 nieuwe modellen erbij, plus de VOYNICH COMPLEX (zie "De
+oscillator-architectuur"). Na het aanzetten speelt **HERBARIUM**, behalve als er iets bewaard is. Met PRESETS blader
+je door alle 21: eerst de vier eerste modellen, dan de nieuwe per familie, als laatste VOYNICH COMPLEX.
 
 Bij elke folio gelden dezelfde regels: **KNOB 1 TIMBRE** vormt de oscillator, **KNOB 2 MOTION** beweegt hem,
 **KNOB 3 RHYTHM** laat hem pulseren op het tempo en **KNOB 4 SPACE** zet hem links of rechts.
@@ -138,15 +140,66 @@ het de sync op, schuiven de all-pass-filters mee en zwelt het volume een beetje.
 Bij BALNEA zijn er geen RHYTHM-pulsen, geen vibrato en geen SPACE-knop: die knoppen zijn hier het lichaam. Het hart
 geeft het ritme.
 
+## De oscillator-architectuur (v0.1.4): 17 nieuwe modellen
+
+Elk model heeft een eigen DSP-algoritme en een eigen signaalvolgorde; alleen kleine wiskundige functies (fase,
+folds, Chebyshev, saturatie) worden gedeeld (`firmware/src/dsp_prim.h`, de modellen in `osc_models.c`). Bij deze
+modellen zijn de vier knoppen helemaal van het model: geen vibrato, geen RHYTHM-poort en geen SPACE-pan. De stemmen
+staan vanzelf een beetje verspreid in het stereobeeld. Elk model heeft een eigen tekening naar zijn folio.
+
+| Model | Folio | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
+| --- | --- | --- | --- | --- | --- |
+| **HERBARIUM-familie** | | | | | |
+| PHYLLOTAXIS FOLD: 1–6 parallelle foldtrappen, elk een blad | f17v | STAGES | SYMMETRY | LEAF SPACING | CROSS-MOD (de ene trap stuurt de diepte van de volgende) |
+| ROOT DISTORTION: phase distortion + asymmetrische fold, bewogen door een wortel een octaaf lager | f49r | CURVATURE | POS/NEG FOLD | ROOT MOD | ASYM SATURATION |
+| BLOOM MULTIPLIER: golfvermenigvuldiging in trappen, bij elke noot opengebloeid | f9v | STAGES | BLOOM DEPTH | SPREAD | BLOOM TIME |
+| CHEBYSHEV BLOOM: Chebyshev-polynomen T1–T8 gewogen, dan gefold, de drive bloeit open | f53r | HARMONICS | ODD/EVEN | FOLD | BLOOM |
+| ROOT CHAOS: twee oscillatoren die elkaars frequentie sturen via niet-lineaire feedback | f49r | COUPLING | RATIO | FEEDBACK | TAME |
+| **ASTRA-familie** | | | | | |
+| ASTRA DUAL PHASE: twee fasebanen, door hun verschil vervormd; sync; cross-PM | f68r | RATIO | PHASE DISTORTION | SYNC | CROSS-PM |
+| ORBITAL FM: draaggolf en modulator in een driftende ratio, wel of niet vergrendeld op hele getallen | f69r | RATIO | INDEX (lineair, dan exponentieel) | DRIFT | FEEDBACK |
+| ZODIAC RINGMOD: ringmodulatie die op het tempo door de ratio's van een schaal stapt; zijbanden | f70v | SCALE (muzikaal → inharmonisch) | RING → AM | STEP RATE | SIDEBAND (onder → boven) |
+| VECTOR PHASE TERRAIN: twee oscillatoren bewegen een punt over een 2D-faseoppervlak | f68v3 | RATIO | TERRAIN | ORBIT | MOTION |
+| **ROSETTA-familie** | | | | | |
+| ROSETTA HARMONIC FOLD: 16 partialen in drie groepen gefold, opgeteld en opnieuw gefold | f85v–86r, midden | FOLD | PHASE OFFSET | SYMMETRY (oneven/even) | REFOLD |
+| ROSETTA CROSS-MOD: elke stem fasegemoduleerd door de andere (het geluid van het vorige blok) | f85v–86r, de acht | CROSS-PM | FEEDBACK | SPREAD (stereo) | TONE |
+| MODAL ARCHITECTURE: acht gekoppelde modi, harmonisch → staaf → klok, aangeslagen | f85v–86r, torens | STRUCTURE | COUPLING | DECAY | EXCITATION |
+| FRACTAL PHASE: phase distortion op zichzelf, niveau na niveau, langzaam veranderend | f86v | DEPTH | AMOUNT | EVOLVE | SCALE (2, gulden, 3) |
+| **BALNEA-familie** | | | | | |
+| HYDROPHONE: druk (adem en toon) in twee gekoppelde resonanties die als water bewegen | f75r | PRESSURE | RESONANCE | FLUID | COUPLING |
+| TUBE NETWORK: drie golfgeleiders van verschillende lengte, kruisgekoppeld | f82v | TUBE LENGTHS | COUPLING | REFLECTION | EXCITATION |
+| MERIDIAN PULSE: twee fasecycli op een liggende acht; waar ze kruisen slaat een puls resonatoren aan | f78r | ORBIT RATE (op het tempo) | PULSE | RESONANCE | PHASE |
+| **VOYNICH COMPLEX** (Buchla 259 / Serge): twee gelijke oscillatoren, A → B FM, B → A PM, elk stuurt de fold van de ander | — | RATIO (B, −2 .. +3 oct.) | MOD | FOLD | MATRIX: A, A+B, A−B, ring, crossfold, phase warp, spectral blend |
+
+**Anti-aliasing en CPU**: de sine fold van de FOLD-module heeft ADAA (minder aliasing bij veel drive). Partialen en
+modi boven de halve samplefrequentie zwijgen; FM-ratio's worden begrensd. Er is geen oversampling: dat kost te veel
+voor 8 stemmen. Op de computer zijn de nieuwe modellen even zwaar als of lichter dan ROSETTA (het zwaarste
+bestaande model); de CPU-bewaking laat zo nodig minder stemmen toe.
+
+## FOLD-module (EDIT)
+
+Een fold na de oscillator, voor elk model. **EDIT** opent de pagina (nog eens: terug), of SELECT.
+
+| Knop | Wat |
+| --- | --- |
+| KNOB 1 TYPE | uit, SINE FOLD (met ADAA), LOCKHART FOLD, BUCHLA FOLD (parallelle trappen), SERGE MULTIPLY, WAVE WRAP, PHASE FOLD, ASYMMETRIC FOLD, SPECTRAL FOLD, CROSS FOLD, FEEDBACK FOLD; de naam staat even onderin |
+| KNOB 2 DRIVE | hoe vaak de golf terugvouwt (1 .. ~15×) |
+| KNOB 3 BIAS | verschuift de fold (asymmetrie); bij FEEDBACK FOLD: de terugkoppeling |
+| KNOB 4 MIX | droog → gefold |
+
+CROSS FOLD is het experiment uit de architectuur: de som van de stemmen (het vorige blok) verandert de foldstructuur
+van elke stem. De tekening is een rank: de foldcurve van in naar uit, onderin de golf die erin gaat, bovenin wat eruit
+komt. EDIT brandt als de pagina open is of als er een fold aan staat.
+
 ## Bediening
 
 | Knop | Wat |
 | --- | --- |
 | Toetsen | spelen: een gewoon klavier (27 toetsen) |
 | OCT- / OCT+ | octaaf (-3 .. +3) |
-| PRESETS | de folio: HERBARIUM, ASTRA, ROSETTA, BALNEA; op de FX-pagina: de FX-hybride |
-| SELECT | bladert door de pagina's: FOLIO, ADSR, VCA, SEQ, ARP, LFO, FX |
-| ENV / SEQ / ARP / LFO / FX | opent die pagina direct; nog eens drukken: terug naar de folio |
+| PRESETS | het model (21: de vier folio's, hun nieuwe modellen, VOYNICH COMPLEX); op de FX-pagina: de FX-hybride |
+| SELECT | bladert door de pagina's: FOLIO, ADSR, VCA, SEQ, ARP, LFO, FX, FOLD |
+| ENV / SEQ / ARP / LFO / FX / EDIT | opent die pagina direct (EDIT: FOLD); nog eens drukken: terug naar de folio |
 | KNOB 1 .. 4 | de vier knoppen van de pagina die openstaat (je ziet ze alleen in de tekening) |
 | ALGORITHM | tempo, 40 .. 240 BPM (RHYTHM, de stappen van HERBARIUM, het hart van BALNEA, PLUCK van ROSETTA) |
 | HOME + ALGORITHM | hoe sterk de koppelingen van de folio werken (bijvoorbeeld: hoge noten helderder) |
@@ -300,6 +353,12 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **Nieuw in v0.1.4**: de oscillator-architectuur: 17 nieuwe modellen, de FOLD-module (tien folds) en hun
+  tekeningen. Op de computer getest: elk model klinkt bij alle knopstanden en bij lage en hoge noten, blijft binnen
+  bereik, zit in de buurt van de andere qua volume, elke knop verandert de klank, elke fold klinkt anders, ADAA is
+  gladder dan de gewone fold, en twee cores blijven bit voor bit gelijk (ook met een fold en FX aan). **Niet getest**:
+  alles op de FM-1, en hoe ze klinken (alleen gemeten, niet beluisterd). Let op de CPU bij ROSETTA HARMONIC FOLD,
+  MODAL ARCHITECTURE en TUBE NETWORK. Een oud bewaard folionummer kan na deze update op een ander model uitkomen.
 - **Nieuw in v0.1.3**: de FX-atlas (negen hybrides in zeven werelden, één gedeelde delay-buffer) en MIDI CC. Op de
   computer getest: elke hybride blijft binnen bereik en is even luid als droog, FREEZE houdt vast, de harmonizer
   transponeert echt, wisselen gebeurt zonder klik, en twee cores blijven gelijk met FX aan. Op de FM-1 nog niet: let

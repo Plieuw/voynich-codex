@@ -76,7 +76,10 @@ typedef struct {
  *                                      round every four beats
  *                   TENSION (KNOB 4)   the muscles tensed: a harder heart, more cross-modulation, narrower vessels
  *                 (no RHYTHM gate, vibrato or SPACE knob here: those knobs are the body's) */
-enum { OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA, NOSC };
+/* (the seventeen models added on 7 Dec, each its own algorithm: osc_models.c) */
+enum { OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA,
+       OSC_COMPLEX, OSC_PHYLLO, OSC_ROOTD, OSC_BLOOM, OSC_CHEBY, OSC_RCHAOS, OSC_DUAL, OSC_ORBFM, OSC_ZODIAC,
+       OSC_VECTOR, OSC_HFOLD, OSC_XMOD, OSC_MODAL, OSC_FRACTAL, OSC_HYDRO, OSC_TUBE, OSC_MPULSE, NOSC };
 
 /*                  P   T   M   R   S */
 static const character_t CHARACTERS[] = {
@@ -95,6 +98,24 @@ static const character_t CHARACTERS[] = {
      * (MORPH), no couplings: each knob the body itself */
     {"BALNEA", 30, 90, {64, 64, 40, 50},
      {{0}}, OSC_BALNEA},
+    /* the families' new models (osc_models.c: what each knob does), after them; PRESETS turns through all */
+    {"PHYLLOTAXIS FOLD", 20, 80, {64, 64, 40, 30}, {{0}}, OSC_PHYLLO},
+    {"ROOT DISTORTION", 10, 70, {50, 80, 50, 40}, {{0}}, OSC_ROOTD},
+    {"BLOOM MULTIPLIER", 5, 80, {64, 90, 50, 70}, {{0}}, OSC_BLOOM},
+    {"CHEBYSHEV BLOOM", 5, 80, {64, 40, 30, 80}, {{0}}, OSC_CHEBY},
+    {"ROOT CHAOS", 20, 90, {40, 50, 30, 60}, {{0}}, OSC_RCHAOS},
+    {"ASTRA DUAL PHASE", 10, 80, {30, 50, 0, 40}, {{0}}, OSC_DUAL},
+    {"ORBITAL FM", 5, 80, {20, 50, 20, 20}, {{0}}, OSC_ORBFM},
+    {"ZODIAC RINGMOD", 10, 80, {0, 0, 40, 64}, {{0}}, OSC_ZODIAC},
+    {"VECTOR PHASE TERRAIN", 20, 90, {40, 50, 70, 40}, {{0}}, OSC_VECTOR},
+    {"ROSETTA HARMONIC FOLD", 20, 80, {40, 20, 40, 30}, {{0}}, OSC_HFOLD},
+    {"ROSETTA CROSS-MOD", 20, 90, {50, 30, 80, 90}, {{0}}, OSC_XMOD},
+    {"MODAL ARCHITECTURE", 0, 90, {30, 30, 70, 60}, {{0}}, OSC_MODAL},
+    {"FRACTAL PHASE", 20, 90, {50, 50, 40, 60}, {{0}}, OSC_FRACTAL},
+    {"HYDROPHONE", 40, 100, {70, 80, 50, 40}, {{0}}, OSC_HYDRO},
+    {"TUBE NETWORK", 10, 90, {40, 40, 80, 40}, {{0}}, OSC_TUBE},
+    {"MERIDIAN PULSE", 10, 100, {40, 80, 90, 30}, {{0}}, OSC_MPULSE},
+    {"VOYNICH COMPLEX", 10, 80, {70, 40, 30, 40}, {{0}}, OSC_COMPLEX},
 };
 #define CHAR_BOOT 0u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
@@ -171,6 +192,12 @@ typedef struct {
     int32_t spacing;                             /* HERBARIUM: the ray spacing now, Q12, gliding to the step's */
     int32_t ya, yb;                              /* BALNEA: the two oscillators' last outputs (cross-modulation) */
     int32_t apx[BODY_AP], apy[BODY_AP];          /* BALNEA: the all-passes' last in and out */
+    /* the new models (osc_models.c): their phases and states; reset when a voice starts from silence */
+    uint32_t pa, pb, pc;
+    int32_t ms[18];                              /* (each model its own use; [17]: the strike's samples left) */
+    int32_t bloom;                               /* BLOOM / CHEBYSHEV: the bloom, opened at each note, Q15 */
+    uint16_t tw[3];                              /* TUBE NETWORK: the three tubes' write places */
+    int32_t fold_x0, fold_fb;                    /* the FOLD module: ADAA's last in, the last out */
 } voice_t;
 static voice_t voice[NVOICE];
 static uint32_t voice_clock;
@@ -186,6 +213,8 @@ static struct {
                                                   * samples), the sustain level (of ENV_ONE) */
     int32_t vca_curve, vca_velo;                 /* VCA: the curve, -64 (log) .. 0 (linear) .. 63 (exp); velocity 0..127 */
     int32_t lfo_val[4];                          /* LFO: the four LFOs now, Q15 (the drawing shows them too) */
+    uint32_t fold_type;                          /* FOLD: the type (FOLD_*, 0: none), drive Q8, bias, mix Q15 */
+    int32_t fold_g, fold_bias, fold_mix;
     int32_t herb_spacing, herb_accent;           /* HERBARIUM: the sequence's step now: spacing Q12, accent Q15 */
     int32_t herb_slot;                           /* HERBARIUM: which of herb_mem sounds now (-1: none yet; the screen) */
     int32_t heart;                               /* BALNEA: the heart now (lub-dub on the beat), 0..32767 */
@@ -272,6 +301,8 @@ static void voice_block(voice_t *v, uint32_t *cinc, int32_t *pan, uint32_t *step
 /* ---- the folios' oscillators: a block's settings (osc_setup), then one sample (osc_sample) ---- */
 #define BODY_AP_MAX 60000                        /* BALNEA: (the all-passes' state bounded) */
 typedef struct {
+  union {
+   struct {
     uint32_t base, div, step;                    /* ASTRA: the clock's mean rate, the division D, the staircase's step */
     int32_t jit, prand;                          /* ASTRA: the jitter (Q15 of the rate), the chance a step is random
                                                   * (of 65536) */
@@ -283,10 +314,19 @@ typedef struct {
     int32_t kq, invs, xm, amp;                   /* BALNEA: the curve (1 - k, Q15; 0: straight), its gain, the
                                                   * cross-modulation, the level (Q15) */
     int32_t ap[BODY_AP];                         /* BALNEA: the all-passes' coefficients, Q15 */
+   };
+   struct {                                      /* the new models (osc_models.c), each its own use */
+    uint32_t u[3];
+    int32_t q[12], rc[16], rs[16], ga[8];
+   };
+  };
 } osc_t;
 
 /* ROSETTA's strike point: k of 24 (1..23) from POSITION 0..127 (the screen shows it too) */
 static uint32_t rosetta_pos(int32_t lvl) { return 1u + (uint32_t)clamp(lvl, 0, 127) * 22u / 127u; }
+
+#include "dsp_prim.h"                            /* (the shared small functions: phases, folds, Chebyshev) */
+#include "osc_models.c"                          /* (the seventeen models of 7 Dec) */
 
 static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint32_t *steps)
 {
@@ -395,6 +435,7 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         break;
     }
     default:
+        model_setup(v, o, cincp, pan, steps);
         break;
     }
 }
@@ -413,7 +454,7 @@ static inline int32_t body_wave(uint32_t ph, const osc_t *o)
 }
 
 /* the folio's sample (Q15), and its phases moved on */
-static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc)
+static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t i)
 {
     int32_t c;
     switch (blk.ch->osc) {
@@ -475,7 +516,7 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc)
         return clamp(((x + y) >> 1) * o->amp >> 15, -32767, 32767);
     }
     default:
-        return 0;
+        return clamp(model_sample(v, o, cinc, i), -32767, 32767);
     }
 }
 
@@ -512,7 +553,13 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
                 break;
             }
         }
-        c = osc_sample(v, &o, cinc);
+        c = osc_sample(v, &o, cinc, i);
+        if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
+            int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
+            f = clamp(f, -32767, 32767);
+            v->fold_fb = f;
+            c += (f - c) * blk.fold_mix >> 15;
+        }
         gt = 32767;
         bph += blk.beat_inc;
         if (steps)                               /* RHYTHM: on for the first half of each step of the shared beat */
@@ -601,6 +648,10 @@ static void synth_settle(void)
     blk.rel_shift = 9 + (sys.adsr[3] & 127u) * 8 / 127;      /* R: time constant ~12 ms .. ~3 s */
     blk.vca_curve = (int32_t)(sys.vca[1] & 127u) - 64;
     blk.vca_velo = sys.vca[2] & 127u;
+    blk.fold_type = (sys.fold[0] & 127u) * 11u / 128u;   /* (dsp_prim.h: FOLD_OFF .. FOLD_FEEDBACK) */
+    blk.fold_g = 256 + (int32_t)(sys.fold[1] & 127u) * 28;   /* DRIVE: 1 .. ~15 x */
+    blk.fold_bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
+    blk.fold_mix = (int32_t)(sys.fold[3] & 127u) * 258;
     lfo_settle();
     for (j = 1; j < ND; j++)                     /* (the LFOs on the four knobs: DEPTH 127 is +-64) */
         blk.lvl[j] = (int16_t)clamp(blk.lvl[j] + blk.lfo_val[j - 1] * (int32_t)(sys.lfo[1] & 127u) / 65026, 0, 127);
@@ -672,7 +723,9 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
             v->ya = v->yb = 0;
             for (j = 0; j < BODY_AP; j++)
                 v->apx[j] = v->apy[j] = 0;
+            model_clear(v);
         }
+        model_strike(v);                         /* (the new models: the bloom opens, the string is struck) */
         for (j = 0; j < STR_MODES; j++)          /* (ROSETTA: every note strikes the string) */
             v->mdec[j] = 32767;
         v->pluck = 0xFFFFFFFFu;
@@ -720,7 +773,10 @@ static void synth_kill(void)                     /* (tests) silence at once */
         voice[k].pluck = 0xFFFFFFFFu;
         for (j = 0; j < BODY_AP; j++)
             voice[k].apx[j] = voice[k].apy[j] = 0;
+        model_clear(&voice[k]);
     }
+    for (j = 0; j < CTL; j++)
+        xbus[j] = 0;
     herb_n = herb_w = 0;                         /* (HERBARIUM's sequence: empty again) */
     for (j = 0; j < 4u; j++) {                   /* (the LFOs from the start: runs repeat) */
         lfo_ph[j] = 0;
@@ -779,6 +835,8 @@ static void synth_render(int32_t *out, uint32_t n)
             r[i] += c1_r[i];
         }
     }
+    for (i = 0; i < n; i++)                      /* (the voices' sum for the next block: CROSS-MOD, CROSS FOLD) */
+        xbus[i] = clamp((l[i] + r[i]) >> 2, -32767, 32767);
     fx_block(l, r, n);                           /* the FX (core 0, after both cores' voices) */
     {
         int32_t m = sys.master_q12 * (int32_t)(sys.vca[0] & 127u) / 100;   /* VCA LEVEL: 100 is as it was */
