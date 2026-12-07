@@ -72,7 +72,8 @@ static inline int32_t pf_asym(int32_t x, int32_t g, int32_t bias)   /* the halve
 }
 static inline int32_t pf_spectral(int32_t x, int32_t g)   /* the odd and the even parts folded apart */
 {
-    int32_t e = (x * x >> 14) - 32767;           /* (the even part: the wave squared, centred) */
+    int32_t e = 32767 - (x * x >> 14);           /* (the even part: the wave squared, centred and turned over; not
+                                                  * x^2 - 1: the compiler folds that into a ROM-range constant) */
     return (pf_sine(x, g) + pf_sine(e, g / 2 + 128)) >> 1;
 }
 /* SINE fold with ADAA (first order): the mean of the fold over the step, (F(x1) - F(x0)) / (x1 - x0), F = -cos / c;
