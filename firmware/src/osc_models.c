@@ -289,6 +289,26 @@ static inline int32_t mo_smooth_q15(int32_t current, int32_t target, int32_t amo
     return current + ((target - current) * amount >> 15);
 }
 
+/* Exact signed division for the small positive divisors used in sample-rate DSP loops.
+ * The divisor is a model stage/mode count (1..9), never audio-derived.
+ * Constant cases let PI32V2 use strength-reduced arithmetic instead of a
+ * runtime integer divide. Preserve C's truncation toward zero exactly. */
+static inline int32_t mo_div_small(int32_t value, uint32_t divisor)
+{
+    switch (divisor) {
+    case 1u: return value;
+    case 2u: return value / 2;
+    case 3u: return value / 3;
+    case 4u: return value / 4;
+    case 5u: return value / 5;
+    case 6u: return value / 6;
+    case 7u: return value / 7;
+    case 8u: return value / 8;
+    case 9u: return value / 9;
+    default: return 0;
+    }
+}
+
 static inline int32_t mo_svf(int32_t *lo, int32_t *bp, int32_t x, int32_t f, int32_t q)
 {
     int32_t hp;
@@ -340,7 +360,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             prev = pf_sine(clamp(x + o->q[0] + (int32_t)k * o->q[1], -49151, 49151), g);
             s += prev;
         }
-        y = s / (int32_t)n;
+        y = mo_div_small(s, n);
         v->pa += cinc;
         break;
     }
@@ -360,7 +380,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             s = pf_serge(s, o->q[0] + (int32_t)k * 64);
             acc += s * (32767 - (int32_t)k * (32767 - o->q[1]) / 4) >> 15;
         }
-        y = clamp(acc / (int32_t)n + (x >> 2), -32767, 32767);
+        y = clamp(mo_div_small(acc, n) + (x >> 2), -32767, 32767);
         v->pa += cinc;
         break;
     }
@@ -485,7 +505,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             *y2 = *y1;
             *y1 = yn;
             prev = yn;
-            s += yn / (int32_t)(n + 2u);
+            s += mo_div_small(yn, n + 2u);
         }
         v->modal_return = (o->rc[7] || o->rs[7]) ? prev : 0; /* mode 7 only; clear the return above its frequency ceiling */
         y = clamp(s, -32767, 32767);
