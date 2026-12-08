@@ -5,7 +5,7 @@
  *
  *   VOYNICH COMPLEX     two oscillators, equal: A -> B FM, B -> A PM, each folding the other (Buchla 259 + Serge)
  *                       K1 RATIO (B to A: -2 .. +3 octaves)  K2 MOD (A <-> B)  K3 FOLD (crossed)
- *                       K4 MATRIX: A, A+B, A-B, ring, crossfold, phase warp, spectral blend
+ *                       K4 MATRIX: A, A+B, A-B, ring, Serge cross-multiply, phase warp, spectral blend
  *   HERBARIUM family
  *     PHYLLOTAXIS FOLD  (f17v) a sine through 1..6 parallel fold stages, each a leaf
  *                       K1 STAGES  K2 SYMMETRY  K3 LEAF SPACING  K4 CROSS-MOD (a stage's out drives the next's depth)
