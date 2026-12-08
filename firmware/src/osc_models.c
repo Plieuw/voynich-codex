@@ -336,7 +336,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t x = sine_at(v->pa), prev = 0, s = 0;
         uint32_t k, n = o->u[0];
         for (k = 0; k < n; k++) {                /* the stages, each a leaf: its own offset, its depth driven by the last */
-            int32_t g = 256 + (int32_t)k * 160 + (int32_t)((int64_t)prev * o->q[2] >> 23);
+            int32_t g = 256 + (int32_t)k * 160 + (prev * o->q[2] >> 23);
             prev = pf_sine(clamp(x + o->q[0] + (int32_t)k * o->q[1], -49151, 49151), g);
             s += prev;
         }
@@ -345,11 +345,11 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         break;
     }
     case OSC_ROOTD: {
-        int32_t root = sine_at(v->pc), c = o->q[0] + (int32_t)((int64_t)o->q[0] * root >> 15) * o->q[3] / 32767;
-        int32_t x = sine_at(v->pa + (uint32_t)((int64_t)sine_at(v->pa) * c));   /* the phase bent by itself */
+        int32_t root = sine_at(v->pc), c = o->q[0] + (o->q[0] * root >> 15) * o->q[3] / 32767;
+        int32_t x = sine_at(v->pa + (uint32_t)(sine_at(v->pa) * c));   /* the phase bent by itself */
         v->pc += cinc >> 1;                      /* (the root: an octave down) */
         y = pf_asym(x, x >= 0 ? o->q[1] : o->q[2], 0);
-        y = pr_sat(y + (int32_t)((int64_t)y * o->q[4] >> 15) + (o->q[4] >> 4));
+        y = pr_sat(y + (y * o->q[4] >> 15) + (o->q[4] >> 4));
         v->pa += cinc;
         break;
     }
