@@ -15,25 +15,25 @@ static inline int32_t pr_tri(uint32_t ph)        /* a triangle, its peak at a qu
     int32_t y = t < 16384 ? t * 2 : t < 49152 ? 32767 - (t - 16384) * 2 : (t - 65536) * 2;
     return clamp(y, -32767, 32767);
 }
-static inline int32_t pr_saw(uint32_t ph, uint32_t inc)   /* a saw, its jump smoothed (polyBLEP) */
+static inline int32_t pr_saw(uint32_t ph, uint32_t inc)   /* a saw: its jump smoothed (polyBLEP) */
 {
-    int32_t t = (int32_t)(ph >> 17), dt = (int32_t)(inc >> 17), y = t * 2 - 32767;   /* (t 0..32767) */
+    int32_t t = (int32_t)(ph >> 17), dt = (int32_t)(inc >> 17), y = t * 2 - 32767;
     if (dt < 1)
         dt = 1;
-    if (t < dt) {                                /* just after the jump */
-        int32_t x = t * 32767 / dt;              /* 0 .. 1 */
+    if (t < dt) {
+        int32_t x = t * 32767 / dt;
         y -= x + x - (x * x >> 15) - 32767;
-    } else if (t > 32767 - dt) {                 /* just before it */
-        int32_t x = (t - 32767) * 32767 / dt;    /* -1 .. 0 */
+    } else if (t > 32767 - dt) {
+        int32_t x = (t - 32767) * 32767 / dt;
         y -= (x * x >> 15) + x + x + 32767;
     }
     return clamp(y, -32767, 32767);
 }
-static inline int32_t pr_sq(uint32_t ph, uint32_t inc)    /* a square: two saws half a turn apart */
+static inline int32_t pr_sq(uint32_t ph, uint32_t inc)
 {
     return clamp((pr_saw(ph, inc) - pr_saw(ph + 0x80000000u, inc)) >> 1, -32767, 32767);
 }
-static inline int32_t pr_sat(int32_t x)          /* soft clip: x - 4/27 x^3 for |x| up to 1.5 (49151) */
+static inline int32_t pr_sat(int32_t x)
 {
     int32_t v = clamp(x, -49151, 49151), sq = (v >> 1) * (v >> 1) >> 13, t = (sq >> 1) * (v >> 1) >> 13;
     return clamp(v - t * 4 / 27, -32767, 32767);
@@ -45,33 +45,36 @@ static inline int32_t pr_sat(int32_t x)          /* soft clip: x - 4/27 x^3 for 
  * is always 0 (synth_settle: the MASTER pot >> 15, at most 4096), but the compiler cannot know it; no asm outside hal/ */
 static int32_t pr_zero;
 #define PR_OPAQUE(x) ((x) ^= pr_zero)
-static inline uint32_t pr_ang(int32_t x, int32_t g)   /* (x 1, g 1: a quarter turn) */
+static inline uint32_t pr_ang(int32_t x, int32_t g)
 {
     PR_OPAQUE(x);
     return (uint32_t)(x * g) << 7;
 }
 static inline int32_t pf_sine(int32_t x, int32_t g) { return sine_at(pr_ang(x, g)); }
-static inline int32_t pf_lockhart(int32_t x, int32_t g)   /* organic: a sine fold, its peaks rounded off */
+static inline int32_t pf_lockhart(int32_t x, int32_t g)
 {
     return pr_sat(pf_sine(x, g) * 3 / 2);
 }
-static inline int32_t pf_buchla(int32_t x, int32_t g)     /* parallel stages: each fold back past its threshold */
+static inline int32_t pf_buchla(int32_t x, int32_t g)
 {
     int32_t a = (int32_t)((int64_t)x * g >> 8), s = a < 0 ? -1 : 1, k;
     a = a < 0 ? -a : a;
-    for (k = 0; k < 6 && a > 32767; k++)        /* (a stage a threshold: 1, 3, 5 ... ) */
+    for (k = 0; k < 6 && a > 32767; k++)
         a = a > 65534 ? a - 65534 : 65534 - a;
     return clamp(s * a, -32767, 32767);
 }
-static inline int32_t pf_serge(int32_t x, int32_t g)      /* wave multiplication: the wave times its own fold */
+static inline int32_t pf_serge(int32_t x, int32_t g)
 {
     return clamp((x * (pf_sine(x, g) >> 1)) >> 13, -32767, 32767);
 }
-/* Two-input Serge-style multiplication: the modulator is folded independently, then multiplies the carrier.
- * Unlike pf_serge(), A and B remain distinct signals. Q15 in/out; g is Q8 drive. */
+/* Two-input Serge-style multiplication: fold the magnitude of B, restore B's polarity, then multiply A.
+ * Explicit sign restoration makes the transfer exactly odd-symmetric even with the quantized sine lookup. */
 static inline int32_t pf_serge_cross(int32_t carrier, int32_t modulator, int32_t g)
 {
-    int32_t shaped = pf_sine(modulator, g);
+    int32_t magnitude = modulator < 0 ? -modulator : modulator;
+    int32_t shaped = pf_sine(magnitude, g);
+    if (modulator < 0)
+        shaped = -shaped;
     return clamp((int32_t)(((int64_t)carrier * shaped) >> 15), -32767, 32767);
 }
 /* Forward declaration: the cross-ADAA helper is kept beside the non-ADAA form. */
@@ -94,58 +97,50 @@ static inline uint32_t pr_fm_step(uint32_t base, int32_t modulator, int32_t dept
         step = 0x7FFFFFFFLL;
     return (uint32_t)step;
 }
-static inline int32_t pf_wrap(int32_t x, int32_t g)       /* wrap round: past the top it comes in at the bottom */
-{
-    return (int16_t)(x * g >> 8);
-}
-static inline int32_t pf_phase(int32_t x, int32_t g)      /* fold the phase, not the amplitude */
+static inline int32_t pf_wrap(int32_t x, int32_t g) { return (int16_t)(x * g >> 8); }
+static inline int32_t pf_phase(int32_t x, int32_t g)
 {
     return sine_at((uint32_t)pr_tri(pr_ang(x, g)) << 15);
 }
-static inline int32_t pf_asym(int32_t x, int32_t g, int32_t bias)   /* the halves folded differently */
+static inline int32_t pf_asym(int32_t x, int32_t g, int32_t bias)
 {
     return x >= 0 ? pf_sine(x, g + bias) : pf_sine(x, g - bias / 2);
 }
-static inline int32_t pf_spectral(int32_t x, int32_t g)   /* the odd and the even parts folded apart */
+static inline int32_t pf_spectral(int32_t x, int32_t g)
 {
-    int32_t e = 32767 - (x * x >> 14);           /* (the even part: the wave squared, centred and turned over; not
-                                                  * x^2 - 1: the compiler folds that into a ROM-range constant) */
+    int32_t e = 32767 - (x * x >> 14);
     return (pf_sine(x, g) + pf_sine(e, g / 2 + 128)) >> 1;
 }
-/* SINE fold with ADAA (first order): the mean of the fold over the step, (F(x1) - F(x0)) / (x1 - x0), F = -cos / c;
- * for small steps the fold at the middle. Aliasing much lower at high drive (Parker, Zavalishin, Le Bivic 2016) */
 static inline int32_t pf_sine_adaa(int32_t x1, int32_t *x0p, int32_t g)
 {
     int32_t x0 = *x0p, den, y;
     int64_t dd;
     PR_OPAQUE(x1);
-    dd = (int64_t)(x1 - x0) * g * 128;  /* (the true step in angle, not wrapped) */
+    dd = (int64_t)(x1 - x0) * g * 128;
     *x0p = x1;
     if (dd > -(1 << 20) && dd < (1 << 20))
         return sine_at((uint32_t)((x0 + x1) >> 1) * (uint32_t)g << 7);
     den = (int32_t)(dd >> 14);
     {
-        int32_t num = sine_at(pr_ang(x0, g) + 0x40000000u) - sine_at(pr_ang(x1, g) + 0x40000000u);   /* cos - cos */
-        int32_t q = num * 16384 / den;           /* num 2^28 / step */
-        y = (int32_t)(((int64_t)q * 2607) >> 10);   /* x 2^32 / (2 pi) / 2^28 */
+        int32_t num = sine_at(pr_ang(x0, g) + 0x40000000u) - sine_at(pr_ang(x1, g) + 0x40000000u);
+        int32_t q = num * 16384 / den;
+        y = (int32_t)(((int64_t)q * 2607) >> 10);
     }
     return clamp(y, -32767, 32767);
 }
-/* the Chebyshev polynomials T1 .. Tn of x (Q15), weighted: sum w[n-1] T_n(x) / 32767 */
 static inline int32_t pr_cheb(int32_t x, const int16_t *w, uint32_t n)
 {
     int32_t t0 = 32767, t1 = x, s = 0, t2;
     uint32_t k;
     for (k = 0; k < n; k++) {
         s += t1 * w[k] >> 15;
-        t2 = clamp(((x * t1) >> 14) - t0, -32767, 32767);   /* T_{k+1} = 2 x T_k - T_{k-1} */
+        t2 = clamp(((x * t1) >> 14) - t0, -32767, 32767);
         t0 = t1;
         t1 = t2;
     }
     return s;
 }
 
-/* the FOLD module's ten, one call (type 1..10; 0: none). xb: another signal (CROSS), fb: the last out (FEEDBACK) */
 enum { FOLD_OFF, FOLD_SINE, FOLD_LOCKHART, FOLD_BUCHLA, FOLD_SERGE, FOLD_WRAP, FOLD_PHASE, FOLD_ASYM, FOLD_SPECTRAL,
        FOLD_CROSS, FOLD_FEEDBACK, NFOLD };
 static const char *const FOLD_NAME[NFOLD] = {"FOLD OFF", "SINE FOLD", "LOCKHART FOLD", "BUCHLA FOLD", "SERGE MULTIPLY",
@@ -162,7 +157,7 @@ static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias,
     case FOLD_PHASE: return pf_phase(x, g);
     case FOLD_ASYM: return pf_asym(x, g, bias >> 6);
     case FOLD_SPECTRAL: return pf_spectral(x, g);
-    case FOLD_CROSS: return pf_sine(x, g + (int32_t)((int64_t)g * xb >> 15));   /* (the other's level its drive) */
+    case FOLD_CROSS: return pf_sine(x, g + (int32_t)((int64_t)g * xb >> 15));
     case FOLD_FEEDBACK: return pf_sine(clamp(x + (int32_t)((int64_t)fb * bias >> 15), -49151, 49151), g);
     default: return x;
     }
