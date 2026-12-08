@@ -14,6 +14,7 @@ Modes above the current frequency ceiling are disabled.
 ## What is already sound in the design
 
 - State is voice-local; one voice cannot directly overwrite another voice's resonator memory.
+- `voice_t.model_id` now records which oscillator model owns the voice's shared model-state slots. A live folio change clears the old model state and starts the new model's strike, preventing stale ASTRA/MODAL state from crossing the boundary. This is source-level coverage; the regression test has not yet been run.
 - The eight modes have independent two-sample histories.
 - Pole radius is derived from a positive decay time and squared for the second-order
   recurrence.
