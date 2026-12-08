@@ -74,6 +74,8 @@ static inline int32_t pf_serge_cross(int32_t carrier, int32_t modulator, int32_t
     int32_t shaped = pf_sine(modulator, g);
     return clamp((int32_t)(((int64_t)carrier * shaped) >> 15), -32767, 32767);
 }
+/* Forward declaration: the cross-ADAA helper is kept beside the non-ADAA form. */
+static inline int32_t pf_sine_adaa(int32_t x1, int32_t *x0p, int32_t g);
 /* First-order ADAA on the independently folded modulator. The caller owns x0p and
  * must clear it on note start. Drive is block-rate; carrier remains instantaneous. */
 static inline int32_t pf_serge_cross_adaa(int32_t carrier, int32_t modulator, int32_t *x0p, int32_t g)
