@@ -1246,6 +1246,22 @@ static void dsp_primitive_tests(void)
     check("SERGE CROSS: bounded over carrier, modulator and drive sweeps", bounded);
     check("SERGE CROSS: independent B changes the result (not self-folding)", distinct);
     check("SERGE CROSS: modulator polarity is odd-symmetric", odd);
+    {
+        static const uint32_t bases[] = {1u, 0x10000000u, 0x40000000u, 0x7FFFFFFFu};
+        uint32_t j;
+        int fm_bounded = 1, fm_direction = 1;
+        for (j = 0; j < sizeof bases / sizeof bases[0]; j++) {
+            uint32_t lo = pr_fm_step(bases[j], -32767, 32766);
+            uint32_t mid = pr_fm_step(bases[j], 0, 32766);
+            uint32_t hi = pr_fm_step(bases[j], 32767, 32766);
+            fm_bounded &= lo >= 1u && lo <= 0x7FFFFFFFu && mid == bases[j] &&
+                          hi >= 1u && hi <= 0x7FFFFFFFu;
+            fm_direction &= lo <= mid && mid <= hi;
+        }
+        check("OSC FM: signed A-to-B modulation stays inside the phase-increment range", fm_bounded);
+        check("OSC FM: positive and negative modulation move in opposite directions", fm_direction);
+        check("OSC FM: positive extreme clamps instead of wrapping", pr_fm_step(0x7FFFFFFFu, 32767, 32766) == 0x7FFFFFFFu);
+    }
 }
 
 int main(int argc, char **argv)

@@ -300,7 +300,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         fa = pf_sine(a, o->q[1] + (int32_t)((int64_t)o->q[1] * b >> 16));   /* B sets A's fold, A sets B's */
         fb = pf_sine(b, o->q[1] + (int32_t)((int64_t)o->q[1] * a >> 16));
         v->pa += cinc;
-        v->pb += o->u[0] + (uint32_t)((int64_t)(a * d >> 15) * (int64_t)o->u[0] >> 16);   /* A -> B: FM (up to half) */
+        v->pb += pr_fm_step(o->u[0], a, d);      /* A -> B: signed FM, bounded to Nyquist */
         v->ms[0] = fa;
         v->ms[1] = fb;
         m = o->q[2] >> 8;

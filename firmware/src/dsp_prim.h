@@ -74,6 +74,17 @@ static inline int32_t pf_serge_cross(int32_t carrier, int32_t modulator, int32_t
     int32_t shaped = pf_sine(modulator, g);
     return clamp((int32_t)(((int64_t)carrier * shaped) >> 15), -32767, 32767);
 }
+/* Signed audio-rate FM step. Q15 modulator and depth; keep the phase increment inside Nyquist
+ * instead of allowing an unsigned addition to wrap when the positive excursion is large. */
+static inline uint32_t pr_fm_step(uint32_t base, int32_t modulator, int32_t depth)
+{
+    int64_t step = (int64_t)base + (((int64_t)modulator * depth * base) >> 31);
+    if (step < 1)
+        step = 1;
+    if (step > 0x7FFFFFFFLL)
+        step = 0x7FFFFFFFLL;
+    return (uint32_t)step;
+}
 static inline int32_t pf_wrap(int32_t x, int32_t g)       /* wrap round: past the top it comes in at the bottom */
 {
     return (int16_t)(x * g >> 8);
