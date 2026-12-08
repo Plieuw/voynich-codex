@@ -36,12 +36,16 @@ scaling; this avoids overflowing a 32-bit intermediate at high modal state.
 
 ## Host-test coverage added on the experiment branch
 
-The host harness now checks the control law for every COUPLING value from 0
+The host harness checks the control law for every COUPLING value from 0
 through 127: the return is zero through 96, monotonic thereafter, and the
-forward-plus-return coefficient budget remains exactly `k2 * 100`. A paired
-render at 96 and 127 records a deterministic output hash, peak delayed-return
-state, peak resonator state, output peak, and rail hits. These are acceptance
-probes, not measured results until `tests/run_tests.sh` has actually run.
+forward-plus-return coefficient budget remains exactly `k2 * 100`. It also
+checks that DECAY's resonator pole radius is monotonic, that higher modes remain
+more damped, and that EXCITATION maps independently from network coupling.
+Paired renders at 96 and 127 record deterministic output hashes, peak delayed-
+return state, peak resonator state, output peak, and rail hits. A high-note case
+checks that the delayed return clears when mode 7 is disabled. These are
+acceptance probes, not measured results until the workflow's host-test step
+completes successfully.
 
 The firmware workflow now includes `experiment/**` branches in its push
 trigger so this work can receive the same build and host-test checks as main
