@@ -409,6 +409,56 @@ static uint64_t modal_return_probe(uint32_t ch, uint32_t note, uint32_t coupling
     return h;
 }
 
+static void bounded_product_arithmetic_test(void)
+{
+    static const int32_t audio[] = {-32767, -16384, -1, 0, 1, 16384, 32767};
+    static const int32_t q0s[] = {0, 200, 12700, 25400};
+    static const int32_t q3s[] = {0, 16383, 32766};
+    uint32_t i, j, k, ok = 1;
+    for (i = 0; i < sizeof audio / sizeof audio[0]; i++) {
+        int32_t prev = audio[i];
+        for (j = 0; j < sizeof q3s / sizeof q3s[0]; j++) {
+            int32_t q = q3s[j];
+            if ((int32_t)((int64_t)prev * q >> 23) != (prev * q >> 23))
+                ok = 0;
+        }
+        for (j = 0; j < sizeof q0s / sizeof q0s[0]; j++)
+            for (k = 0; k < sizeof audio / sizeof audio[0]; k++) {
+                int32_t q0 = q0s[j], root = audio[k];
+                int32_t old_term = (int32_t)((int64_t)q0 * root >> 15);
+                int32_t new_term = q0 * root >> 15;
+                if (old_term != new_term)
+                    ok = 0;
+            }
+    }
+    for (i = 0; i < sizeof q0s / sizeof q0s[0]; i++)
+        for (j = 0; j < sizeof audio / sizeof audio[0]; j++)
+            for (k = 0; k < sizeof q3s / sizeof q3s[0]; k++) {
+                int32_t q0 = q0s[i], root = audio[j], q3 = q3s[k];
+                int32_t old_c = q0 + (int32_t)((int64_t)q0 * root >> 15) * q3 / 32767;
+                int32_t new_c = q0 + (q0 * root >> 15) * q3 / 32767;
+                int32_t sine = audio[(i + j + k) % (sizeof audio / sizeof audio[0])];
+                if (old_c != new_c ||
+                    (int32_t)((int64_t)sine * old_c) != sine * new_c)
+                    ok = 0;
+            }
+    for (i = 0; i < sizeof audio / sizeof audio[0]; i++)
+        for (j = 0; j < sizeof q3s / sizeof q3s[0]; j++) {
+            int32_t y = audio[i], q4 = q3s[j];
+            if ((int32_t)((int64_t)y * q4 >> 15) != (y * q4 >> 15))
+                ok = 0;
+        }
+    for (i = 0; i < sizeof audio / sizeof audio[0]; i++)
+        for (j = 0; j < sizeof audio / sizeof audio[0]; j++) {
+            int32_t a = audio[i], b = audio[j];
+            int32_t wide = (int32_t)(((int64_t)a * b) >> 15);
+            int32_t narrow = (a * b) >> 15;
+            if (wide != narrow)
+                ok = 0;
+        }
+    check("DSP: bounded PHYLLO, ROOTD and Serge products remain exact in 32-bit", ok);
+}
+
 static void smooth_q15_arithmetic_test(void)
 {
     static const int32_t endpoints[] = {-32767, -16384, -1, 0, 1, 16384, 32767};
@@ -774,6 +824,7 @@ static void folio_tests(void)
         model_switch_tests(ch);
         modal_return_lifecycle_tests(ch);
         smooth_q15_arithmetic_test();
+        bounded_product_arithmetic_test();
         modal_return_control_test(ch);
         {
             uint32_t r0, s0, p0, z0, r1, s1, p1, z1, r2, s2, p2, z2;
