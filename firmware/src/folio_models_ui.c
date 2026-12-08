@@ -383,6 +383,29 @@ static void mo_modal(uint32_t t)
         int32_t y = (ty[n] > ty[n + 1] ? ty[n] : ty[n + 1]) + 12;
         fu_line((tx[n] + 6) << 4, y << 4, (tx[n + 1] - 6) << 4, y << 4, sys.lvl[1] > 70 ? T_THEME : T_TINT);
     }
+    if (sys.lvl[1] > 96) {                       /* the delayed return: mode 8 flows back to mode 1 */
+        int32_t px = 0, py = 0, energy = 0, phase;
+        if (v) {
+            energy = v->modal_return;
+            energy = clamp(energy < 0 ? -energy : energy, 0, 1 << 20) >> 16;
+            energy = clamp(energy, 0, 8);
+        }
+        for (n = 0; n <= 8; n++) {
+            int32_t x = (22 + n * 28) << 4;
+            int32_t y = (24 << 4) + fu_sin((uint32_t)n * 0x20000000u + t * 1500000u, 8 << 4);
+            if (n)
+                fu_line(px, py, x, y, T_ACCENT);
+            px = x;
+            py = y;
+        }
+        phase = (int32_t)((t >> 3) & 7u);
+        px = (22 + phase * 28) << 4;
+        py = (24 << 4) + fu_sin((uint32_t)phase * 0x20000000u + t * 1500000u, 8 << 4);
+        if (energy)
+            fu_ellipse(px, py, (2 + energy) << 4, (2 + energy) << 4, 14, T_ACCENT);
+        else
+            fu_ellipse(px, py, 2 << 4, 2 << 4, 10, T_MID);
+    }
     for (n = 0; n < 240; n += 6)                 /* the ground: struck harder, jagged */
         fu_line(n << 4, (by << 4) + fu_sin((uint32_t)n * 0x09000000u + t * 3000u, sys.lvl[3] / 8 << 4), (n + 6) << 4,
                 (by << 4) + fu_sin((uint32_t)(n + 6) * 0x09000000u + t * 3000u, sys.lvl[3] / 8 << 4), T_MID);
