@@ -28,6 +28,9 @@
 enum { FW_OFF, FW_LIVING, FW_PIPE, FW_CASCADE, FW_FORMANT, FW_COLLECTIVE, NFW };
 static const char *const FW_NAME[NFW] = {"FILTER OFF", "LIVING FILTER", "PIPE RESONATOR", "CASCADING FILTER",
                                          "ORGANIC FORMANT", "COLLECTIVE RESONANCE"};
+static const char *const FW_KNOB[NFW][4] = {   /* (the knobs' names, shown while one turns) */
+    {"CUTOFF", "RESONANCE", "MODE", "ENV"}, {"CUTOFF", "RESONANCE", "MODE", "ENV"}, {"TUNE", "FEEDBACK", "COUPLING", "DAMP"},
+    {"CUTOFF", "SPREAD", "ENV", "ORDER"}, {"VOWEL", "SIZE", "MOTION", "Q"}, {"HARMONIC", "RESONANCE", "COUPLING", "MIX"}};
 #define PIPE_LEN 1024u
 static int16_t pipe_mem[NVOICE][2][PIPE_LEN] __attribute__((section(".pool"), aligned(4)));
 

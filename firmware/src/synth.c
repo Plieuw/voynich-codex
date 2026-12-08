@@ -37,6 +37,7 @@ typedef struct {
     uint8_t lvl[4];                              /* TIMBRE MOTION RHYTHM SPACE at load */
     int8_t cpl[ND][ND];                          /* from dimension i (row) to j (column), -64..64 */
     uint8_t osc;                                 /* the oscillator model (OSC_*): which folio of the codex */
+    const char *kn[4];                           /* its four knobs' names (shown while one turns) */
 } character_t;
 
 /* The oscillator models, one per section of the manuscript (VOYNICH CODEX). The five dimensions keep their roles:
@@ -81,41 +82,38 @@ enum { OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA,
        OSC_COMPLEX, OSC_PHYLLO, OSC_ROOTD, OSC_BLOOM, OSC_CHEBY, OSC_RCHAOS, OSC_DUAL, OSC_ORBFM, OSC_ZODIAC,
        OSC_VECTOR, OSC_HFOLD, OSC_XMOD, OSC_MODAL, OSC_FRACTAL, OSC_HYDRO, OSC_TUBE, OSC_MPULSE, NOSC };
 
-/*                  P   T   M   R   S */
+/* every model owns its four knobs (v0.1.6: no vibrato, RHYTHM gate, SPACE pan or couplings any more); kn: their
+ * names, shown while a knob turns */
 static const character_t CHARACTERS[] = {
-    /* the folios of the codex (VOYNICH CODEX), the only sounds: each its own oscillator model (OSC_*) */
-    /* HERBARIUM: the plants. Rays from the played notes' sequence; higher notes lusher, timbre sets the wind going */
-    {"HERBARIUM", 30, 90, {70, 30, 0, 64},
-     {{0, 16, 0, 0, 30}, {0, 0, 12, 0, 0}, {0}, {0}, {0}}, OSC_HERBARIUM},
-    /* ASTRA: the star pages. Entropy to harmony through dividers in series; ENTROPY and DRIFT on KNOB 1 and 2 */
-    {"ASTRA", 10, 90, {64, 30, 0, 64},
-     {{0, 0, 0, 0, 24}}, OSC_ASTRA},
-    /* ROSETTA: the rosettes. A mathematical string of 24 modes, struck at k/24 and its mirror; MORPH (the knobs act
-     * on the sounding string), no couplings; POSITION 1/5 of the way (5/24), no mirror */
-    {"ROSETTA", 0, 70, {23, 64, 0, 64},
-     {{0}}, OSC_ROSETTA},
-    /* BALNEA: the body. A bloodstream with a heart on the tempo; the knobs are SIZE THICK MERIDIAN TENSION, glided
-     * (MORPH), no couplings: each knob the body itself */
-    {"BALNEA", 30, 90, {64, 64, 40, 50},
-     {{0}}, OSC_BALNEA},
+    /* HERBARIUM: six rays, their spacing from the four notes played; REACH the rays' tilt, WIND a shimmer of their
+     * tuning, SEQ DEPTH how far the sequence moves the spacing (64: as played, 0: the harmonic series, 127: doubled),
+     * STEP RATE quarters / eighths / sixteenths */
+    {"HERBARIUM", 30, 90, {70, 30, 64, 64}, {{0}}, OSC_HERBARIUM, {"REACH", "WIND", "SEQ DEPTH", "STEP RATE"}},
+    /* ASTRA: entropy to harmony; SERIES how many dividers at the most (127: up to 256), SUB a square an octave down
+     * from the dividers' last stage */
+    {"ASTRA", 10, 90, {64, 30, 127, 0}, {{0}}, OSC_ASTRA, {"ENTROPY", "DRIFT", "SERIES", "SUB"}},
+    /* ROSETTA: the string of 24 modes; DECAY how long it rings (64: as before) */
+    {"ROSETTA", 0, 70, {23, 64, 0, 64}, {{0}}, OSC_ROSETTA, {"POSITION", "MIRROR", "PLUCK", "DECAY"}},
+    /* BALNEA: the body, a heart on the tempo */
+    {"BALNEA", 30, 90, {64, 64, 40, 50}, {{0}}, OSC_BALNEA, {"SIZE", "THICK", "MERIDIAN", "TENSION"}},
     /* the families' new models (osc_models.c: what each knob does), after them; PRESETS turns through all */
-    {"PHYLLOTAXIS FOLD", 20, 80, {64, 64, 40, 30}, {{0}}, OSC_PHYLLO},
-    {"ROOT DISTORTION", 10, 70, {50, 80, 50, 40}, {{0}}, OSC_ROOTD},
-    {"BLOOM MULTIPLIER", 5, 80, {64, 90, 50, 70}, {{0}}, OSC_BLOOM},
-    {"CHEBYSHEV BLOOM", 5, 80, {64, 40, 30, 80}, {{0}}, OSC_CHEBY},
-    {"ROOT CHAOS", 20, 90, {40, 50, 30, 60}, {{0}}, OSC_RCHAOS},
-    {"ASTRA DUAL PHASE", 10, 80, {30, 50, 0, 40}, {{0}}, OSC_DUAL},
-    {"ORBITAL FM", 5, 80, {20, 50, 20, 20}, {{0}}, OSC_ORBFM},
-    {"ZODIAC RINGMOD", 10, 80, {0, 0, 40, 64}, {{0}}, OSC_ZODIAC},
-    {"VECTOR PHASE TERRAIN", 20, 90, {40, 50, 70, 40}, {{0}}, OSC_VECTOR},
-    {"ROSETTA HARMONIC FOLD", 20, 80, {40, 20, 40, 30}, {{0}}, OSC_HFOLD},
-    {"ROSETTA CROSS-MOD", 20, 90, {50, 30, 80, 90}, {{0}}, OSC_XMOD},
-    {"MODAL ARCHITECTURE", 0, 90, {30, 30, 70, 60}, {{0}}, OSC_MODAL},
-    {"FRACTAL PHASE", 20, 90, {50, 50, 40, 60}, {{0}}, OSC_FRACTAL},
-    {"HYDROPHONE", 40, 100, {70, 80, 50, 40}, {{0}}, OSC_HYDRO},
-    {"TUBE NETWORK", 10, 90, {40, 40, 80, 40}, {{0}}, OSC_TUBE},
-    {"MERIDIAN PULSE", 10, 100, {40, 80, 90, 30}, {{0}}, OSC_MPULSE},
-    {"VOYNICH COMPLEX", 10, 80, {70, 40, 30, 40}, {{0}}, OSC_COMPLEX},
+    {"PHYLLOTAXIS FOLD", 20, 80, {64, 64, 40, 30}, {{0}}, OSC_PHYLLO, {"STAGES", "SYMMETRY", "LEAF SPACING", "CROSS-MOD"}},
+    {"ROOT DISTORTION", 10, 70, {50, 80, 50, 40}, {{0}}, OSC_ROOTD, {"CURVATURE", "POS/NEG FOLD", "ROOT MOD", "SATURATION"}},
+    {"BLOOM MULTIPLIER", 5, 80, {64, 90, 50, 70}, {{0}}, OSC_BLOOM, {"STAGES", "BLOOM DEPTH", "SPREAD", "BLOOM TIME"}},
+    {"CHEBYSHEV BLOOM", 5, 80, {64, 40, 30, 80}, {{0}}, OSC_CHEBY, {"HARMONICS", "ODD/EVEN", "FOLD", "BLOOM"}},
+    {"ROOT CHAOS", 20, 90, {40, 50, 30, 60}, {{0}}, OSC_RCHAOS, {"COUPLING", "RATIO", "FEEDBACK", "TAME"}},
+    {"ASTRA DUAL PHASE", 10, 80, {30, 50, 0, 40}, {{0}}, OSC_DUAL, {"RATIO", "PHASE DIST", "SYNC", "CROSS-PM"}},
+    {"ORBITAL FM", 5, 80, {20, 50, 20, 20}, {{0}}, OSC_ORBFM, {"RATIO", "INDEX", "DRIFT", "FEEDBACK"}},
+    {"ZODIAC RINGMOD", 10, 80, {0, 0, 40, 64}, {{0}}, OSC_ZODIAC, {"SCALE", "RING / AM", "STEP RATE", "SIDEBAND"}},
+    {"VECTOR PHASE TERRAIN", 20, 90, {40, 50, 70, 40}, {{0}}, OSC_VECTOR, {"RATIO", "TERRAIN", "ORBIT", "MOTION"}},
+    {"ROSETTA HARMONIC FOLD", 20, 80, {40, 20, 40, 30}, {{0}}, OSC_HFOLD, {"FOLD", "PHASE OFFSET", "SYMMETRY", "REFOLD"}},
+    {"ROSETTA CROSS-MOD", 20, 90, {50, 30, 80, 90}, {{0}}, OSC_XMOD, {"CROSS-PM", "FEEDBACK", "SPREAD", "TONE"}},
+    {"MODAL ARCHITECTURE", 0, 90, {30, 30, 70, 60}, {{0}}, OSC_MODAL, {"STRUCTURE", "COUPLING", "DECAY", "EXCITATION"}},
+    {"FRACTAL PHASE", 20, 90, {50, 50, 40, 60}, {{0}}, OSC_FRACTAL, {"DEPTH", "AMOUNT", "EVOLVE", "SCALE"}},
+    {"HYDROPHONE", 40, 100, {70, 80, 50, 40}, {{0}}, OSC_HYDRO, {"PRESSURE", "RESONANCE", "FLUID", "COUPLING"}},
+    {"TUBE NETWORK", 10, 90, {40, 40, 80, 40}, {{0}}, OSC_TUBE, {"TUBE LENGTHS", "COUPLING", "REFLECTION", "EXCITATION"}},
+    {"MERIDIAN PULSE", 10, 100, {40, 80, 90, 30}, {{0}}, OSC_MPULSE, {"ORBIT RATE", "PULSE", "RESONANCE", "PHASE"}},
+    {"VOYNICH COMPLEX", 10, 80, {70, 40, 30, 40}, {{0}}, OSC_COMPLEX, {"RATIO", "MOD", "FOLD", "MATRIX"}},
 };
 #define CHAR_BOOT 0u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
@@ -238,7 +236,8 @@ static const uint8_t HERB_FORM[4][4] = {{0, 1, 2, 3}, {0, 2, 1, 3}, {3, 2, 1, 0}
 /* the step sounding now (core 0, in synth_settle): its spacing and accent into blk */
 static void herb_step(void)
 {
-    uint32_t eighths = beat_count * 2u + (synth_beat >> 31), i, slot, root = 127;
+    uint32_t per = (sys.lvl[3] & 127u) < 43u ? 1u : (sys.lvl[3] & 127u) < 86u ? 2u : 4u;   /* STEP RATE: 1/4 1/8 1/16 */
+    uint32_t eighths = beat_count * per + (uint32_t)(((uint64_t)synth_beat * per) >> 32), i, slot, root = 127;
     if (!herb_n) {                               /* nothing played yet: the harmonic series, full */
         blk.herb_spacing = 4096;
         blk.herb_accent = 32767;
@@ -308,6 +307,7 @@ typedef struct {
   union {
    struct {
     uint32_t base, div, step;                    /* ASTRA: the clock's mean rate, the division D, the staircase's step */
+    int32_t sub;                                 /* ASTRA: SUB's level, Q15 */
     int32_t jit, prand;                          /* ASTRA: the jitter (Q15 of the rate), the chance a step is random
                                                   * (of 65536) */
     uint32_t rinc[HERB_RAYS];                    /* HERBARIUM: each ray's increment */
@@ -340,10 +340,16 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
     switch (blk.ch->osc) {
     case OSC_HERBARIUM: {
         int32_t k, sum = 0, lv = 32767, tilt = 8192 + tim * 21000 / 127;   /* a ray's level x tilt per step out */
+        int32_t sp = 4096 + (blk.herb_spacing - 4096) * v->dim[D_RHYTHM] / 64;   /* SEQ DEPTH: 0 .. 2 x the step's */
+        cinc = *cincp = v->inc;                  /* (the knobs are the model's: no vibrato, gate or knob pan) */
+        *steps = 0;
+        *pan = mo_pan(v);
         tilt = tilt * blk.herb_accent >> 15;
-        v->spacing += (blk.herb_spacing - v->spacing) / 8;   /* (glides to the step's spacing in ~6 ms) */
+        v->spacing += (clamp(sp, 1024, 20000) - v->spacing) / 8;   /* (glides to the step's spacing in ~6 ms) */
         for (k = 0; k < (int32_t)HERB_RAYS; k++) {
             uint64_t inc = cinc + (((uint64_t)cinc * (uint32_t)k * (uint32_t)v->spacing) >> 12);
+            if (k)                               /* WIND: each ray's tuning shimmers, up to ~1.5 %, at its own rate */
+                inc += (uint64_t)(int64_t)(((int64_t)inc * sine_at(v->lfo_ph * (uint32_t)(k + 1) + (uint32_t)k * 0x28F5C28Fu) * mot) >> 28);
             o->rinc[k] = (uint32_t)inc;
             o->ramp[k] = inc < 0x7FFFFFFFu ? lv : 0;   /* (a ray above half the sample rate stays dark: no fold-back) */
             sum += o->ramp[k];
@@ -354,16 +360,20 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         break;
     }
     case OSC_ASTRA: {
-        int32_t x, d;                            /* x: the entropy now, 0 (harmony) .. 32767 (noise) */
+        int32_t x, d, tq;                        /* x: the entropy now, 0 (harmony) .. 32767 (noise) */
         uint32_t dmax;
         cinc = *cincp = v->inc;                  /* (no vibrato: MOTION is the drift here) */
+        *steps = 0;                              /* (no gate, no knob pan: SERIES and SUB are KNOB 3 and 4) */
+        *pan = mo_pan(v);
+        o->sub = v->dim[D_SPACE] * 258;
         v->walk += (int32_t)(lcg(&v->rnd) >> 22) - 512;   /* DRIFT: a slow, leaky random walk of the entropy */
         v->walk -= v->walk >> 8;
         x = clamp(tim * 258 + clamp(v->walk, -32767, 32767) * mot / 127 / 2, 0, 32767);
         /* the dividers: D = 2^(1 + 7 (1 - x)), 2 .. 256, as fine as whole numbers allow; the clock at most half the
          * sample rate (high notes: fewer dividers) */
-        d = (32767 - x) * 7 / 32767;             /* whole octaves of division .. */
-        o->div = (2u << d) + (2u << d) * (uint32_t)(((32767 - x) * 7) % 32767) / 32767u;   /* .. and between */
+        tq = (32767 - x) * 7 / 127 * v->dim[D_RHYTHM];   /* (SERIES: how far the division may go, 127: all) */
+        d = tq / 32767;                          /* whole octaves of division .. */
+        o->div = (2u << d) + (2u << d) * (uint32_t)(tq % 32767) / 32767u;   /* .. and between */
         dmax = 0x7FFFFFFFu / (cinc ? cinc : 1u);
         if (o->div > dmax)
             o->div = dmax < 2u ? 2u : dmax;
@@ -390,11 +400,13 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
             }
         }
         *steps = 0;                              /* (no RHYTHM gate: PLUCK is the string's) */
+        *pan = mo_pan(v);                        /* (no knob pan: KNOB 4 is DECAY) */
         o->nm = cinc ? 0x7FFFFFFFu / cinc : STR_MODES;   /* (modes at or above half the sample rate: silent) */
         if (o->nm > STR_MODES)
             o->nm = STR_MODES;
         /* the string's ring: ~4 s at C4, shorter up high; mode n's (1 + 0.08 n) times shorter */
         tms = (uint32_t)clamp(4000 - ((int32_t)v->note - 60) * 40, 600, 8000);
+        tms = tms * (uint32_t)(32 + v->dim[D_SPACE]) / 96u;   /* DECAY: 1/3 .. 1.7 x (64: as it was) */
         for (n = 0; n < STR_MODES; n++) {
             int32_t sn = sine_at((uint32_t)((n + 1u) * k) * (0xFFFFFFFFu / 48u));   /* sin((n+1) pi k / 24) */
             int32_t g = 32768 + (n & 1u ? -m : m);   /* the mirror: (1 + m (-1)^(n+1)), n + 1 the harmonic */
@@ -478,14 +490,18 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
         if (v->clk < was) {                      /* a tick: the divider counts, the next interval is drawn */
             uint32_t r = lcg(&v->rnd);
             int32_t rn = (int32_t)(r >> 17) - 16384;   /* -16384 .. 16383 */
-            if (++v->cnt >= o->div)
+            if (++v->cnt >= o->div) {
                 v->cnt = 0;
+                v->ms[16] = v->ms[16] > 0 ? -1 : 1;   /* (SUB: the last stage's square, an octave down) */
+            }
             v->level = (int32_t)(r & 0xFFFFu) < o->prand ? (int32_t)(lcg(&v->rnd) >> 16) - 32768   /* a random step */
                                                           : -32767 + (int32_t)(v->cnt * o->step);
             v->rate = o->base + (uint32_t)(((int64_t)o->base * o->jit >> 15) * rn >> 14);
             if (v->rate > 0x7FFFFFFFu)
                 v->rate = 0x7FFFFFFFu;
         }
+        if (o->sub)
+            return clamp(v->level + (v->ms[16] * 16000 - v->level / 2) * o->sub / 32767, -32767, 32767);
         return clamp(v->level, -32767, 32767);
     }
     case OSC_ROSETTA: {                          /* the modes by sin((n+1)x) = 2 cos(x) sin(nx) - sin((n-1)x) */

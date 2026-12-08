@@ -78,6 +78,16 @@ enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, 
 /* (FOLD: v0.1.4, EDIT; FILTER and ORGANISM: v0.1.5, SCL) */
 static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD", "FILTER", "ORGANISM"};
 static uint8_t ui_mod;
+static const char *const MOD_KNOB[NMOD][4] = {   /* (the module pages' knobs; FOLIO, FX, FILTER: their own) */
+    {"", "", "", ""}, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"LEVEL", "CURVE", "VELOCITY", "DRIVE"},
+    {"STEPS", "RATE", "ACCENT", "VARIATION"}, {"MODE", "RATE", "RANGE", "GATE"}, {"RATE", "DEPTH", "SPREAD", "SHAPE"},
+    {"", "", "", ""}, {"TYPE", "DRIVE", "BIAS", "MIX"}, {"", "", "", ""}, {"FEEDBACK", "VCM", "CROSS", "HARMONIC"}};
+static const char *knob_name(uint32_t m, uint32_t j)   /* the name of KNOB j + 1 on page m */
+{
+    j &= 3u;
+    return m == MOD_OSC ? CHARACTERS[sys.character % NCHAR].kn[j] : m == MOD_FX ? FX_KNOB[sys.fx_algo % NFX][j] :
+           m == MOD_FILTER ? FW_KNOB[sys.filt_world % NFW][j] : MOD_KNOB[m % NMOD][j];
+}
 static volatile uint8_t *mod_knobs(uint32_t m)
 {
     return m == MOD_ADSR ? sys.adsr : m == MOD_VCA ? sys.vca : m == MOD_SEQ ? sys.seq : m == MOD_ARP ? sys.arp :
@@ -445,13 +455,16 @@ static void ui_input(void)
                    ui_mod == MOD_FX ? FX_NAME[sys.fx_algo % NFX] :
                    ui_mod == MOD_FILTER ? FW_NAME[sys.filt_world % NFW] : MOD_NAME[ui_mod]);
     }
-    for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them: no words) */
+    for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them; the name a moment) */
         if ((d = panel_enc(EN_K1 + j)) != 0) {
             volatile uint8_t *kn = mod_knobs(ui_mod);
             uint32_t was = kn[j] * 11u / 128u;
             kn[j] = (uint8_t)clamp(kn[j] + d * 2, 0, 127);
-            if (ui_mod == MOD_FOLD && j == 0u && kn[0] * 11u / 128u != was)   /* (the fold's type: its name) */
+            if (ui_mod == MOD_FOLD && j == 0u)   /* (the fold's type: its name) */
                 ui_say(FOLD_NAME[kn[0] * 11u / 128u]);
+            else
+                ui_say(knob_name(ui_mod, j));    /* the knob's name, a moment (no number: the drawing shows it) */
+            (void)was;
         }
     if ((d = panel_enc(EN_ALGO)) != 0) {
         if (home)

@@ -26,8 +26,10 @@ model (hieronder beschreven) en heeft sinds v0.1.4 nieuwe modellen erbij, plus d
 oscillator-architectuur"). Na het aanzetten speelt **HERBARIUM**, behalve als er iets bewaard is. Met PRESETS blader
 je door alle 21: eerst de vier eerste modellen, dan de nieuwe per familie, als laatste VOYNICH COMPLEX.
 
-Bij elke folio gelden dezelfde regels: **KNOB 1 TIMBRE** vormt de oscillator, **KNOB 2 MOTION** beweegt hem,
-**KNOB 3 RHYTHM** laat hem pulseren op het tempo en **KNOB 4 SPACE** zet hem links of rechts.
+**Elk model heeft vier eigen knoppen** (sinds v0.1.6): er is geen algemeen vibrato, geen RHYTHM-puls, geen
+SPACE-pan en geen koppeling meer, de vier knoppen zijn helemaal van het model. De stemmen staan vanzelf een beetje
+verspreid in het stereobeeld. **Draai je een knop, dan staat zijn naam even onderin** (zonder getal: de tekening laat
+de stand zien). Dat geldt op elke pagina: folio, modules, FX, FILTER en ORGANISM.
 
 ### HERBARIUM — de planten (generatief, spectraal)
 
@@ -55,8 +57,13 @@ Zo speel je het: speel vier noten, bijvoorbeeld C3, G3, C4 en E4. Houd daarna é
 tempo verspringen. Speel je nieuwe noten, dan verandert de sequence mee. Heb je nog niets gespeeld, dan klinkt de
 gewone boventonenreeks.
 
-- **TIMBRE**: hoe ver de stralen reiken (0: bijna alleen de grondtoon, 127: alle zes). Het volume blijft gelijk.
-- **MOTION**: vibrato.
+| Knop | Wat |
+| --- | --- |
+| KNOB 1 REACH | hoe ver de stralen reiken (0: bijna alleen de grondtoon, 127: alle zes). Het volume blijft gelijk |
+| KNOB 2 WIND | de stralen glinsteren: elke straal schommelt een beetje in stemming, elk in zijn eigen tempo (0: stil) |
+| KNOB 3 SEQ DEPTH | hoe sterk de sequence de spacing beweegt: 0 altijd de boventonenreeks, 64 zoals gespeeld, 127 dubbel zo ver |
+| KNOB 4 STEP RATE | het tempo van de stappen: kwarten, achtsten (midden) of zestienden |
+
 - Stralen boven de helft van de samplefrequentie blijven donker, dus hoge noten vouwen niet terug.
 
 ### ASTRA — de sterren (van entropie naar harmonie)
@@ -73,8 +80,8 @@ ASTRA begint bij **ruis** en wordt, door **klokdeling in serie**, steeds **harmo
 | --- | --- |
 | KNOB 1 ENTROPY | 127: bovenaan, ruis. Maar 2 delingen, een wild wiebelende klok, elke trede een willekeurige hoogte (sample & hold). Draai je naar 0, dan komen er delers bij, wiebelt de klok minder en worden minder treden willekeurig. Bij 0: een zuivere zaagtand op de noot |
 | KNOB 2 DRIFT | de entropie dwaalt langzaam uit zichzelf, als een twinkelende ster (0: stil) |
-| KNOB 3 RHYTHM | pulseren op het tempo, zoals altijd |
-| KNOB 4 SPACE | links of rechts |
+| KNOB 3 SERIES | hoeveel delers er hoogstens in serie mogen (127: tot 256, de hele weg naar harmonie; lager: het blijft grover en trapsgewijzer) |
+| KNOB 4 SUB | een blokgolf een octaaf lager, uit de laatste deler (0: uit) |
 
 Hoge noten krijgen minder delers, omdat de klok niet sneller mag dan de helft van de
 samplefrequentie. Daardoor blijft daar iets meer ruis over.
@@ -106,7 +113,7 @@ heeft, zwijgt:
 | KNOB 1 POSITION | het aanslagpunt in 24 stappen (op het scherm: de lichtende streep op het medaillon) |
 | KNOB 2 MIRROR | de spiegeling: 0 even, 64 uit, 127 oneven |
 | KNOB 3 PLUCK | slaat de snaar opnieuw aan op het tempo (1/4 tot 1/32); 0: één aanslag per noot |
-| KNOB 4 SPACE | links of rechts |
+| KNOB 4 DECAY | hoe lang de snaar naklinkt (64: zoals voorheen; 0 kort, 127 lang) |
 
 Positie en spiegeling werken ook op de snaar die al klinkt, dus je kunt harmonischen tijdens het spelen laten
 verdwijnen en terugkomen. Harmonischen boven de helft van de samplefrequentie blijven stil.
@@ -137,8 +144,7 @@ het de sync op, schuiven de all-pass-filters mee en zwelt het volume een beetje.
 | KNOB 3 MERIDIAN | de klank **volgt de meridianen**: in een liggende acht door het lichaam, links-rechts (stereo) en boven-onder (de vaten), één rondgang per 4 tellen. 0 is stil in het hart, 127 is het hele lichaam rond |
 | KNOB 4 TENSION | de **spieren aanspannen**: het hart klopt harder, meer kruismodulatie, nauwere vaten |
 
-Bij BALNEA zijn er geen RHYTHM-pulsen, geen vibrato en geen SPACE-knop: die knoppen zijn hier het lichaam. Het hart
-geeft het ritme.
+Het hart geeft het ritme.
 
 ## De oscillator-architectuur (v0.1.4): 17 nieuwe modellen
 
@@ -230,8 +236,7 @@ open is, of als er een filter of ORGANISM aan staat.
 | SCL | FILTER, nog eens ORGANISM, nog eens terug naar de folio |
 | KNOB 1 .. 4 | de vier knoppen van de pagina die openstaat (je ziet ze alleen in de tekening) |
 | ALGORITHM | tempo, 40 .. 240 BPM (RHYTHM, de stappen van HERBARIUM, het hart van BALNEA, PLUCK van ROSETTA) |
-| HOME + ALGORITHM | hoe sterk de koppelingen van de folio werken (bijvoorbeeld: hoge noten helderder) |
-| SAVE | bewaart octaaf, folio, alle knoppen (ook van de modules en de FX), de FX-hybride, tempo en koppeling |
+| SAVE | bewaart octaaf, model, alle knoppen (ook van de modules, de FX, de FOLD, het filter en ORGANISM), de FX-hybride, de filterwereld en het tempo |
 | GLO | 1× BLE MIDI (NETWORK), 2× terug |
 | MASTER | volume |
 
@@ -381,6 +386,10 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **Nieuw in v0.1.6**: elk model heeft vier eigen knoppen (HERBARIUM: REACH WIND SEQ DEPTH STEP RATE; ASTRA: SERIES
+  en SUB erbij; ROSETTA: DECAY erbij), geen koppelingen meer, en de naam van een knop staat even onderin als je
+  draait. Op de computer getest: elke knop van alle 21 modellen en van alle negen FX-hybrides verandert de klank. Op de
+  FM-1 nog niet.
 - **Nieuw in v0.1.5**: het filter (vijf werelden) en ORGANISM, met hun tekeningen. Op de computer getest: elke wereld
   klinkt over zijn knoppen en blijft binnen bereik, LIVING wordt donkerder bij een lage cutoff en HP is helderder dan LP,
   FORMANT maakt andere klinkers, elke ORGANISM-knop verandert de klank, alles tegelijk op vol blijft begrensd in elke

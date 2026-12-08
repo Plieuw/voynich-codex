@@ -47,6 +47,9 @@ lines) gets them back. Before anything goes onto an FM-1:
   per voice after the FOLD; COLLECTIVE on the sum (core 0, before the FX). ORGANISM (sys.org): filter B (Chamberlin
   band-pass at a harmonic), VCM, A <-> B, the filtered sound back into the oscillator's increment (voice fl[13]) and
   the filters. Pages MOD_FILTER, MOD_ORGAN on SCL; PRESETS picks the world. Tests: filter_tests().
+- Every model owns its four knobs (the user, 8 Dec; v0.1.6): no couplings, vibrato, RHYTHM gate or SPACE pan for any;
+  character_t kn[4] names them; turning a knob shows its name a moment (ui.c knob_name: models, MOD_KNOB, FX_KNOB,
+  FW_KNOB), never a number. HERBARIUM: REACH WIND SEQ DEPTH STEP RATE; ASTRA: + SERIES SUB; ROSETTA: + DECAY.
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.

@@ -188,43 +188,49 @@ static uint32_t pulses_per_s(void)
 
 static void morphic_tests(void)
 {
-    uint32_t k;
-    int32_t lpk, rpk;
+    uint32_t k, ch, own = 1, names = 1;
     voice_t *v;
     reset();
-    sys.character = 0;                           /* (HERBARIUM) RHYTHM 70 -> 1/16 at 120 BPM = 8 a second */
-    sys.lvl[0] = 30; sys.lvl[1] = 0; sys.lvl[2] = 70; sys.lvl[3] = 64;
-    sys.coupling = 0;
-    synth_note_on(60, 100, ZONE_ALL);
-    k = pulses_per_s();
-    check("RHYTHM 70 at 120 BPM: 8 pulses a second (+-1)", k >= 7u && k <= 9u);
-    sys.bpm = 60;
-    synth_kill();
-    synth_note_on(60, 100, ZONE_ALL);
-    k = pulses_per_s();
-    check("the same at 60 BPM: 4 a second (+-1)", k >= 3u && k <= 5u);
-    sys.bpm = 120;
-    synth_kill();
+    for (ch = 0; ch < NCHAR; ch++) {             /* every model owns its four knobs: no couplings, four names */
+        uint32_t i, j;
+        for (i = 0; i < ND; i++)
+            for (j = 0; j < ND; j++)
+                own &= CHARACTERS[ch].cpl[i][j] == 0;
+        for (j = 0; j < 4u; j++)
+            names &= CHARACTERS[ch].kn[j] && CHARACTERS[ch].kn[j][0] && strlen(CHARACTERS[ch].kn[j]) <= 14u;
+    }
+    check("every model: its four knobs its own (no couplings)", own);
+    check("every model: four knob names, short enough for the screen", names);
 
-    sys.character = 0;                           /* SPACE: 0 all left, 127 all right */
-    for (k = 0; k < 2u; k++) {
-        uint32_t b, i;
-        sys.lvl[3] = k ? 127 : 0;
-        synth_kill();
-        synth_note_on(60, 127, ZONE_ALL);
-        lpk = rpk = 0;
-        for (b = 0; b < 200u; b++) {
-            synth_render(buf, CTL);
-            for (i = 0; i < CTL; i++) {
-                if (abs(buf[2 * i]) > lpk) lpk = abs(buf[2 * i]);
-                if (abs(buf[2 * i + 1]) > rpk) rpk = abs(buf[2 * i + 1]);
+    sys.character = 0;                           /* HERBARIUM STEP RATE: 1/4, 1/8, 1/16 at 120 BPM */
+    sys.coupling = 0;
+    {
+        static const uint8_t R[3] = {20, 64, 110};
+        static const uint32_t PER_S[3] = {2, 4, 8};
+        uint32_t ok = 1;
+        synth_note_on(48, 100, ZONE_ALL); synth_note_on(55, 100, ZONE_ALL);
+        synth_note_on(60, 100, ZONE_ALL); synth_note_on(64, 100, ZONE_ALL);
+        synth_seed(48, 100); synth_seed(55, 100); synth_seed(60, 100); synth_seed(64, 100);
+        for (k = 0; k < 3u; k++) {
+            uint32_t b, n = 0;
+            int32_t last;
+            sys.lvl[3] = R[k];
+            run_ms(5);
+            last = blk.herb_spacing;
+            for (b = 0; b < 2u * FS / CTL; b++) {   /* 2 s */
+                block();
+                n += blk.herb_spacing != last;
+                last = blk.herb_spacing;
+            }
+            if (n + 2u < PER_S[k] * 2u * 3u / 4u || n > PER_S[k] * 2u + 1u) {   /* (repeats in the sequence: fewer) */
+                printf("  (STEP RATE %u: %u changes in 2 s)\n", R[k], n);
+                ok = 0;
             }
         }
-        check(k ? "SPACE 127: on the right only" : "SPACE 0: on the left only",
-              k ? rpk > 1000 && lpk < 200 : lpk > 1000 && rpk < 200);
+        check("HERBARIUM STEP RATE: quarters, eighths, sixteenths of the tempo", ok);
+        synth_kill();
+        sys.lvl[3] = 64;
     }
-    sys.lvl[3] = 64;
-    synth_kill();
 
     sys.lvl[0] = 20;                             /* a sounding note follows the knob, gliding */
     synth_note_on(60, 100, ZONE_ALL);
@@ -235,19 +241,6 @@ static void morphic_tests(void)
     run_ms(100);
     check("... and arrives", v->dim[D_TIMBRE] == 100);
     sys.lvl[0] = 0;
-    synth_kill();
-
-    sys.character = 0;                           /* HERBARIUM: PITCH -> TIMBRE: a higher note brighter */
-    sys.coupling = 127;
-    sys.lvl[0] = 50;
-    synth_note_on(40, 100, ZONE_ALL);
-    synth_note_on(84, 100, ZONE_ALL);
-    check("coupling PITCH -> TIMBRE: C6 brighter than E2", voice[1].dim[D_TIMBRE] > voice[0].dim[D_TIMBRE] + 20);
-    sys.coupling = 0;
-    synth_kill();
-    synth_note_on(40, 100, ZONE_ALL);
-    synth_note_on(84, 100, ZONE_ALL);
-    check("coupling 0: the same TIMBRE for both", voice[1].dim[D_TIMBRE] == voice[0].dim[D_TIMBRE]);
     synth_kill();
     sys.coupling = 100;
 
@@ -768,6 +761,7 @@ static int64_t fx_run(uint32_t blocks, uint32_t *xings)
 /* the seventeen models of v0.1.4 (osc_models.c): each sounds over its knobs' whole range and at low and high notes,
  * stays inside the rails, sits near the others' level, and every knob changes the sound */
 static uint64_t mt_hash;
+static int mt_seeded;
 static uint32_t mt_rail;
 static int64_t mt_rms(uint32_t blocks)           /* the mean |x| over the window (and its hash, its rail samples) */
 {
@@ -793,6 +787,9 @@ static int64_t mt_play(uint32_t ch, const uint8_t *kn, uint32_t note, uint32_t b
     for (k = 0; k < 4u; k++)
         sys.lvl[k] = kn[k];
     sys.coupling = 0;
+    if (mt_seeded) {                             /* (HERBARIUM's sequence: four notes played first) */
+        synth_seed(48, 100); synth_seed(55, 100); synth_seed(60, 100); synth_seed(64, 90);
+    }
     mt_hash = 1469598103934665603u;
     synth_note_on(note, 110, ZONE_ALL);
     mt_rms(40);                                  /* (past the attack) */
@@ -860,6 +857,53 @@ static void osc_model_tests(void)
     check("17 models: low and high notes sound", notes);
     check("17 models: near the others' level at the folio's own setting", levels);
     check("17 models: every knob changes the sound", knobs);
+    {   /* and the four first models' knobs too (v0.1.6: all four their own) */
+        uint32_t ok = 1;
+        for (ch = 0; ch < NCHAR; ch++) {
+            if (CHARACTERS[ch].osc >= OSC_COMPLEX)
+                continue;
+            for (k = 0; k < 4u; k++) {
+                uint8_t kn[4];
+                uint64_t h0;
+                memcpy(kn, CHARACTERS[ch].lvl, 4);
+                kn[k] = 20;
+                mt_seeded = 1;
+                mt_play(ch, kn, 60, 400);
+                h0 = mt_hash;
+                kn[k] = 110;
+                mt_play(ch, kn, 60, 400);
+                mt_seeded = 0;
+                if (h0 == mt_hash) {
+                    printf("  (%s: %s changes nothing)\n", CHARACTERS[ch].name, CHARACTERS[ch].kn[k]);
+                    ok = 0;
+                }
+            }
+        }
+        check("the four first models: every knob changes the sound", ok);
+    }
+    {   /* every FX hybrid: each of its four knobs changes the sound */
+        uint32_t f, ok = 1;
+        uint8_t save[4];
+        memcpy(save, (const void *)sys.fx, 4);
+        for (f = 1; f < NFX; f++)
+            for (k = 0; k < 4u; k++) {
+                uint64_t h0;
+                sys.fx_algo = (uint8_t)f;
+                sys.fx[0] = sys.fx[1] = sys.fx[2] = 64; sys.fx[3] = 90;
+                sys.fx[k] = 20;
+                mt_play(CHAR_BOOT, CHARACTERS[CHAR_BOOT].lvl, 57, 1600);
+                h0 = mt_hash;
+                sys.fx[k] = 110;
+                mt_play(CHAR_BOOT, CHARACTERS[CHAR_BOOT].lvl, 57, 1600);
+                if (h0 == mt_hash) {
+                    printf("  (%s: %s changes nothing)\n", FX_NAME[f], FX_KNOB[f][k]);
+                    ok = 0;
+                }
+            }
+        sys.fx_algo = 0;
+        memcpy((void *)sys.fx, save, 4);
+        check("FX: every hybrid's four knobs each change the sound", ok);
+    }
     {   /* the FOLD module: each of the ten changes the sound, stays in range; ADAA smoother than the plain fold */
         uint32_t t, all = 1, inr = 1;
         uint64_t h0;
