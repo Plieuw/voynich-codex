@@ -511,6 +511,41 @@ static double modal_profile_distance(const double a[MODAL_SPEC_BINS], const doub
     return d * 0.5;
 }
 
+/* Time-domain diagnostics: report DC and early/late RMS as measurements. */
+static void modal_level_probe(uint32_t ch, uint32_t note, uint32_t structure, uint32_t coupling,
+                              uint32_t decay, uint32_t excitation,
+                              uint32_t *peak, double *dc, double *rms_early, double *rms_late)
+{
+    uint32_t b, i, n = 0;
+    double sum = 0.0, early = 0.0, late = 0.0;
+    *peak = 0;
+    reset();
+    sys.character = (uint8_t)ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[ch].lvl[b];
+    sys.lvl[0] = (uint8_t)structure;
+    sys.lvl[1] = (uint8_t)coupling;
+    sys.lvl[2] = (uint8_t)decay;
+    sys.lvl[3] = (uint8_t)excitation;
+    synth_note_on(note, 127, ZONE_ALL);
+    for (b = 0; b < MODAL_SPEC_N / CTL; b++) {
+        synth_render(buf, CTL);
+        for (i = 0; i < CTL; i++, n++) {
+            int32_t x = ((int32_t)buf[2u * i] + buf[2u * i + 1u]) / 2;
+            uint32_t a = (uint32_t)(x < 0 ? -x : x);
+            double sq = (double)x * x;
+            if (a > *peak) *peak = a;
+            sum += x;
+            if (n < MODAL_SPEC_N / 2u) early += sq;
+            else late += sq;
+        }
+    }
+    *dc = sum / MODAL_SPEC_N;
+    *rms_early = sqrt(early / (MODAL_SPEC_N / 2u));
+    *rms_late = sqrt(late / (MODAL_SPEC_N / 2u));
+    synth_kill();
+}
+
 static void model_switch_tests(uint32_t modal_ch)
 {
     uint32_t astra, b;
@@ -620,9 +655,10 @@ static void folio_tests(void)
         }
         {
             static const uint8_t NOTES[3] = {36, 60, 84};
+            static const uint8_t STRUCTURES[3] = {0, 64, 127};
             static const uint8_t COUPLING[3] = {0, 64, 127};
             double profiles[3][MODAL_SPEC_BINS], centroids[3];
-            uint32_t ni, ci, valid = 1;
+            uint32_t ni, ci, si, valid = 1;
             for (ni = 0; ni < 3u; ni++) {
                 for (ci = 0; ci < 3u; ci++) {
                     modal_spectrum_probe(ch, NOTES[ni], 64, COUPLING[ci], 96, 96,
@@ -630,12 +666,29 @@ static void folio_tests(void)
                     if (!(centroids[ci] > 0.0))
                         valid = 0;
                 }
-                printf("  (MODAL coupling spectrum note %u: d(0,64)=%.4f d(64,127)=%.4f centroid %.1f/%.1f/%.1f Hz)\n",
+                printf("  (MODAL coupling spectrum note %u: d(0,64)=%.4f d(64,127)=%.4f centroid %.1f/%.1f/%.1f Hz)\\n",
                        NOTES[ni], modal_profile_distance(profiles[0], profiles[1]),
                        modal_profile_distance(profiles[1], profiles[2]),
                        centroids[0], centroids[1], centroids[2]);
+                for (si = 0; si < 3u; si++) {
+                    double p[MODAL_SPEC_BINS], centroid, total = 0.0;
+                    uint32_t k;
+                    modal_spectrum_probe(ch, NOTES[ni], STRUCTURES[si], 64, 96, 96, p, &centroid);
+                    for (k = 0; k < MODAL_SPEC_BINS; k++) total += p[k];
+                    if (!(centroid > 0.0) || fabs(total - 1.0) > 0.001)
+                        valid = 0;
+                    if (si == 0u || si == 2u) {
+                        uint32_t peak;
+                        double dc, early, late;
+                        modal_level_probe(ch, NOTES[ni], STRUCTURES[si], 64, 96, 96,
+                                          &peak, &dc, &early, &late);
+                        printf("  (MODAL level note %u structure %u: peak %u DC %.2f RMS early/late %.1f/%.1f)\\n",
+                               NOTES[ni], STRUCTURES[si], peak, dc, early, late);
+                        if (peak >= 32767u) valid = 0;
+                    }
+                }
             }
-            check("MODAL: coupling spectral sweep remains audible at low, middle and high notes", valid);
+            check("MODAL: coupling sweep and all three STRUCTURE families produce normalized audible spectra", valid);
         }
         model_switch_tests(ch);
         modal_return_control_test(ch);
