@@ -79,6 +79,7 @@ static void model_clear(voice_t *v)
     v->pa = v->pb = v->pc = 0;
     for (j = 0; j < 18u; j++)
         v->ms[j] = 0;
+    v->modal_return = 0;
     v->bloom = 0;
     v->fold_x0 = v->fold_fb = 0;
     for (k = 0; k < 3u; k++) {
@@ -226,7 +227,11 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
             o->ga[n] = sine_at(inc);                     /* sin w: the input's scale (the level the same at every
                                                           * pitch) */
         }
-        o->q[0] = k2 * 100;
+        {
+            int32_t ring = k2 > 96 ? (k2 - 96) * (k2 - 96) * 4096 / (31 * 31) : 0;
+            o->q[2] = ring;                  /* a sparse return emerges only in the upper COUPLING range */
+            o->q[0] = k2 * 100 - ring;       /* trade forward gain for return: keep the total link budget bounded */
+        }
         o->q[1] = k4;
         break;
     }
@@ -451,18 +456,21 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             exc = (exc * (16 + o->q[1]) >> 7) + (v->ms[17] == 64 ? 20000 : 0);
             v->ms[17]--;
         }
-        for (n = 0; n < 8u; n++) {               /* the modes: two-pole resonators; each feeds the next (COUPLING) */
+        for (n = 0; n < 8u; n++) {               /* the modes: forward cascade plus one delayed sparse return */
             int32_t *y1 = &v->ms[2 * n], *y2 = &v->ms[2 * n + 1], yn;
             if (!o->rc[n] && !o->rs[n])
                 continue;
             yn = (int32_t)(((int64_t)o->rc[n] * *y1 - (int64_t)o->rs[n] * *y2) >> 24) + (exc * o->ga[n] >> 15) +
                  (int32_t)((int64_t)prev * o->q[0] >> 15) * (o->ga[n] * o->ga[n] >> 15) / 32768;
+            if (n == 0u && o->q[2])           /* mode 7 -> mode 0, previous sample only */
+                yn += (int32_t)((int64_t)v->modal_return * o->q[2] >> 15) * (o->ga[0] * o->ga[0] >> 15) / 32768;
             yn = clamp(yn, -(1 << 20), 1 << 20);
             *y2 = *y1;
             *y1 = yn;
             prev = yn;
             s += yn / (int32_t)(n + 2u);
         }
+        v->modal_return = prev;              /* publish mode 7 for the next sample, never same-sample feedback */
         y = clamp(s, -32767, 32767);
         v->pa += cinc;
         break;
