@@ -618,6 +618,25 @@ static void folio_tests(void)
             check("MODAL: spectral probe produces normalized, repeatable profiles (0.5% bin tolerance)",
                   c0 > 0.0 && c1 > 0.0 && fabs(c0 - c2) <= c0 * 0.005 && repeat_error <= 0.005);
         }
+        {
+            static const uint8_t NOTES[3] = {36, 60, 84};
+            static const uint8_t COUPLING[3] = {0, 64, 127};
+            double profiles[3][MODAL_SPEC_BINS], centroids[3];
+            uint32_t ni, ci, valid = 1;
+            for (ni = 0; ni < 3u; ni++) {
+                for (ci = 0; ci < 3u; ci++) {
+                    modal_spectrum_probe(ch, NOTES[ni], 64, COUPLING[ci], 96, 96,
+                                         profiles[ci], &centroids[ci]);
+                    if (!(centroids[ci] > 0.0))
+                        valid = 0;
+                }
+                printf("  (MODAL coupling spectrum note %u: d(0,64)=%.4f d(64,127)=%.4f centroid %.1f/%.1f/%.1f Hz)\\n",
+                       NOTES[ni], modal_profile_distance(profiles[0], profiles[1]),
+                       modal_profile_distance(profiles[1], profiles[2]),
+                       centroids[0], centroids[1], centroids[2]);
+            }
+            check("MODAL: coupling spectral sweep remains audible at low, middle and high notes", valid);
+        }
         model_switch_tests(ch);
         modal_return_control_test(ch);
         {
