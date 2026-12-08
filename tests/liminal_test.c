@@ -411,8 +411,8 @@ static uint64_t modal_return_probe(uint32_t ch, uint32_t note, uint32_t coupling
 
 static void modal_return_control_test(uint32_t ch)
 {
-    uint32_t k, ok = 1;
-    int32_t previous_return = 0;
+    uint32_t k, ok = 1, decay_ok = 1, excite_ok = 1;
+    int32_t previous_return = 0, previous_radius = 0;
     osc_t o;
     uint32_t cinc, steps;
     int32_t pan;
@@ -433,8 +433,24 @@ static void modal_return_control_test(uint32_t ch)
             (k <= 96u && o.q[2] != 0))
             ok = 0;
         previous_return = o.q[2];
+
+        voice[0].dim[D_RHYTHM] = (int16_t)k;
+        voice[0].dim[D_SPACE] = (int16_t)k;
+        synth_settle();
+        cinc = voice[0].inc;
+        pan = 16384;
+        steps = 0;
+        memset(&o, 0, sizeof(o));
+        osc_setup(&voice[0], &o, &cinc, &pan, &steps);
+        if (o.rs[0] < previous_radius || o.rs[7] > o.rs[0])
+            decay_ok = 0;
+        if (o.q[1] != (int32_t)k)
+            excite_ok = 0;
+        previous_radius = o.rs[0];
     }
     check("MODAL: return control is monotonic, zero through 96, and trades within the forward-gain budget", ok);
+    check("MODAL: DECAY is monotonic and higher modes remain more damped", decay_ok);
+    check("MODAL: EXCITATION maps independently from the network coupling", excite_ok);
     synth_kill();
 }
 
