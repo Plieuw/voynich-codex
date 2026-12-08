@@ -43,9 +43,11 @@ checks that DECAY's resonator pole radius is monotonic, that higher modes remain
 more damped, and that EXCITATION maps independently from network coupling.
 Paired renders at 96 and 127 record deterministic output hashes, peak delayed-
 return state, peak resonator state, output peak, and rail hits. A high-note case
-checks that the delayed return clears when mode 7 is disabled. These are
-acceptance probes, not measured results until the workflow's host-test step
-completes successfully.
+checks that the delayed return clears when mode 7 is disabled. A coarse spectral
+sweep now compares coupling 0/64/127 at notes 36/60/84, reporting normalized
+profile distances and sampled-bin centroids without imposing an unmeasured
+"better sound" threshold. These are acceptance probes, not measured results
+until the workflow's host-test step completes successfully.
 
 The firmware workflow now includes `experiment/**` branches in its push
 trigger so this work can receive the same build and host-test checks as main
