@@ -567,7 +567,10 @@ static void model_switch_tests(uint32_t modal_ch)
         sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
     voice[0].modal_return = 12345;
     block();
-    printf("  (ASTRA -> MODAL state: model %u/%u, ms16 %ld, ms17 %ld, return %ld, stage %u)\\n",\n           voice[0].model_id, OSC_MODAL, (long)voice[0].ms[16], (long)voice[0].ms[17],\n           (long)voice[0].modal_return, voice[0].stage);\n    check("live page switch ASTRA -> MODAL clears shared state, delayed return and starts a fresh strike",
+    printf("  (ASTRA -> MODAL state: model %u/%u, ms16 %ld, ms17 %ld, return %ld, stage %u)\\n",
+           voice[0].model_id, OSC_MODAL, (long)voice[0].ms[16], (long)voice[0].ms[17],
+           (long)voice[0].modal_return, voice[0].stage);
+    check("live page switch ASTRA -> MODAL clears shared state, delayed return and starts a fresh strike",
           voice[0].model_id == OSC_MODAL && voice[0].ms[16] == 0 && voice[0].ms[17] == 32 && voice[0].modal_return == 0);
     sys.character = (uint8_t)astra;
     for (b = 0; b < 4u; b++)
