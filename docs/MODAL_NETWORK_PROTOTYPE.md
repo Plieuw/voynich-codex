@@ -1,68 +1,66 @@
 # MODAL NETWORK PROTOTYPE: implementation sketch
 
-This document narrows the next experiment without changing the existing sound engine.
+This is a source-audit correction and a safer implementation plan. No production DSP change is made here.
 
-## Timing and state budget
+## What the current code actually does
 
-- Audio rate: nominal 44,100 Hz.
-- Render block: 32 frames, therefore 32 / 44100 = 0.7256 ms nominal.
-- The eight resonators already use `ms[0..15]` (two state values per mode).
-- `ms[16]` is currently unused by MODAL ARCHITECTURE and is cleared by `model_clear()`.
-- `ms[17]` is the existing pluck/strike countdown and must remain reserved.
+- Eight second-order resonators use `ms[0..15]`: two state values per mode.
+- `ms[17]` is the pluck/strike countdown and must remain reserved.
+- `ms[16]` is not a safe dedicated modal slot. ASTRA uses it for the SUB square-wave state (`synth.c`, ASTRA sample path).
+- The voice state is shared by all oscillator models. `model_clear()` clears `ms[0..17]` only when a voice starts from silence or is killed; a character/model change does not itself call `model_clear()`.
+- Therefore a modal return edge must not borrow `ms[16]`: a voice switching from ASTRA to MODAL could inherit stale state. Give the return edge an explicitly named `voice_t.modal_return` field (or another dedicated, resettable model-state member) and clear it in `model_clear()`.
 
-The candidate ring link can therefore retain one previous-sample value in `ms[16]`
-without allocating memory or sharing state across voices. The state must be read before
-the mode loop and updated only after mode 7 has been calculated.
+### Correction to the earlier topology description
+
+The current modal network is not a cascade at zero COUPLING. In `model_setup()`, `q[0] = k2 * 100`; in `model_sample()`, each mode receives the previous mode's output multiplied by `q[0]`. Thus:
+
+- COUPLING 0 = eight independent resonators receiving the shared excitation.
+- Increasing COUPLING = progressively stronger one-way cascade interaction.
+- The existing output is the weighted sum of all eight modes.
+
+Any new ring topology must preserve this actual baseline. Do not describe zero coupling as a cascade.
 
 ## Candidate topology: sparse return link
 
-Keep the existing cascade exactly as the baseline:
+Keep the existing one-way interaction as the forward path:
 
 `mode[n-1] -> mode[n]`
 
-Add one optional return edge:
+Add one optional delayed return:
 
 `mode[7] (previous sample) -> mode[0]`
 
-This is deliberately a sparse loop, not an all-to-all matrix. The one-sample state boundary
-makes the update order explicit and avoids reading a value that has not yet been calculated.
-It is local to one voice, so it does not introduce cross-core races.
+The return is local to each voice. Read the stored value before calculating mode 0, and update it only after mode 7 has been calculated. This makes the one-sample boundary explicit and avoids cross-core sharing or processing-order dependence.
 
-The return edge should be independently bounded and lower than the forward cascade at
-maximum settings. Do not feed the raw state directly into the first resonator; scale it
-by a normalized coefficient and the first mode's excitation gain. Keep the existing
-per-mode state clamp and output clamp.
+Do not feed the raw state directly into mode 0. Scale it by a separately bounded return coefficient and the first mode's excitation gain. Keep the existing per-mode state clamp and output clamp.
 
 ## Control proposal
 
-Do not steal STRUCTURE, DECAY or EXCITATION semantics. COUPLING remains the only control
-that changes network interaction. Its lower range preserves the existing cascade; its
-upper range gradually introduces the sparse return edge while keeping the forward link
-from increasing at the same time. This gives a continuous transition from a chain to a
-loop, rather than a sudden hidden mode switch.
+COUPLING remains the only control that changes network interaction. Preserve the current independent-resonator baseline at 0. At moderate values, retain the familiar forward cascade. At the upper end, smoothly introduce the sparse return while reducing forward coupling enough to avoid simply increasing the total feedback budget.
 
-The precise coefficient curve must be tuned from measured output and state peaks. The
-existing `q[0] = k2 * 100` must not simply be reused as an unscaled return gain.
+Do not steal STRUCTURE, DECAY or EXCITATION semantics. Do not reuse `q[0]` as an unscaled return gain. The exact coefficient curve is not yet selected: it must be based on measured peak state, output level and decay, not intuition alone.
 
-## Test design
+## Deterministic host-test plan
 
-Add a deterministic modal-only host test that renders fixed note/control combinations
-with fixed random seeds. Compare:
+The current harness already has `mt_play()`, fixed note setup, output RMS-like mean-absolute level, a sample hash and rail counting. Add modal-specific coverage before changing the topology:
 
-- cascade baseline at zero coupling;
-- cascade at moderate and maximum coupling;
-- sparse-return prototype at the same settings.
+1. Locate the MODAL character by `CHARACTERS[ch].osc == OSC_MODAL`; do not hard-code its character index.
+2. Repeat identical note/control renders and require identical hashes.
+3. Sweep all three STRUCTURE families at low, middle and high notes.
+4. Sweep COUPLING at 0, middle and maximum, with DECAY and EXCITATION at low, middle and maximum.
+5. Check audible output, rail count, and stable output level. Add dedicated signed-mean and peak-state instrumentation if the harness is extended to expose samples and modal state.
+6. Exercise repeated note strikes, note stealing, voice reset, and switching ASTRA -> MODAL on a held voice. Confirm the dedicated return state cannot inherit ASTRA's SUB state.
+7. Compare the independent-resonator baseline, the existing forward interaction, and the sparse-return prototype using the same seeds and render windows.
 
-Record output peak, maximum absolute modal state, RMS, DC mean and decay envelope.
-Test all three structure families, low/middle/high notes, repeated strikes and note reset.
-The new topology is acceptable only if it remains bounded and does not create large
-uncompensated loudness jumps.
+A time-domain rail test is not an alias measurement. Spectral/DFT measurements and target CPU profiling remain separate acceptance requirements.
 
-Also run the full `tests/run_tests.sh` suite and measure worst-case CPU on target hardware.
-Do not infer alias performance from a time-domain rail test; use spectral measurements.
+## Implementation gate
 
-## Decision
+Do not merge the ring edge until:
+- the dedicated state field and reset semantics are explicit;
+- the baseline tests above pass unchanged;
+- the prototype stays bounded for all three structure families and the full control range;
+- loudness and decay changes are musically controlled;
+- the full host suite, sanitizers and FM1 target CPU profile have been run.
 
-This is an implementation sketch, not merged DSP code. It uses existing voice-local state
-and preserves the baseline. Implement only after a deterministic test can distinguish
-the new feedback edge from the current cascade and quantify its stability.
+This document is a design/test correction only. It does not claim that the prototype has been implemented or validated.
