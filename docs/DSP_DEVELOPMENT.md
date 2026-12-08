@@ -16,7 +16,7 @@ USB, BLE, storage, loader, or boot code.
 
 This is a new cross-domain interaction, not a claim of a complete hardware Serge wave-multiplier emulation.
 The matrix's Serge position uses first-order ADAA on the folded B signal before multiplying by A.
-Its previous-input history uses the VOYNICH COMPLEX voice's otherwise-unused `ms[0]` slot, which
+Its previous-input history uses the VOYNICH COMPLEX voice's otherwise-unused `ms[2]` slot, which
 `model_clear()` resets on voice start. The A/B waveform memories remain in `ms[0]` and `ms[1]`; ADAA history is isolated in `ms[2]`. The drive is block-rate; the carrier remains instantaneous.
 This is selective antialiasing of one nonlinear path, not a claim that the full oscillator is alias-free.
 Spectral/alias measurements and FM-1 CPU profiling are still required.
