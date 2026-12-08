@@ -606,7 +606,7 @@ static void folio_tests(void)
             uint32_t r0, s0, p0, z0, r1, s1, p1, z1;
             uint64_t base = modal_return_probe(ch, 96, &r0, &s0, &p0, &z0);
             uint64_t linked = modal_return_probe(ch, 127, &r1, &s1, &p1, &z1);
-            printf("  (MODAL return probe: state %u, return %u, output %u, rails %u; baseline/linked hashes %016llx/%016llx)\\n",
+            printf("  (MODAL return probe: state %u, return %u, output %u, rails %u; baseline/linked hashes %016llx/%016llx)\n",
                    s1, r1, p1, z1, (unsigned long long)base, (unsigned long long)linked);
             check("MODAL: delayed return is exercised, repeatable baseline differs, and state/output remain bounded",
                   base != 0u && linked != 0u && base != linked && r1 > 0u &&
