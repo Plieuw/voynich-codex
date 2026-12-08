@@ -233,7 +233,7 @@ def build_app():
                                *([("common/bin/objcopy", "-O", "binary", "-j", ".c1_text", elf, OUT / "c1text.bin")]
                                  if CPU2 else []),
                                ("common/bin/objdump", "-t", elf),
-                               ("common/bin/objdump", "-d", elf),
+                               ("common/bin/objdump", "-d", "-S", elf),
                                ("common/bin/objdump", "-d", "-j", ".ram_text", *(("-j", ".c1_text") if CPU2 else ()),
                                 elf))
     (OUT / "felucca.dis").write_text(dis)
