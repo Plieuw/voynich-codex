@@ -335,6 +335,40 @@ static void folio_end(void)
     sys.lvl[3] = 64;
     sys.coupling = 100;
 }
+
+/* A short, repeatable modal render. The voice RNG is seeded from the note on,
+ * so the same setup must produce the same sample hash after reset. */
+static uint64_t modal_probe(uint32_t ch, uint32_t note, uint32_t structure, uint32_t coupling,
+                            uint32_t decay, uint32_t excitation, uint32_t *pk, uint32_t *rails)
+{
+    uint64_t h = 1469598103934665603ull;
+    uint32_t b, i;
+    *pk = *rails = 0;
+    reset();
+    sys.character = (uint8_t)ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[ch].lvl[b];
+    sys.lvl[0] = (uint8_t)structure;
+    sys.lvl[1] = (uint8_t)coupling;
+    sys.lvl[2] = (uint8_t)decay;
+    sys.lvl[3] = (uint8_t)excitation;
+    sys.coupling = (uint8_t)coupling;
+    synth_note_on(note, 127, ZONE_ALL);
+    for (b = 0; b < 256u; b++) {
+        synth_render(buf, CTL);
+        for (i = 0; i < 2u * CTL; i++) {
+            int32_t x = buf[i], a = x < 0 ? -x : x;
+            if ((uint32_t)a > *pk)
+                *pk = (uint32_t)a;
+            if (x <= -32767 || x >= 32767)
+                (*rails)++;
+            h = (h ^ (uint32_t)x) * 1099511628211ull;
+        }
+    }
+    synth_kill();
+    return h;
+}
+
 static void folio_tests(void)
 {
     uint32_t ch, folios = 0, t, ok;
@@ -366,6 +400,32 @@ static void folio_tests(void)
         }
     }
     check("every folio, TIMBRE 0 and 127: a held note sounds for 2 s", ok);
+    for (ch = 0; ch < NCHAR && CHARACTERS[ch].osc != OSC_MODAL; ch++) {}
+    {
+        static const uint8_t V[2] = {0, 127};
+        static const uint8_t S[3] = {0, 64, 127};
+        uint32_t si, ci, di, ei, ni, pk, rails, good = 1;
+        uint64_t reference = 0, repeated;
+        for (si = 0; si < 3u; si++)
+            for (ci = 0; ci < 2u; ci++)
+                for (di = 0; di < 2u; di++)
+                    for (ei = 0; ei < 2u; ei++)
+                        for (ni = 0; ni < 2u; ni++) {
+                            uint32_t note = ni ? 84u : 36u;
+                            uint64_t h = modal_probe(ch, note, S[si], V[ci], V[di], V[ei], &pk, &rails);
+                            if (pk < 100u || rails) {
+                                printf("  (MODAL structure %u coupling %u decay %u excitation %u note %u: peak %u rails %u)\n",
+                                       S[si], V[ci], V[di], V[ei], note, pk, rails);
+                                good = 0;
+                            }
+                            if (si == 1u && ci == 0u && di == 1u && ei == 1u && ni == 0u)
+                                reference = h;
+                        }
+        repeated = modal_probe(ch, 36, 64, 0, 127, 127, &pk, &rails);
+        check("MODAL: structure/coupling/decay/excitation extremes at low and high notes stay audible and off the rails", good);
+        check("MODAL: identical seeded note and controls render bit-for-bit identically",
+              reference != 0u && reference == repeated && rails == 0u);
+    }
     {   /* HERBARIUM: the sequence grows from what is played and steps on the tempo */
         uint8_t bpm = sys.bpm;
         uint32_t seen[4] = {0}, nd = 0, j, e;
