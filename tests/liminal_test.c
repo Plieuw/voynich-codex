@@ -409,6 +409,27 @@ static uint64_t modal_return_probe(uint32_t ch, uint32_t note, uint32_t coupling
     return h;
 }
 
+static void small_division_arithmetic_test(void)
+{
+    static const int32_t probes[] = {
+        INT32_MIN, INT32_MIN + 1, -(1 << 30), -(1 << 20), -65535, -32767,
+        -9, -8, -7, -6, -5, -4, -3, -2, -1, 0,
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 32767, 65535, (1 << 20),
+        (1 << 30), INT32_MAX - 1, INT32_MAX
+    };
+    uint32_t d, i, ok = 1;
+    int32_t value;
+    for (d = 1u; d <= 9u; d++) {
+        for (value = -32767; value <= 32767; value++)
+            if (mo_div_small(value, d) != value / (int32_t)d)
+                ok = 0;
+        for (i = 0; i < sizeof probes / sizeof probes[0]; i++)
+            if (mo_div_small(probes[i], d) != probes[i] / (int32_t)d)
+                ok = 0;
+    }
+    check("DSP: small signed divisors 1..9 are exact across audio and 32-bit limits", ok);
+}
+
 static void bounded_product_arithmetic_test(void)
 {
     static const int32_t audio[] = {-32767, -16384, -1, 0, 1, 16384, 32767};
@@ -1903,6 +1924,7 @@ int main(int argc, char **argv)
         check("every folio with LFO, ARP, DRIVE and an FX on: two cores bit for bit one core's", same);
     }
     dsp_primitive_tests();
+    small_division_arithmetic_test();
     morphic_tests();
     keyboard_tests();
     folio_tests();
