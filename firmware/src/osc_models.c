@@ -281,6 +281,14 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
 }
 
 /* ---------------------------------------------------------- per sample --- */
+/* Q15 one-pole interpolation. With signed-16 audio endpoints and a
+ * nonnegative Q15 amount, the largest product is 65534 * 32767,
+ * which fits in signed 32-bit without changing the original rounding. */
+static inline int32_t mo_smooth_q15(int32_t current, int32_t target, int32_t amount)
+{
+    return current + ((target - current) * amount >> 15);
+}
+
 static inline int32_t mo_svf(int32_t *lo, int32_t *bp, int32_t x, int32_t f, int32_t q)
 {
     int32_t hp;
@@ -371,7 +379,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         v->pa += cinc + (uint32_t)((int64_t)(b * o->q[0] >> 15) * (int32_t)(cinc >> 12));
         v->pb += o->u[0] + (uint32_t)((int64_t)(a * o->q[0] >> 15) * (int32_t)(o->u[0] >> 12));
         y = (a + b) >> 1;
-        v->ms[2] += (int32_t)((int64_t)(y - v->ms[2]) * clamp(o->q[2], 2000, 32767) >> 15);
+        v->ms[2] = mo_smooth_q15(v->ms[2], y, clamp(o->q[2], 2000, 32767));
         y = v->ms[2];
         break;
     }
@@ -444,7 +452,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t pm = (xbus[i] * o->q[0] >> 15) + (v->ms[0] * o->q[1] >> 15);
         y = sine_at(v->pa + (uint32_t)pm * 0x4000u);
         v->ms[0] = y;
-        v->ms[1] += (int32_t)((int64_t)(y - v->ms[1]) * o->q[2] >> 15);
+        v->ms[1] = mo_smooth_q15(v->ms[1], y, o->q[2]);
         y = v->ms[1];
         v->pa += cinc;
         break;
