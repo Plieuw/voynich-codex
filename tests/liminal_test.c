@@ -352,7 +352,7 @@ static uint64_t modal_probe(uint32_t ch, uint32_t note, uint32_t structure, uint
     sys.lvl[1] = (uint8_t)coupling;
     sys.lvl[2] = (uint8_t)decay;
     sys.lvl[3] = (uint8_t)excitation;
-    sys.coupling = (uint8_t)coupling;
+    /* MODAL's COUPLING is its MOTION dimension (sys.lvl[1]); global coupling is neutral here. */
     synth_note_on(note, 127, ZONE_ALL);
     for (b = 0; b < 256u; b++) {
         synth_render(buf, CTL);
