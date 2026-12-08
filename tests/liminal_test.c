@@ -426,6 +426,41 @@ static double modal_profile_distance(const double a[MODAL_SPEC_BINS], const doub
     return d * 0.5;
 }
 
+static void model_switch_tests(uint32_t modal_ch)
+{
+    uint32_t astra, b;
+    for (astra = 0; astra < NCHAR && CHARACTERS[astra].osc != OSC_ASTRA; astra++) {}
+    if (astra == NCHAR) {
+        check("live model switch: ASTRA and MODAL characters exist", 0);
+        return;
+    }
+    reset();
+    sys.character = (uint8_t)astra;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[astra].lvl[b];
+    synth_note_on(60, 127, ZONE_ALL);
+    run_ms(5);
+    sys.character = (uint8_t)modal_ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
+    block();
+    check("live page switch ASTRA -> MODAL clears shared state and starts a fresh strike",
+          voice[0].model_id == OSC_MODAL && voice[0].ms[16] == 0 && voice[0].ms[17] == 32);
+    sys.character = (uint8_t)astra;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[astra].lvl[b];
+    block();
+    check("live page switch MODAL -> ASTRA changes the voice model identity",
+          voice[0].model_id == OSC_ASTRA);
+    sys.character = (uint8_t)modal_ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
+    block();
+    check("switching back to MODAL resets its strike and resonator memory",
+          voice[0].model_id == OSC_MODAL && voice[0].ms[16] == 0 && voice[0].ms[17] == 32);
+    synth_kill();
+}
+
 static void folio_tests(void)
 {
     uint32_t ch, folios = 0, t, ok;
@@ -496,6 +531,7 @@ static void folio_tests(void)
             check("MODAL: spectral probe produces normalized, repeatable profiles (0.5% bin tolerance)",
                   c0 > 0.0 && c1 > 0.0 && fabs(c0 - c2) <= c0 * 0.005 && repeat_error <= 0.005);
         }
+        model_switch_tests(ch);
     }
     {   /* HERBARIUM: the sequence grows from what is played and steps on the tempo */
         uint8_t bpm = sys.bpm;
