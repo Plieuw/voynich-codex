@@ -159,6 +159,8 @@ jobs:
             build/voynich-codex.fwsc
             build/felucca.bin
             build/felucca.sym
+            build/felucca.dis
+            build/felucca.elf
 
       - name: "BLE firmware file (experimental: the radio is unproven on an FM-1)"
         uses: actions/upload-artifact@v4
