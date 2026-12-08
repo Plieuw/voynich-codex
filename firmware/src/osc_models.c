@@ -460,10 +460,13 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             int32_t *y1 = &v->ms[2 * n], *y2 = &v->ms[2 * n + 1], yn;
             if (!o->rc[n] && !o->rs[n])
                 continue;
-            yn = (int32_t)(((int64_t)o->rc[n] * *y1 - (int64_t)o->rs[n] * *y2) >> 24) + (exc * o->ga[n] >> 15) +
-                 (int32_t)((int64_t)prev * o->q[0] >> 15) * (o->ga[n] * o->ga[n] >> 15) / 32768;
-            if (n == 0u && o->q[2])           /* mode 7 -> mode 0, previous sample only */
-                yn += (int32_t)((int64_t)v->modal_return * o->q[2] >> 15) * (o->ga[0] * o->ga[0] >> 15) / 32768;
+            {
+                int32_t g2 = (int32_t)((int64_t)o->ga[n] * o->ga[n] >> 15);
+                int64_t forward = (int64_t)prev * o->q[0] * g2 >> 30;
+                int64_t back = n == 0u ? ((int64_t)v->modal_return * o->q[2] * g2 >> 30) : 0;
+                yn = (int32_t)(((int64_t)o->rc[n] * *y1 - (int64_t)o->rs[n] * *y2) >> 24) +
+                     (exc * o->ga[n] >> 15) + (int32_t)forward + (int32_t)back;
+            }
             yn = clamp(yn, -(1 << 20), 1 << 20);
             *y2 = *y1;
             *y1 = yn;
