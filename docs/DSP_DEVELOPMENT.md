@@ -45,11 +45,19 @@ anti-aliasing filter; spectral measurements are still required.
 
 ## Next engineering steps
 
-1. **Spectral validation:** capture FFT/alias measurements for VOYNICH COMPLEX matrix positions 3–5 over
-   the supported note range and drive settings. Compare against the unmodified v0.1.8 build.
-2. **Anti-aliasing:** compare the new selective ADAA path against the instantaneous Serge cross-multiplier
-   with FFT/alias captures. Then evaluate other nonlinear paths one at a time; do not oversample every
-   oscillator by default, and measure CPU cost on the FM-1 target.
+1. **Spectral validation:** capture identical, level-matched renders for matrix positions 3–5 over
+   the supported note range and fold-drive settings, using the same phase starts and note lengths.
+   Compare this branch with the unmodified v0.1.8 build. Record sample rate, note, ratio, drive, matrix
+   position, peak/RMS, and FFT window/size with every capture.
+2. **ADAA acceptance test:** compare the instantaneous and ADAA Serge paths against an oversampled
+   reference of the same continuous input, low-pass filtered before decimation. Report the residual
+   error and folded-bin energy separately; a lower total harmonic level alone is not proof of reduced
+   aliasing. Include low, middle, and high notes plus slow and fast modulator sweeps. The current host
+   primitive tests check bounds/history only; they do not establish spectral improvement.
+3. **CPU budget:** measure cycles or render time per sample for both paths, then multiply by the intended
+   maximum simultaneous voice count. Keep ADAA only if its audible alias reduction is meaningful and
+   the worst-case polyphonic load leaves headroom. Do not extrapolate host timings to the FM-1 target.
+   Evaluate other nonlinear paths one at a time; do not oversample every oscillator by default.
 3. **Oscillator interaction:** consider separate A-to-B and B-to-A phase/frequency modulation depths,
    with bounded feedback and stable knob interpolation.
 4. **Filter interaction:** prototype a selectable audio-rate route from ORGANISM/filter B to oscillator
