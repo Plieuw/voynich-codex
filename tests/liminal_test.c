@@ -369,6 +369,62 @@ static uint64_t modal_probe(uint32_t ch, uint32_t note, uint32_t structure, uint
     return h;
 }
 
+/* A tolerant host-only spectral fingerprint. This is diagnostic, not a golden sound file:
+ * the model may evolve while retaining its musical identity. */
+#define MODAL_SPEC_N 2048u
+#define MODAL_SPEC_BINS 24u
+static void modal_spectrum_probe(uint32_t ch, uint32_t note, uint32_t structure, uint32_t coupling,
+                                 uint32_t decay, uint32_t excitation,
+                                 double profile[MODAL_SPEC_BINS], double *centroid)
+{
+    static double samples[MODAL_SPEC_N];
+    double energy[MODAL_SPEC_BINS], total = 0.0, weighted = 0.0;
+    uint32_t b, i, k;
+    reset();
+    sys.character = (uint8_t)ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[ch].lvl[b];
+    sys.lvl[0] = (uint8_t)structure;
+    sys.lvl[1] = (uint8_t)coupling;
+    sys.lvl[2] = (uint8_t)decay;
+    sys.lvl[3] = (uint8_t)excitation;
+    /* Capture a fixed early-decay window; small spectral changes are expected and allowed. */
+    for (b = 0; b < MODAL_SPEC_N / CTL; b++) {
+        synth_render(buf, CTL);
+        for (i = 0; i < CTL; i++)
+            samples[b * CTL + i] = ((double)buf[2u * i] + buf[2u * i + 1u]) * 0.5;
+    }
+    for (k = 0; k < MODAL_SPEC_BINS; k++) {
+        double f = 70.0 * pow(10000.0 / 70.0, (double)k / (MODAL_SPEC_BINS - 1u));
+        double w = 2.0 * cos(6.283185307179586 * f / FS);
+        double s1 = 0.0, s2 = 0.0;
+        for (i = 0; i < MODAL_SPEC_N; i++) {
+            double window = 0.5 - 0.5 * cos(6.283185307179586 * i / (MODAL_SPEC_N - 1u));
+            double x = samples[i] * window;
+            double s0 = x + w * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        energy[k] = s1 * s1 + s2 * s2 - w * s1 * s2;
+        if (energy[k] < 0.0) energy[k] = 0.0;
+        total += energy[k];
+        weighted += energy[k] * f;
+    }
+    for (k = 0; k < MODAL_SPEC_BINS; k++)
+        profile[k] = total > 0.0 ? energy[k] / total : 0.0;
+    *centroid = total > 0.0 ? weighted / total : 0.0;
+    synth_kill();
+}
+
+static double modal_profile_distance(const double a[MODAL_SPEC_BINS], const double b[MODAL_SPEC_BINS])
+{
+    double d = 0.0;
+    uint32_t k;
+    for (k = 0; k < MODAL_SPEC_BINS; k++)
+        d += fabs(a[k] - b[k]);
+    return d * 0.5;
+}
+
 static void folio_tests(void)
 {
     uint32_t ch, folios = 0, t, ok;
@@ -425,6 +481,20 @@ static void folio_tests(void)
         check("MODAL: structure/coupling/decay/excitation extremes at low and high notes stay audible and off the rails", good);
         check("MODAL: identical seeded note and controls render bit-for-bit identically",
               reference != 0u && reference == repeated && rails == 0u);
+        {
+            double p0[MODAL_SPEC_BINS], p1[MODAL_SPEC_BINS], p2[MODAL_SPEC_BINS];
+            double c0, c1, c2, repeat_error = 0.0;
+            uint32_t k;
+            modal_spectrum_probe(ch, 60, 0, 64, 96, 96, p0, &c0);
+            modal_spectrum_probe(ch, 60, 127, 64, 96, 96, p1, &c1);
+            modal_spectrum_probe(ch, 60, 0, 64, 96, 96, p2, &c2);
+            for (k = 0; k < MODAL_SPEC_BINS; k++)
+                if (fabs(p0[k] - p2[k]) > repeat_error) repeat_error = fabs(p0[k] - p2[k]);
+            printf("  (MODAL spectral fingerprint: structure distance %.4f, centroid %.1f -> %.1f Hz, repeat delta %.6f)\\n",
+                   modal_profile_distance(p0, p1), c0, c1, repeat_error);
+            check("MODAL: spectral probe produces normalized, repeatable profiles (0.5% bin tolerance)",
+                  c0 > 0.0 && c1 > 0.0 && fabs(c0 - c2) <= c0 * 0.005 && repeat_error <= 0.005);
+        }
     }
     {   /* HERBARIUM: the sequence grows from what is played and steps on the tempo */
         uint8_t bpm = sys.bpm;
