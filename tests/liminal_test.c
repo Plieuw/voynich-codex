@@ -388,6 +388,7 @@ static void modal_spectrum_probe(uint32_t ch, uint32_t note, uint32_t structure,
     sys.lvl[1] = (uint8_t)coupling;
     sys.lvl[2] = (uint8_t)decay;
     sys.lvl[3] = (uint8_t)excitation;
+    synth_note_on(note, 127, ZONE_ALL);
     /* Capture a fixed early-decay window; small spectral changes are expected and allowed. */
     for (b = 0; b < MODAL_SPEC_N / CTL; b++) {
         synth_render(buf, CTL);
