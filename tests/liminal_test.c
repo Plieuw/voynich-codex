@@ -571,10 +571,14 @@ static void model_switch_tests(uint32_t modal_ch)
           voice[0].model_id == OSC_MODAL);
     check("live page switch ASTRA -> MODAL clears ASTRA-owned shared state",
           voice[0].ms[16] == 0);
-    check("live page switch ASTRA -> MODAL clears delayed return state",
-          voice[0].modal_return == 0);
     check("live page switch ASTRA -> MODAL starts a fresh model strike",
           voice[0].bloom == 32767);
+    /* The first MODAL block may already have written a new return sample.
+     * Test the reset operation itself separately, before another render. */
+    voice[0].modal_return = 12345;
+    model_clear(&voice[0]);
+    check("model state clear resets delayed return before the next render",
+          voice[0].modal_return == 0);
     sys.character = (uint8_t)astra;
     for (b = 0; b < 4u; b++)
         sys.lvl[b] = CHARACTERS[astra].lvl[b];
