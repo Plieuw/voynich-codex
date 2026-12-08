@@ -193,6 +193,7 @@ typedef struct {
     /* the new models (osc_models.c): their phases and states; reset when a voice starts from silence */
     uint32_t pa, pb, pc;
     int32_t ms[18];                              /* (each model its own use; [17]: the strike's samples left) */
+    uint8_t model_id;                             /* OSC_* whose state currently occupies this voice */
     int32_t bloom;                               /* BLOOM / CHEBYSHEV: the bloom, opened at each note, Q15 */
     uint16_t tw[3];                              /* TUBE NETWORK: the three tubes' write places */
     int32_t fold_x0, fold_fb;                    /* the FOLD module: ADAA's last in, the last out */
@@ -548,6 +549,11 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
     int32_t pan, g = 128 - blk.vca_velo * (127 - (int32_t)v->vel) / 127;   /* (VELO 0: every note the same) */
     osc_t o;
     filt_t fi;
+    if (v->model_id != blk.ch->osc) {          /* a live voice may outlast a folio change */
+        model_clear(v);
+        v->model_id = blk.ch->osc;
+        model_strike(v);
+    }
     voice_block(v, &cinc, &pan, &steps);
     osc_setup(v, &o, &cinc, &pan, &steps);
     filter_setup(v, &fi);
@@ -751,6 +757,7 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
             for (j = 0; j < BODY_AP; j++)
                 v->apx[j] = v->apy[j] = 0;
             model_clear(v);
+            v->model_id = blk.ch->osc;
             filter_clear(v);
         }
         model_strike(v);                         /* (the new models: the bloom opens, the string is struck) */
@@ -802,6 +809,7 @@ static void synth_kill(void)                     /* (tests) silence at once */
         for (j = 0; j < BODY_AP; j++)
             voice[k].apx[j] = voice[k].apy[j] = 0;
         model_clear(&voice[k]);
+        voice[k].model_id = 0xFFu;             /* force a clean model state on the next note */
         filter_clear(&voice[k]);
     }
     filter_reset();
