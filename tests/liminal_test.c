@@ -1221,6 +1221,33 @@ static void fx_tests(void)
     reset();
 }
 
+static void dsp_primitive_tests(void)
+{
+    uint32_t i, g;
+    int32_t a, b, y, pos, neg;
+    int bounded = 1, distinct = 0, odd = 1;
+    check("SERGE CROSS: zero carrier or modulator gives zero",
+          pf_serge_cross(0, 18000, 1024) == 0 && pf_serge_cross(18000, 0, 1024) == 0);
+    for (g = 256; g <= 3072; g += 137) {
+        for (i = 0; i <= 256u; i++) {
+            a = (int32_t)i * 255 - 32767;
+            b = (int32_t)((i * 73u) & 255u) * 255 - 32767;
+            y = pf_serge_cross(a, b, (int32_t)g);
+            if (y < -32767 || y > 32767)
+                bounded = 0;
+            if (y != pf_serge(a, (int32_t)g))
+                distinct = 1;
+            pos = pf_serge_cross(a, b, (int32_t)g);
+            neg = pf_serge_cross(a, -b, (int32_t)g);
+            if (pos != -neg && (pos + neg < -2 || pos + neg > 2))
+                odd = 0;
+        }
+    }
+    check("SERGE CROSS: bounded over carrier, modulator and drive sweeps", bounded);
+    check("SERGE CROSS: independent B changes the result (not self-folding)", distinct);
+    check("SERGE CROSS: modulator polarity is odd-symmetric", odd);
+}
+
 int main(int argc, char **argv)
 {
     uint32_t k, hz;
@@ -1368,6 +1395,7 @@ int main(int argc, char **argv)
         reset();
         check("every folio with LFO, ARP, DRIVE and an FX on: two cores bit for bit one core's", same);
     }
+    dsp_primitive_tests();
     morphic_tests();
     keyboard_tests();
     folio_tests();

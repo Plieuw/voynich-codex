@@ -311,7 +311,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             out[1] = (fa + fb) >> 1;
             out[2] = (fa - fb) >> 1;
             out[3] = fa * fb >> 15;
-            out[4] = pf_sine(fa, 256 + (fb >> 6) * 4 + 256);
+            out[4] = pf_serge_cross(fa, fb, o->q[1]);   /* Serge: B's folded wave multiplies A */
             out[5] = sine_at(v->pa + (uint32_t)fb * 0x8000u);
             out[6] = ((fa * fb >> 15) + ((fa + fb) >> 1)) >> 1;
             y = out[m] + ((out[m + 1 < 7 ? m + 1 : 6] - out[m]) * w >> 8);

@@ -67,6 +67,13 @@ static inline int32_t pf_serge(int32_t x, int32_t g)      /* wave multiplication
 {
     return clamp((x * (pf_sine(x, g) >> 1)) >> 13, -32767, 32767);
 }
+/* Two-input Serge-style multiplication: the modulator is folded independently, then multiplies the carrier.
+ * Unlike pf_serge(), A and B remain distinct signals. Q15 in/out; g is Q8 drive. */
+static inline int32_t pf_serge_cross(int32_t carrier, int32_t modulator, int32_t g)
+{
+    int32_t shaped = pf_sine(modulator, g);
+    return clamp((int32_t)(((int64_t)carrier * shaped) >> 15), -32767, 32767);
+}
 static inline int32_t pf_wrap(int32_t x, int32_t g)       /* wrap round: past the top it comes in at the bottom */
 {
     return (int16_t)(x * g >> 8);
