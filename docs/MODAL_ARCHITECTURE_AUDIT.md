@@ -23,31 +23,38 @@ Modes above the current frequency ceiling are disabled.
 - Modes above the configured frequency ceiling are silenced instead of being allowed
   to run at an unsuitable frequency.
 
-## Architectural limitation
+## Current experimental topology
 
-The current coupling is a forward cascade, not a reciprocal network. The previous mode
-feeds the next mode, but later modes do not feed earlier ones. This creates a useful
-spectral cascade, but it does not yet behave like a set of mutually interacting resonators.
+The experiment branch now preserves the cascade and adds one sparse, one-sample-delayed
+return from mode 7 to mode 0. This is deliberately not a full ring and not an all-to-all
+matrix. The return has dedicated voice-local state, is reset on model ownership changes,
+and is active only in the upper COUPLING range. Its gain is traded against the forward
+cascade coefficient so the two coefficients share the existing gain budget.
 
-Do not change this into unrestricted same-sample feedback. A reciprocal eight-node network
-would need a deliberately chosen topology, bounded coefficients, and an energy/stability
-argument. Naively summing all other modes into every mode can create excessive gain and
+This creates a small reciprocal path without a same-sample algebraic loop. It is an
+experimental topology only: the source-level bounds and deterministic probes do not
+prove stability, decay quality, spectral quality or acceptable polyphonic CPU cost.
+
+Do not expand it into unrestricted same-sample feedback. A denser network would need a
+deliberately chosen topology, bounded coefficients, and an energy/stability argument.
+Naively summing all other modes into every mode can create excessive gain and
 strong pitch-dependent instability.
 
 ## Recommended evolution
 
-Preserve the current cascade as the low-cost baseline. Add a selectable network topology
-only after a separate implementation and tests:
+Keep the independent/cascade behaviour as the reference and evaluate the sparse return
+against it. The next steps are measured validation rather than adding more links:
 
-1. **Cascade:** existing mode n -> mode n+1 behaviour.
-2. **Ring:** each mode feeds the next and the final mode feeds the first, with a bounded
-   global coupling coefficient and explicit damping.
-3. **Sparse cross-links:** a small fixed set of musically chosen links (for example,
-   low-to-high and high-to-low pairs), rather than a dense all-to-all matrix.
+1. **Control contract:** verify COUPLING's monotonic return law and shared gain budget;
+   verify DECAY's monotonic pole radius and independent EXCITATION mapping.
+2. **Dynamic behaviour:** compare decay envelopes, peak state, output level and DC offset
+   over all three STRUCTURE families, low/mid/high notes and control extremes.
+3. **Lifecycle:** test repeated strikes, held-note folio changes, voice stealing and reset.
+4. **Target cost:** profile worst-case polyphonic CPU and memory on the FM1.
 
-Use a normalized coupling budget. The sum of absolute outgoing link gains for any mode
-must remain below a conservative bound; retain damping margin and clamp internal state.
-Do not use a knob value directly as an unconstrained feedback gain.
+Only after these checks should a second sparse cross-link or a selectable topology be
+considered. Preserve the musical identity of the eight modes; the aim is a living resonator
+field, not a literal recreation of a historical circuit.
 
 ## Control and musical design
 
