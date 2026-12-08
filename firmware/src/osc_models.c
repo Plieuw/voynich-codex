@@ -473,7 +473,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             prev = yn;
             s += yn / (int32_t)(n + 2u);
         }
-        v->modal_return = prev;              /* publish mode 7 for the next sample, never same-sample feedback */
+        v->modal_return = (o->rc[7] || o->rs[7]) ? prev : 0; /* mode 7 only; clear the return above its frequency ceiling */
         y = clamp(s, -32767, 32767);
         v->pa += cinc;
         break;
