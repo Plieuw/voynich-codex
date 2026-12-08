@@ -193,6 +193,7 @@ typedef struct {
     /* the new models (osc_models.c): their phases and states; reset when a voice starts from silence */
     uint32_t pa, pb, pc;
     int32_t ms[18];                              /* (each model its own use; [17]: the strike's samples left) */
+    int32_t modal_return;                        /* MODAL: previous-sample return from mode 7 to mode 0 */
     uint8_t model_id;                             /* OSC_* whose state currently occupies this voice */
     int32_t bloom;                               /* BLOOM / CHEBYSHEV: the bloom, opened at each note, Q15 */
     uint16_t tw[3];                              /* TUBE NETWORK: the three tubes' write places */
