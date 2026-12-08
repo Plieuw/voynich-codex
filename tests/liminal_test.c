@@ -409,6 +409,23 @@ static uint64_t modal_return_probe(uint32_t ch, uint32_t note, uint32_t coupling
     return h;
 }
 
+static void smooth_q15_arithmetic_test(void)
+{
+    static const int32_t endpoints[] = {-32767, -16384, -1, 0, 1, 16384, 32767};
+    static const int32_t amounts[] = {0, 1, 2000, 16384, 30000, 32767};
+    uint32_t i, j, k, ok = 1;
+    for (i = 0; i < sizeof endpoints / sizeof endpoints[0]; i++)
+        for (j = 0; j < sizeof endpoints / sizeof endpoints[0]; j++)
+            for (k = 0; k < sizeof amounts / sizeof amounts[0]; k++) {
+                int32_t current = endpoints[i], target = endpoints[j], amount = amounts[k];
+                int32_t narrow = mo_smooth_q15(current, target, amount);
+                int32_t wide = current + (int32_t)((int64_t)(target - current) * amount >> 15);
+                if (narrow != wide)
+                    ok = 0;
+            }
+    check("DSP: Q15 one-pole smoothing fits 32-bit and is bit-exact across signed audio extrema", ok);
+}
+
 static void modal_return_control_test(uint32_t ch)
 {
     uint32_t k, ok = 1, decay_ok = 1, excite_ok = 1, arithmetic_ok = 1;
@@ -756,6 +773,7 @@ static void folio_tests(void)
         }
         model_switch_tests(ch);
         modal_return_lifecycle_tests(ch);
+        smooth_q15_arithmetic_test();
         modal_return_control_test(ch);
         {
             uint32_t r0, s0, p0, z0, r1, s1, p1, z1, r2, s2, p2, z2;
