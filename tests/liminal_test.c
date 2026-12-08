@@ -412,6 +412,7 @@ static uint64_t modal_return_probe(uint32_t ch, uint32_t coupling,
 static void modal_return_control_test(uint32_t ch)
 {
     uint32_t k, ok = 1;
+    int32_t previous_return = 0;
     osc_t o;
     uint32_t cinc, steps;
     int32_t pan;
@@ -428,9 +429,10 @@ static void modal_return_control_test(uint32_t ch)
         steps = 0;
         memset(&o, 0, sizeof(o));
         osc_setup(&voice[0], &o, &cinc, &pan, &steps);
-        if (o.q[2] < 0 || o.q[0] < 0 || o.q[0] + o.q[2] != (int32_t)k * 100 ||
-            (k <= 96u && o.q[2] != 0) || (k > 96u && o.q[2] < (int32_t)((k - 1u - 96u) * (k - 1u - 96u) * 4096 / (31 * 31)))
+        if (o.q[2] < previous_return || o.q[0] < 0 || o.q[0] + o.q[2] != (int32_t)k * 100 ||
+            (k <= 96u && o.q[2] != 0))
             ok = 0;
+        previous_return = o.q[2];
     }
     check("MODAL: return control is monotonic, zero through 96, and trades within the forward-gain budget", ok);
     synth_kill();
