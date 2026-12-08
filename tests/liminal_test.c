@@ -369,6 +369,73 @@ static uint64_t modal_probe(uint32_t ch, uint32_t note, uint32_t structure, uint
     return h;
 }
 
+/* Exercise the actual delayed return path and record bounded state/output metrics. */
+static uint64_t modal_return_probe(uint32_t ch, uint32_t coupling,
+                                   uint32_t *return_peak, uint32_t *state_peak,
+                                   uint32_t *output_peak, uint32_t *rails)
+{
+    uint64_t h = 1469598103934665603ull;
+    uint32_t b, i, j;
+    *return_peak = *state_peak = *output_peak = *rails = 0;
+    reset();
+    sys.character = (uint8_t)ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[ch].lvl[b];
+    sys.lvl[0] = 64;
+    sys.lvl[1] = (uint8_t)coupling;
+    sys.lvl[2] = 96;
+    sys.lvl[3] = 110;
+    synth_note_on(60, 127, ZONE_ALL);
+    for (b = 0; b < 256u; b++) {
+        synth_render(buf, CTL);
+        {
+            int32_t r = voice[0].modal_return;
+            uint32_t a = (uint32_t)(r < 0 ? -r : r);
+            if (a > *return_peak) *return_peak = a;
+        }
+        for (j = 0; j < 16u; j++) {
+            int32_t x = voice[0].ms[j];
+            uint32_t a = (uint32_t)(x < 0 ? -x : x);
+            if (a > *state_peak) *state_peak = a;
+        }
+        for (i = 0; i < 2u * CTL; i++) {
+            int32_t x = buf[i], a = x < 0 ? -x : x;
+            if ((uint32_t)a > *output_peak) *output_peak = (uint32_t)a;
+            if (x <= -32767 || x >= 32767) (*rails)++;
+            h = (h ^ (uint32_t)x) * 1099511628211ull;
+        }
+    }
+    synth_kill();
+    return h;
+}
+
+static void modal_return_control_test(uint32_t ch)
+{
+    uint32_t k, ok = 1;
+    osc_t o;
+    uint32_t cinc, steps;
+    int32_t pan;
+    reset();
+    sys.character = (uint8_t)ch;
+    for (k = 0; k < 4u; k++)
+        sys.lvl[k] = CHARACTERS[ch].lvl[k];
+    synth_note_on(60, 127, ZONE_ALL);
+    for (k = 0; k < 128u; k++) {
+        voice[0].dim[D_MOTION] = (int16_t)k;
+        synth_settle();
+        cinc = voice[0].inc;
+        pan = 16384;
+        steps = 0;
+        memset(&o, 0, sizeof(o));
+        osc_setup(&voice[0], &o, &cinc, &pan, &steps);
+        if (o.q[2] < 0 || o.q[0] < 0 || o.q[0] + o.q[2] != (int32_t)k * 100 ||
+            (k <= 96u && o.q[2] != 0) || (k > 96u && o.q[2] < (int32_t)((k - 1u - 96u) * (k - 1u - 96u) * 4096 / (31 * 31)))
+            ok = 0;
+    }
+    check("MODAL: return control is monotonic, zero through 96, and trades within the forward-gain budget", ok);
+    synth_kill();
+}
+
 /* A tolerant host-only spectral fingerprint. This is diagnostic, not a golden sound file:
  * the model may evolve while retaining its musical identity. */
 #define MODAL_SPEC_N 2048u
@@ -534,6 +601,18 @@ static void folio_tests(void)
                   c0 > 0.0 && c1 > 0.0 && fabs(c0 - c2) <= c0 * 0.005 && repeat_error <= 0.005);
         }
         model_switch_tests(ch);
+        modal_return_control_test(ch);
+        {
+            uint32_t r0, s0, p0, z0, r1, s1, p1, z1;
+            uint64_t base = modal_return_probe(ch, 96, &r0, &s0, &p0, &z0);
+            uint64_t linked = modal_return_probe(ch, 127, &r1, &s1, &p1, &z1);
+            printf("  (MODAL return probe: state %u, return %u, output %u, rails %u; baseline/linked hashes %016llx/%016llx)\\n",
+                   s1, r1, p1, z1, (unsigned long long)base, (unsigned long long)linked);
+            check("MODAL: delayed return is exercised, repeatable baseline differs, and state/output remain bounded",
+                  base != 0u && linked != 0u && base != linked && r1 > 0u &&
+                  s0 <= (1u << 20) && s1 <= (1u << 20) &&
+                  p0 < 32767u && p1 < 32767u && z0 == 0u && z1 == 0u);
+        }
     }
     {   /* HERBARIUM: the sequence grows from what is played and steps on the tempo */
         uint8_t bpm = sys.bpm;
