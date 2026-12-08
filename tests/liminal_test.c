@@ -438,9 +438,10 @@ static void model_switch_tests(uint32_t modal_ch)
     sys.character = (uint8_t)astra;
     for (b = 0; b < 4u; b++)
         sys.lvl[b] = CHARACTERS[astra].lvl[b];
+    sys.lvl[3] = 127;                         /* enable ASTRA's SUB so the oscillator itself owns ms[16] */
     synth_note_on(60, 127, ZONE_ALL);
-    run_ms(5);
-    voice[0].ms[16] = -1;                    /* emulate ASTRA's active SUB state at the page boundary */
+    run_ms(100);                              /* allow the divided clock to toggle the SUB state */
+    check("ASTRA SUB state is genuinely active before the page switch", voice[0].ms[16] != 0);
     sys.character = (uint8_t)modal_ch;
     for (b = 0; b < 4u; b++)
         sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
