@@ -5,8 +5,19 @@
 /* a leaf: from (x, y) at angle ang, L long, w its half width (of L, Q15), Q4 */
 static void fu_leaf(int32_t x, int32_t y, uint32_t ang, int32_t L, int32_t w, uint16_t c)
 {
-    int32_t dx = fu_cos(ang, L), dy = fu_sin(ang, L), nx = -dy * w >> 15, ny = dx * w >> 15, u;
+    int32_t dx = fu_cos(ang, L), dy = fu_sin(ang, L), nx = -dy * w >> 15, ny = dx * w >> 15, u, f;
     int32_t ax = x, ay = y, bx = x, by = y;
+    uint16_t wash = fu_green_wash();
+    for (f = -3; f <= 3; f++) {                  /* (the green wash: strokes along the leaf, inside its edges) */
+        int32_t px = x, py = y;
+        for (u = 1; u <= 6; u++) {
+            int32_t sn = fu_sin((uint32_t)u * 0x15555555u, 32767) * f / 4;
+            int32_t cx = x + dx * u / 6 + (int32_t)((int64_t)nx * sn >> 15), cy = y + dy * u / 6 + (int32_t)((int64_t)ny * sn >> 15);
+            cv_aline(px, py, cx, cy, wash);
+            px = cx;
+            py = cy;
+        }
+    }
     for (u = 1; u <= 6; u++) {
         int32_t s = fu_sin((uint32_t)u * 0x15555555u, 32767), cx = x + dx * u / 6, cy = y + dy * u / 6;
         int32_t ex = cx + (nx * s >> 15), ey = cy + (ny * s >> 15), fx = cx - (nx * s >> 15), fy = cy - (ny * s >> 15);
@@ -58,6 +69,7 @@ static void mo_phyllo(uint32_t t)
         fu_leaf(120 << 4, y << 4, ang, (L * (16 + (side < 0 ? -side : side) / 2048)) , depth >> 1,
                 fu_sin(th, 32767) > 0 ? T_THEME : T_MID);
     }
+    fu_wash(120, top - 8, 5 + lv / 32, 8 + lv / 40, fu_green_wash());
     fu_ellipse(120 << 4, (top - 8) << 4, (5 + lv / 32) << 4, (8 + lv / 40) << 4, 14, lv ? T_ACCENT : T_MID);
 }
 
@@ -66,6 +78,7 @@ static void mo_phyllo(uint32_t t)
 static void mo_rootd(uint32_t t)
 {
     int32_t k, cx = 120 << 4, cy = 104 << 4, sw = 22 + sys.lvl[3] / 6, lv = fu_lvl(fu_loudest());
+    fu_wash(120, 104, sw + lv / 40, sw * 3 / 4, fu_green_wash());
     fu_ellipse(cx, cy, (sw + lv / 40) << 4, (sw * 3 / 4) << 4, 24, T_ACCENT);
     fu_ellipse(cx, cy, (sw - 6) << 4, (sw * 3 / 4 - 5) << 4, 20, T_THEME);
     for (k = 0; k < 11; k++) {
@@ -401,6 +414,8 @@ static void mo_fractal(uint32_t t)
 static void mo_hydro(uint32_t t)
 {
     int32_t i, k, R = 30 + sys.lvl[1] / 6, ppx = 0, ppy = 0, w = 1 + sys.lvl[3] / 24;
+    fu_wash(96, 130, 76, 40, fu_water_wash());
+    fu_wash(206, 66, 26, 14, fu_water_wash());
     fu_ellipse(96 << 4, 130 << 4, 76 << 4, 40 << 4, 40, T_THEME);
     fu_ellipse(206 << 4, 66 << 4, 26 << 4, 14 << 4, 20, T_THEME);
     fu_line(150 << 4, (104 - w) << 4, 186 << 4, (76 - w) << 4, T_MID);
@@ -433,6 +448,8 @@ static void mo_hydro(uint32_t t)
 static void mo_tube(uint32_t t)
 {
     int32_t k, i;
+    fu_wash(30, 120, 22, 30 + sys.lvl[3] / 10, fu_water_wash());
+    fu_wash(212, 120, 22, 30, fu_water_wash());
     fu_ellipse(30 << 4, 120 << 4, 22 << 4, (30 + sys.lvl[3] / 10) << 4, 24, T_ACCENT);
     fu_ellipse(212 << 4, 120 << 4, 22 << 4, 30 << 4, 24, T_THEME);
     for (k = 0; k < 3; k++) {
@@ -582,6 +599,8 @@ static void fw_living(uint32_t t)
         int32_t u = (int32_t)p / 4;
         fu_dot(12 + u, 46 + u * 2 / 3 + sw / 16, 2, T_ACCENT);
     }
+    fu_wash(90, 110, 50, 26, fu_water_wash());
+    fu_wash(170, 150, 50, 26, fu_water_wash());
     fu_ellipse(90 << 4, 110 << 4, 50 << 4, 26 << 4, 40, T_THEME);
     fu_ellipse(170 << 4, 150 << 4, 50 << 4, 26 << 4, 40, T_THEME);
     fu_line(134 << 4, 118 << 4, 128 << 4, 140 << 4, T_MID);
@@ -635,6 +654,7 @@ static void fw_cascade(uint32_t t)
         fu_line(x << 4, (y + 30) << 4, (x + 44) << 4, (y + 30) << 4, on ? T_THEME : T_DIM);
         fu_line((x + 44) << 4, (y + 30) << 4, (x + 44) << 4, y << 4, on ? T_THEME : T_DIM);
         if (on) {
+            cv_rect(x + 1, y + 30 - lvl, 43, lvl, fu_water_wash());
             fu_water(x + 2, x + 42, y + 30 - lvl, 1, 500000u + (uint32_t)k * 100000u, t, T_ACCENT);
             if (k + 1 < ord) {                   /* the fall into the next */
                 int32_t yy = y + 30 - lvl;
@@ -681,6 +701,7 @@ static void fw_formant(uint32_t t)
 static void fw_collective(uint32_t t)
 {
     int32_t k, lvl = 120 - fi_k(3) / 6, R = 3 + fi_k(1) / 16;
+    fu_wash(120, 130, 108, 64, fu_water_wash());
     fu_ellipse(120 << 4, 130 << 4, 108 << 4, 64 << 4, 64, T_THEME);
     fu_water(18, 222, lvl, 1, 400000u, t, T_ACCENT);
     for (k = 0; k < (int32_t)NVOICE; k++) {
@@ -722,6 +743,8 @@ static void mod_organ(uint32_t t)
     int32_t lv = fu_lvl(fu_loudest()), beat = fu_sin(t * 3000000u, 2 + lv / 64);
     fu_ellipse(90 << 4, 60 << 4, (16 + beat) << 4, (16 + beat) << 4, 24, T_ACCENT);   /* the hearts */
     fu_ellipse(150 << 4, 60 << 4, (16 - beat) << 4, (16 - beat) << 4, 24, T_ACCENT);
+    fu_wash(70, 160, 40, 22, fu_water_wash());
+    fu_wash(170, 160, 40, 22, fu_water_wash());
     fu_ellipse(70 << 4, 160 << 4, 40 << 4, 22 << 4, 32, T_THEME);   /* A */
     fu_ellipse(170 << 4, 160 << 4, 40 << 4, 22 << 4, 32, T_THEME);   /* B */
     fu_line(90 << 4, 76 << 4, 72 << 4, 138 << 4, T_MID);              /* the source into A */

@@ -350,6 +350,10 @@ hybride. Modulatie vanuit de ADSR, LFO en SEQ naar de FX zit er nog niet in (zie
 
 ## Het scherm: de folio als levende tekening
 
+Sinds v0.1.7 is het scherm getekend zoals het manuscript: **perkament** als achtergrond (met vlekjes en een
+versleten rand), **bruine inkt** voor de lijnen (lange lijnen buigen een beetje en hebben het gewicht van een pen),
+**groene was** in de bladeren en bloemen en **blauwe was** in het water van de baden, de poelen en de filters.
+
 Het hele scherm is een tekening naar de bladen van het manuscript, en die leeft mee met wat je speelt. Er staan geen
 getallen of balken op: elke knop heeft een plek in de tekening. Alleen bij een wissel van folio staat even de naam
 onderin, en na SAVE even SAVED. De getallen (noot, octaaf, stemmen, tempo, de tweede core, CPU, versie) staan op de
@@ -386,6 +390,9 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **Nieuw in v0.1.7**: het scherm als het manuscript (perkament, inkt, groene en blauwe was). Alleen op de computer
+  bekeken. Het tekenen kost op de FM-1 meer tijd (elke lijn twee keer, de was rij voor rij): let in DIAG op UI MAX.
+  Het geluid loopt apart en merkt daar niets van.
 - **Nieuw in v0.1.6**: elk model heeft vier eigen knoppen (HERBARIUM: REACH WIND SEQ DEPTH STEP RATE; ASTRA: SERIES
   en SUB erbij; ROSETTA: DECAY erbij), geen koppelingen meer, en de naam van een knop staat even onderin als je
   draait. Op de computer getest: elke knop van alle 21 modellen en van alle negen FX-hybrides verandert de klank. Op de

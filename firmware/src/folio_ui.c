@@ -31,9 +31,70 @@ static uint32_t fu_hash(uint32_t x)
     x *= 0x846CA68Bu;
     return x ^ (x >> 16);
 }
-static inline void fu_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)   /* (Q4) */
+/* a pen line (Q4), drawn as with ink on vellum (v0.1.7, the user's wish): a long stroke bows a little, its bow fixed
+ * by where it lies (it stays put while the drawing stands still), and every stroke is laid twice half a pixel apart,
+ * so the line has the weight of a nib */
+static void fu_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
 {
+    int32_t dx = x1 - x0, dy = y1 - y0, L = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+    if (L > 160) {                               /* (longer than 10 px: bowed, up to 1/40 of its length) */
+        uint32_t h = fu_hash((uint32_t)(x0 >> 5) * 73856093u ^ (uint32_t)(y0 >> 5) * 19349663u ^
+                             (uint32_t)(x1 >> 5) * 83492791u ^ (uint32_t)(y1 >> 5) * 2654435761u);
+        int32_t b = ((int32_t)(h & 255u) - 128) * (L / 40) / 128, mx, my;
+        mx = ((x0 + x1) >> 1) - dy * b / L;
+        my = ((y0 + y1) >> 1) + dx * b / L;
+        cv_aline(x0, y0, mx, my, c);
+        cv_aline(mx, my, x1, y1, c);
+        cv_aline(x0 + 7, y0 + 5, mx + 7, my + 5, c);
+        cv_aline(mx + 7, my + 5, x1 + 7, y1 + 5, c);
+        return;
+    }
     cv_aline(x0, y0, x1, y1, c);
+    cv_aline(x0 + 7, y0 + 5, x1 + 7, y1 + 5, c);
+}
+/* a wash of colour inside an ellipse (cx, cy, rx, ry in px), as the manuscript's pools and plants are painted:
+ * a pale water blue or a pale green over the vellum; the ink outline goes on top afterwards */
+#define FU_BLUE 15223u                           /* (the manuscript's blue, (60, 110, 190) as RGB565) */
+static uint16_t fu_water_wash(void) { return ux_mix(T_BG, FU_BLUE, 42); }
+static uint16_t fu_green_wash(void) { return ux_mix(T_BG, T_ACCENT, 26); }
+static void fu_wash(int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t c)
+{
+    int32_t y, w;
+    if (rx < 1 || ry < 1)
+        return;
+    for (y = -ry + 1; y < ry; y++) {             /* (a row each: w = rx sqrt(1 - (y / ry)^2)) */
+        uint32_t q = (uint32_t)((ry * ry - y * y) * 65536 / (ry * ry)), r = 0, bit = 1u << 16;
+        while (bit) {                            /* (r = sqrt(q), 0 .. 256, bit by bit) */
+            if (q >= r + bit) {
+                q -= r + bit;
+                r = (r >> 1) + bit;
+            } else
+                r >>= 1;
+            bit >>= 2;
+        }
+        w = rx * (int32_t)r / 256 - 1;
+        if (w > 0)
+            cv_rect(cx - w, cy + y, 2 * w, 1, c);
+    }
+}
+/* the vellum: its flecks and a darker, worn edge, fixed (drawn first in every strip) */
+static void fu_vellum(void)
+{
+    uint32_t i;
+    for (i = 0; i < 160u; i++) {                 /* (flecks: a pixel or two of a darker tone) */
+        uint32_t h = fu_hash(i * 2654435761u + 7u);
+        int32_t x = (int32_t)(h % 240u), y = (int32_t)((h >> 8) % 240u);
+        cv_pset(x, y, T_LINE);
+        if (h & 0x10000000u)
+            cv_pset(x + 1, y, T_LINE);
+    }
+    for (i = 0; i < 240u; i += 3u) {             /* (the edge: a worn rim, uneven) */
+        uint32_t h = fu_hash(i + 991u);
+        cv_pset((int32_t)i, (int32_t)(h & 1u), T_LINE);
+        cv_pset((int32_t)i, 239 - (int32_t)(h >> 1 & 1u), T_LINE);
+        cv_pset((int32_t)(h >> 2 & 1u), (int32_t)i, T_LINE);
+        cv_pset(239 - (int32_t)(h >> 3 & 1u), (int32_t)i, T_LINE);
+    }
 }
 /* an ellipse round (cx, cy), radii rx, ry (all Q4), n segments, turned by rot */
 static void fu_ellipse(int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint32_t n, uint16_t c)
@@ -148,6 +209,21 @@ static void folio_herbarium(uint32_t t)
         dy = fu_sin(ang, L * 16);
         nx = -dy * 3 / 10;                       /* (the leaf's half width at its middle) */
         ny = dx * 3 / 10;
+        {   /* the green wash first: strokes along the leaf inside its edges */
+            int32_t f2, wx, wy;
+            uint16_t wash = fu_green_wash();
+            for (f2 = -3; f2 <= 3; f2++) {
+                wx = bxq;
+                wy = byq;
+                for (u = 1; u <= 8; u++) {
+                    int32_t w = fu_sin((uint32_t)u * 0x10000000u, 32767) * f2 / 4;
+                    int32_t cx = bxq + dx * u / 8 + (nx * w >> 15), cy = byq + dy * u / 8 + (ny * w >> 15);
+                    cv_aline(wx, wy, cx, cy, wash);
+                    wx = cx;
+                    wy = cy;
+                }
+            }
+        }
         ppx = qx = bxq;
         ppy = qy = byq;
         for (u = 1; u <= 8; u++) {               /* the two edges: a lens, widest in the middle */
@@ -386,6 +462,7 @@ static void folio_balnea(uint32_t t)
         int32_t cx = BAL_POOL[k][0] << 4, cy = BAL_POOL[k][1] << 4;
         int32_t rx = (BAL_POOL[k][2] * sz >> 8) * (100 + h) / 100, ry = (BAL_POOL[k][3] * sz >> 8) * (100 + h) / 100;
         int32_t u, px = 0, py = 0;
+        fu_wash(cx >> 4, cy >> 4, rx, ry, fu_water_wash());
         fu_ellipse(cx, cy, rx << 4, ry << 4, 40, T_THEME);
         for (u = -8; u <= 8; u++) {              /* the water's surface */
             int32_t x = cx + rx * 16 * u * 9 / 80, y = cy - (ry << 2) + fu_sin(t * 1300000u + (uint32_t)(u + 8) * 0x18000000u +
@@ -945,6 +1022,7 @@ static void draw_folio(const char *say)
         uint32_t i;
         cv_begin(240, half ? 116u : 124u, T_BG);
         cv_oy = half ? -124 : 0;
+        fu_vellum();
         folio_scene(t);
         cv_oy = 0;
         if (half && say)                         /* (a short word now and then: the folio's name, SAVED ...) */

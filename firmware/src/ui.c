@@ -16,7 +16,7 @@
  *             HOST: turning it starts the radio), KNOB 2 SCAN, KNOB 3 the DEVICE, KNOB 4 LINK (connect / disconnect).
  *             GLO again: back. The radio is off at every power-on (builds without BLE say so) */
 #define UI_VERSION FELUCCA_VERSION
-#define UI_PALETTE 4u                    /* VIOLET (build/gen/ui_palettes.h) */
+#define UI_PALETTE 10u                   /* VELLUM (build/gen/ui_palettes.h): the manuscript's vellum and ink */
 #define SET_MAGIC 0x4C494D32u            /* "LIM2" */
 
 static uint8_t fm1_emu;                  /* an emulated FM-1 (a browser's): the main loop paces slower */

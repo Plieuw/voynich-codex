@@ -53,6 +53,9 @@ lines) gets them back. Before anything goes onto an FM-1:
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.
+  Since v0.1.7 (the user, 8 Dec) drawn like the manuscript: palette VELLUM (UI_PALETTE 10), fu_line a nib (long
+  strokes bowed by where they lie, every stroke twice), fu_vellum flecks and a worn rim, fu_wash for blue water and
+  green leaves (FU_BLUE).
 - The modules (the user's design, 7 Dec; the folio pages are their choice): ADSR (synth.c ST_DEC, blk.sus), VCA
   (curve, velocity, level, drive at the master), LFO (four on the folio's knobs, lfo_settle/lfo_advance on core 0),
   ARP and SEQ (keys.c player_block: notes held are taken, generated ones go through events.c as SRC_GEN, which does
