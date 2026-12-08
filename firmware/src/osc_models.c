@@ -289,24 +289,12 @@ static inline int32_t mo_smooth_q15(int32_t current, int32_t target, int32_t amo
     return current + ((target - current) * amount >> 15);
 }
 
-/* Exact signed division for the small positive divisors used in sample-rate DSP loops.
- * The divisor is a model stage/mode count (1..9), never audio-derived.
- * Constant cases let PI32V2 use strength-reduced arithmetic instead of a
- * runtime integer divide. Preserve C's truncation toward zero exactly. */
+/* Signed division by a bounded positive model stage/mode count (1..9).
+ * PI32V2 lowers this to its signed divide instruction; avoid a switch that
+ * adds dispatch code without removing the variable divide. */
 static inline int32_t mo_div_small(int32_t value, uint32_t divisor)
 {
-    switch (divisor) {
-    case 1u: return value;
-    case 2u: return value / 2;
-    case 3u: return value / 3;
-    case 4u: return value / 4;
-    case 5u: return value / 5;
-    case 6u: return value / 6;
-    case 7u: return value / 7;
-    case 8u: return value / 8;
-    case 9u: return value / 9;
-    default: return 0;
-    }
+    return value / (int32_t)divisor;
 }
 
 static inline int32_t mo_svf(int32_t *lo, int32_t *bp, int32_t x, int32_t f, int32_t q)
