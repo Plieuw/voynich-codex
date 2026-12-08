@@ -15,7 +15,11 @@ USB, BLE, storage, loader, or boot code.
   distinction from the existing self-folding primitive, and odd symmetry with modulator polarity.
 
 This is a new cross-domain interaction, not a claim of a complete hardware Serge wave-multiplier emulation.
-The current primitive is nonlinear and can generate harmonics; spectral/alias measurements are still required.
+The matrix's Serge position uses first-order ADAA on the folded B signal before multiplying by A.
+Its previous-input history uses the VOYNICH COMPLEX voice's otherwise-unused `ms[0]` slot, which
+`model_clear()` resets on voice start. The drive is block-rate; the carrier remains instantaneous.
+This is selective antialiasing of one nonlinear path, not a claim that the full oscillator is alias-free.
+Spectral/alias measurements and FM-1 CPU profiling are still required.
 
 ## VOYNICH COMPLEX: two-way oscillator coupling
 
@@ -43,8 +47,9 @@ anti-aliasing filter; spectral measurements are still required.
 
 1. **Spectral validation:** capture FFT/alias measurements for VOYNICH COMPLEX matrix positions 3–5 over
    the supported note range and drive settings. Compare against the unmodified v0.1.8 build.
-2. **Anti-aliasing:** evaluate ADAA or selective oversampling for nonlinear paths. Do not oversample every
-   oscillator by default; measure CPU cost on the FM-1 target.
+2. **Anti-aliasing:** compare the new selective ADAA path against the instantaneous Serge cross-multiplier
+   with FFT/alias captures. Then evaluate other nonlinear paths one at a time; do not oversample every
+   oscillator by default, and measure CPU cost on the FM-1 target.
 3. **Oscillator interaction:** consider separate A-to-B and B-to-A phase/frequency modulation depths,
    with bounded feedback and stable knob interpolation.
 4. **Filter interaction:** prototype a selectable audio-rate route from ORGANISM/filter B to oscillator

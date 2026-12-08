@@ -1247,6 +1247,22 @@ static void dsp_primitive_tests(void)
     check("SERGE CROSS: independent B changes the result (not self-folding)", distinct);
     check("SERGE CROSS: modulator polarity is odd-symmetric", odd);
     {
+        int32_t history = 0, last = 0;
+        int bounded_adaa = 1, history_moves = 0;
+        for (i = 0; i <= 1024u; i++) {
+            int32_t mod = (int32_t)((i * 127u) & 1023u) * 64 - 32767;
+            int32_t carrier = (int32_t)((i * 53u) & 1023u) * 64 - 32767;
+            y = pf_serge_cross_adaa(carrier, mod, &history, 3072);
+            if (y < -32767 || y > 32767)
+                bounded_adaa = 0;
+            if (history != last)
+                history_moves = 1;
+            last = history;
+        }
+        check("SERGE CROSS ADAA: bounded output and advancing per-voice history", bounded_adaa && history_moves);
+        check("SERGE CROSS ADAA: zero carrier remains zero", pf_serge_cross_adaa(0, 12000, &history, 3072) == 0);
+    }
+    {
         static const uint32_t bases[] = {1u, 0x10000000u, 0x40000000u, 0x7FFFFFFFu};
         uint32_t j;
         int fm_bounded = 1, fm_direction = 1;

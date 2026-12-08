@@ -74,6 +74,13 @@ static inline int32_t pf_serge_cross(int32_t carrier, int32_t modulator, int32_t
     int32_t shaped = pf_sine(modulator, g);
     return clamp((int32_t)(((int64_t)carrier * shaped) >> 15), -32767, 32767);
 }
+/* First-order ADAA on the independently folded modulator. The caller owns x0p and
+ * must clear it on note start. Drive is block-rate; carrier remains instantaneous. */
+static inline int32_t pf_serge_cross_adaa(int32_t carrier, int32_t modulator, int32_t *x0p, int32_t g)
+{
+    int32_t shaped = pf_sine_adaa(modulator, x0p, g);
+    return clamp((int32_t)(((int64_t)carrier * shaped) >> 15), -32767, 32767);
+}
 /* Signed audio-rate FM step. Q15 modulator and depth; keep the phase increment inside Nyquist
  * instead of allowing an unsigned addition to wrap when the positive excursion is large. */
 static inline uint32_t pr_fm_step(uint32_t base, int32_t modulator, int32_t depth)
