@@ -7,8 +7,9 @@ This is a source-audit correction and a safer implementation plan. No production
 - Eight second-order resonators use `ms[0..15]`: two state values per mode.
 - `ms[17]` is the pluck/strike countdown and must remain reserved.
 - `ms[16]` is not a safe dedicated modal slot. ASTRA uses it for the SUB square-wave state (`synth.c`, ASTRA sample path).
-- The voice state is shared by all oscillator models. `model_clear()` clears `ms[0..17]` only when a voice starts from silence or is killed; a character/model change does not itself call `model_clear()`.
-- Therefore a modal return edge must not borrow `ms[16]`: a voice switching from ASTRA to MODAL could inherit stale state. Give the return edge an explicitly named `voice_t.modal_return` field (or another dedicated, resettable model-state member) and clear it in `model_clear()`.
+- The voice state is shared by all oscillator models. `voice_t.model_id` now tracks the active OSC_* owner. Before rendering a live voice under a different folio, `voice_render()` calls `model_clear()`, records the new owner and calls `model_strike()`.
+- `ms[16]` remains ASTRA's SUB state and must not be borrowed for a modal return. A future return edge still needs its own explicitly named, resettable `voice_t.modal_return` field.
+- A host regression test now checks ASTRA -> MODAL -> ASTRA -> MODAL on a held voice, including the fresh modal strike countdown and cleared `ms[16]`. The test is added but has not yet been run.
 
 ### Correction to the earlier topology description
 
