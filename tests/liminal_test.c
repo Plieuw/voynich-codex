@@ -491,7 +491,7 @@ static void folio_tests(void)
             modal_spectrum_probe(ch, 60, 0, 64, 96, 96, p2, &c2);
             for (k = 0; k < MODAL_SPEC_BINS; k++)
                 if (fabs(p0[k] - p2[k]) > repeat_error) repeat_error = fabs(p0[k] - p2[k]);
-            printf("  (MODAL spectral fingerprint: structure distance %.4f, centroid %.1f -> %.1f Hz, repeat delta %.6f)\n",
+            printf("  (MODAL coarse spectral fingerprint: structure distance %.4f, sampled-bin centroid %.1f -> %.1f Hz, repeat delta %.6f)\n",
                    modal_profile_distance(p0, p1), c0, c1, repeat_error);
             check("MODAL: spectral probe produces normalized, repeatable profiles (0.5% bin tolerance)",
                   c0 > 0.0 && c1 > 0.0 && fabs(c0 - c2) <= c0 * 0.005 && repeat_error <= 0.005);
