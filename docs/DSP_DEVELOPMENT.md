@@ -17,6 +17,28 @@ USB, BLE, storage, loader, or boot code.
 This is a new cross-domain interaction, not a claim of a complete hardware Serge wave-multiplier emulation.
 The current primitive is nonlinear and can generate harmonics; spectral/alias measurements are still required.
 
+## VOYNICH COMPLEX: two-way oscillator coupling
+
+The current implementation deliberately uses two different coupling domains rather than a symmetric
+cross-modulation formula:
+
+- **B → A:** the previous sample of B's folded output offsets A's phase. The phase excursion is
+  bounded by the signed Q15 signal and the shared coupling amount.
+- **A → B:** A's current output changes B's phase increment through `pr_fm_step()`. This is
+  signed, proportional to B's base increment (so the depth behaves as a ratio), and clamped to
+  `1 .. 0x7fffffff` before it is added to the phase accumulator.
+- **K2 / MOD:** currently controls both directions. The response is intentionally asymmetric:
+  B→A is phase modulation; A→B is ratio-scaled frequency modulation. Separate depths would need
+  another control source or a carefully designed modulation assignment, not a hidden extra knob.
+- **K3 / FOLD:** drives the two cross-controlled fold curves.
+- **K4 / MATRIX:** interpolates among the seven output relationships, including the independent
+  Serge-style multiplier and phase-warp path.
+
+This preserves the four-knob contract while allowing the two oscillators to behave differently.
+The next musical evaluation should compare slow beating, stable harmonic intervals, and high-index
+metallic spectra across the ratio range. The phase-increment clamp is a safety bound, not an
+anti-aliasing filter; spectral measurements are still required.
+
 ## Next engineering steps
 
 1. **Spectral validation:** capture FFT/alias measurements for VOYNICH COMPLEX matrix positions 3–5 over

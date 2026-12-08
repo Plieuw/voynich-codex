@@ -104,7 +104,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
     switch (blk.ch->osc) {
     case OSC_COMPLEX:
         o->u[0] = mo_mul(cinc, mo_ratio(k1 * 60 / 127 - 24));   /* B's increment */
-        o->q[0] = k2 * 258;                      /* the mutual modulation */
+        o->q[0] = k2 * 258;                      /* shared coupling: B->A PM, A->B signed ratio-FM */
         o->q[1] = 256 + k3 * 20;                 /* the folds' drive */
         o->q[2] = k4 * 6 * 256 / 127;            /* the matrix position, 0 .. 6 x 256 */
         break;
