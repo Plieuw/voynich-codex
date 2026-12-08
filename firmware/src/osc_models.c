@@ -91,6 +91,7 @@ static void model_clear(voice_t *v)
 /* every note on: the bloom opens, the modes and the tubes are struck */
 static void model_strike(voice_t *v)
 {
+    v->modal_return = 0;                       /* a new strike must not inherit the previous note's delayed loop */
     v->bloom = 32767;
     v->ms[17] = 64;
 }
