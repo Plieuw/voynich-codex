@@ -6,11 +6,10 @@
  * name when PRESETS turns, SAVED). The NETWORK page (GLO) has the BLE MIDI settings and, below, the numbers: note,
  * octave, voices, tempo, the second core, the audio load, the version.
  * Controls:
- *   PRESETS   the folio (HERBARIUM, ASTRA, ROSETTA, BALNEA): its oscillator, levels, couplings; on the FX page: the
- *             FX hybrid (fx.c)
- *   KNOB 1..4 the folio's four knobs (TIMBRE, MOTION, RHYTHM, SPACE, or the folio's own meanings), shown only in
- *             the drawing
- *   ALGORITHM the tempo (RHYTHM, the folios' steps and heart); with HOME held: how strongly the couplings act
+ *   PRESETS   the 128 composed sounds (patches.c; their name a moment); MIDI program change the same
+ *   KNOB 1..4 the page's four knobs (the model's own, a module's, the FX's, the filter's), their name a moment
+ *   ALGORITHM the model (21); on the FX page the FX hybrid, on the FILTER page the filter world;
+ *             with HOME held (and on the NETWORK page): the tempo
  *   OCT- / OCT+ the octave (both held 5 s: update mode, main.c); SAVE keeps all of it
  *   GLO       the NETWORK view (BLE MIDI), connected as on HAWK CHUA's BLE MIDI page: KNOB 1 BLE MODE (OFF, DEVICE,
  *             HOST: turning it starts the radio), KNOB 2 SCAN, KNOB 3 the DEVICE, KNOB 4 LINK (connect / disconnect).
@@ -59,6 +58,7 @@ typedef struct {
     uint8_t fx_algo, fx[4];                      /* the FX hybrid and its knobs (v0.1.3) */
     uint8_t fold[4];                             /* the FOLD module (v0.1.4) */
     uint8_t filt_world, filt[4], org[4];         /* the filter and the ORGANISM (v0.1.5) */
+    uint8_t patch;                               /* the composed sound last chosen (v0.1.8) */
 } settings_t;
 
 static void character_load(uint32_t ch)          /* its levels (the knobs then change them) */
@@ -127,6 +127,8 @@ static void settings_boot(void)          /* power-on, before the audio */
         if (n >= (int)__builtin_offsetof(settings_t, fold) + 4)   /* (FOLD: since v0.1.4) */
             for (j = 0; j < 4u; j++)
                 sys.fold[j] = s.fold[j] & 127u;
+        if (n >= (int)__builtin_offsetof(settings_t, patch) + 1)   /* (the composed sound: since v0.1.8) */
+            sys.patch = (uint8_t)(s.patch % NPATCH);
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
             sys.filt_world = (uint8_t)(s.filt_world % NFW);
             for (j = 0; j < 4u; j++) {
@@ -161,6 +163,7 @@ static int settings_save(void)           /* 0 = saved */
         for (j = 0; j < 4u; j++)
             s.fold[j] = sys.fold[j];
         s.filt_world = sys.filt_world;
+        s.patch = sys.patch;
         for (j = 0; j < 4u; j++) {
             s.filt[j] = sys.filt[j];
             s.org[j] = sys.org[j];
@@ -427,17 +430,9 @@ static void ui_input(void)
             }
         }
     }
-    if (sys.page == PAGE_MORPHIC && (d = panel_enc(EN_PRESET)) != 0) {
-        if (ui_mod == MOD_FX) {                  /* the FX page: PRESETS chooses the hybrid */
-            sys.fx_algo = (uint8_t)(((int32_t)sys.fx_algo + d + NFX * 8) % NFX);
-            ui_say(FX_NAME[sys.fx_algo]);
-        } else if (ui_mod == MOD_FILTER) {       /* the FILTER page: PRESETS chooses the world */
-            sys.filt_world = (uint8_t)(((int32_t)sys.filt_world + d + NFW * 8) % NFW);
-            ui_say(FW_NAME[sys.filt_world]);
-        } else {
-            character_load((uint32_t)((int32_t)sys.character + NCHAR * 8 + d) % NCHAR);
-            ui_say(CHARACTERS[sys.character].name);
-        }
+    if (sys.page == PAGE_MORPHIC && (d = panel_enc(EN_PRESET)) != 0) {   /* PRESETS: the 128 composed sounds */
+        patch_apply((uint32_t)((int32_t)sys.patch + (int32_t)NPATCH * 8 + d) % NPATCH);
+        ui_say(PATCHES[sys.patch].name);
     }
     if (sys.page == PAGE_MORPHIC) {              /* the module pages: SELECT through them, or their own buttons */
         static const uint8_t BTN[6][2] = {{B_ENV, MOD_ADSR}, {B_SEQ, MOD_SEQ}, {B_ARP, MOD_ARP}, {B_LFO, MOD_LFO},
@@ -466,11 +461,20 @@ static void ui_input(void)
                 ui_say(knob_name(ui_mod, j));    /* the knob's name, a moment (no number: the drawing shows it) */
             (void)was;
         }
-    if ((d = panel_enc(EN_ALGO)) != 0) {
-        if (home)
-            sys.coupling = (uint8_t)clamp(sys.coupling + d * 2, 0, 127);
-        else
+    if ((d = panel_enc(EN_ALGO)) != 0) {         /* ALGORITHM: the model; on the FX page the hybrid, on the FILTER
+                                                  * page the world; HOME + ALGORITHM: the tempo (v0.1.8) */
+        if (home || sys.page != PAGE_MORPHIC)
             sys.bpm = (uint8_t)clamp(sys.bpm + d, 40, 240);   /* (ARP's light shows the beat) */
+        else if (ui_mod == MOD_FX) {
+            sys.fx_algo = (uint8_t)(((int32_t)sys.fx_algo + d + NFX * 8) % NFX);
+            ui_say(FX_NAME[sys.fx_algo]);
+        } else if (ui_mod == MOD_FILTER) {
+            sys.filt_world = (uint8_t)(((int32_t)sys.filt_world + d + NFW * 8) % NFW);
+            ui_say(FW_NAME[sys.filt_world]);
+        } else {
+            character_load((uint32_t)((int32_t)sys.character + NCHAR * 8 + d) % NCHAR);
+            ui_say(CHARACTERS[sys.character].name);
+        }
     }
     if (pressed & btn_bit(B_OCTDN) && sys.octave > OCT_MIN)
         sys.octave--;

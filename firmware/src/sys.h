@@ -31,6 +31,7 @@ static volatile struct {
     uint8_t filt_world;          /* filter.c: the filter world (FW_*; 0 off; the FILTER page: PRESETS) */
     uint8_t filt[4];             /* filter.c: its four knobs, 0..127 */
     uint8_t org[4];              /* filter.c: ORGANISM FEEDBACK VCM CROSS HARMONIC, 0..127 (the first three 0: off) */
+    uint8_t patch;               /* patches.c: the last composed sound chosen with PRESETS (0..127) */
 } sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 120, .coupling = 100,
          .lvl = {0, 0, 0, 64},
          .adsr = {10, 40, 127, 80}, .vca = {100, 64, 100, 0}, .lfo = {40, 0, 32, 0}, .arp = {0, 60, 0, 80},

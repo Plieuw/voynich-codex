@@ -1049,6 +1049,76 @@ static void filter_tests(void)
     reset();
 }
 
+/* PRESETS: the 128 composed sounds (v0.1.8) */
+static uint64_t patch_passage(int mode, uint32_t n)
+{
+    uint64_t h = 1469598103934665603ull;
+    uint32_t b, i;
+    c1_mode = mode;
+    patch_apply(n);                              /* (before the reset: the FX starts from the sound's own hybrid) */
+    reset();
+    synth_beat = 0;
+    for (b = 0; b < 1500u; b++) {
+        if (b % 40u == 0u)
+            fm1_in.notes ^= 1u << ((b / 40u * 7u) % NKEYS);
+        keys_block();
+        synth_render(buf, CTL);
+        for (i = 0; i < 2u * CTL; i++)
+            h = (h ^ (uint32_t)buf[i]) * 1099511628211ull;
+    }
+    fm1_in.notes = 0;
+    c1_mode = 0;
+    return h;
+}
+static void patch_tests(void)
+{
+    static uint8_t saved[sizeof sys];
+    uint32_t n, sounds = 1, rails = 1, same = 1, names = 1;
+    memcpy(saved, (const void *)&sys, sizeof sys);
+    for (n = 0; n < NPATCH; n++) {
+        uint32_t b, i, rail = 0;
+        int64_t e = 0;
+        names &= PATCHES[n].name && strlen(PATCHES[n].name) >= 3u && strlen(PATCHES[n].name) <= 16u;
+        reset();
+        patch_apply(n);
+        synth_note_on(48, 110, ZONE_ALL);
+        synth_note_on(60, 100, ZONE_ALL);
+        synth_note_on(67, 100, ZONE_ALL);
+        for (b = 0; b < 900u; b++) {
+            synth_render(buf, CTL);
+            for (i = 0; i < 2u * CTL; i++) {
+                e += buf[i] < 0 ? -buf[i] : buf[i];
+                rail += buf[i] >= 32767 || buf[i] <= -32767;
+            }
+        }
+        e /= 900 * 2 * CTL;
+        if (e < 250) {
+            printf("  (%u %s: quiet, %lld)\n", n, PATCHES[n].name, (long long)e);
+            sounds = 0;
+        }
+        if (rail > 900u * CTL / 50u) {
+            printf("  (%u %s: %u at the rail)\n", n, PATCHES[n].name, rail);
+            rails = 0;
+        }
+    }
+    check("PRESETS: 128 sounds, each named", NPATCH == 128u && names);
+    check("PRESETS: every sound plays a C-major chord audibly", sounds);
+    check("PRESETS: every sound under 1 % at the rail", rails);
+    for (n = 3; n < NPATCH; n += 11u) {          /* (twelve across the books) */
+        uint64_t one = patch_passage(0, n), two = patch_passage(1, n);
+        if (one != two)
+            printf("  (%s differs on two cores)\n", PATCHES[n].name);
+        same &= one == two;
+    }
+    check("PRESETS: two cores bit for bit one core's, across the books", same);
+    reset();
+    midi_in(1, 0xC0, 42, 0);
+    run_ms(2);
+    check("MIDI program change 42: the 43rd sound", sys.patch == 42u && sys.character == PATCHES[42].model);
+    memcpy((void *)&sys, saved, sizeof sys);
+    reset();
+}
+
 static void fx_tests(void)
 {
     uint32_t a, ok_range = 1, ok_heard = 1, k;
@@ -1305,6 +1375,7 @@ int main(int argc, char **argv)
     fx_tests();
     osc_model_tests();
     filter_tests();
+    patch_tests();
     c1_jobs = 0;
     c1_mode = 1;
     reset();

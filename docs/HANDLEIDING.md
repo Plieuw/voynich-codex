@@ -19,12 +19,13 @@ De basis is LIMINAL beta 0.2 (het platform, de klankmotor en BLE MIDI). Daarop k
   je hem alleen met de Transporter terug.
 - Update-modus: houd OCT- en OCT+ samen 5 seconden vast.
 
-## De folio's (PRESETS)
+## De folio's (ALGORITHM)
 
 Er zijn vier families, de vier folio's: HERBARIUM, ASTRA, ROSETTA en BALNEA. Elke familie begint met zijn eerste
 model (hieronder beschreven) en heeft sinds v0.1.4 nieuwe modellen erbij, plus de VOYNICH COMPLEX (zie "De
-oscillator-architectuur"). Na het aanzetten speelt **HERBARIUM**, behalve als er iets bewaard is. Met PRESETS blader
-je door alle 21: eerst de vier eerste modellen, dan de nieuwe per familie, als laatste VOYNICH COMPLEX.
+oscillator-architectuur"). Na het aanzetten speelt **HERBARIUM**, behalve als er iets bewaard is. Met **ALGORITHM**
+blader je door alle 21 modellen (sinds v0.1.8; daarvoor was dat PRESETS): eerst de vier eerste modellen, dan de nieuwe
+per familie, als laatste VOYNICH COMPLEX. **PRESETS** kiest een van de 128 samengestelde klanken (zie "PRESETS").
 
 **Elk model heeft vier eigen knoppen** (sinds v0.1.6): er is geen algemeen vibrato, geen RHYTHM-puls, geen
 SPACE-pan en geen koppeling meer, de vier knoppen zijn helemaal van het model. De stemmen staan vanzelf een beetje
@@ -44,7 +45,7 @@ S** bepaalt hoe ver de stralen uit elkaar liggen:
 
 **De sequence van 4 noten.** De oscillator onthoudt de laatste vier noten die jij speelt: op het klavier, via USB,
 TRS of BLE. Daaruit groeit een sequence van vier stappen, één stap
-per 1/8 op het tempo (ALGORITHM). Elke stap moduleert de oscillator:
+per 1/8 op het tempo (HOME + ALGORITHM). Elke stap moduleert de oscillator:
 
 - **interval → spacing**: het interval van die noot boven de laagste van de vier wordt de spacing (prime = 1,
   kwint = 1,5, octaaf = 2, tot twee octaven = 4);
@@ -132,7 +133,7 @@ golfvormen, de vorm zelf verandert:
 is **hard gesynct** aan de eerste, als bloed dat door een vat wordt geperst. Daarna gaat het signaal door **vier
 all-pass-filters** (de vaten), gemengd met het droge signaal. Dat geeft bewegende holtes in de klank.
 
-**Het hart** klopt op het tempo (ALGORITHM): elke tel een lub-dub. Bij elke slag pompt het in de kruismodulatie, rekt
+**Het hart** klopt op het tempo (HOME + ALGORITHM): elke tel een lub-dub. Bij elke slag pompt het in de kruismodulatie, rekt
 het de sync op, schuiven de all-pass-filters mee en zwelt het volume een beetje.
 
 **De knoppen worden het lichaam:**
@@ -200,7 +201,7 @@ komt. EDIT brandt als de pagina open is of als er een fold aan staat.
 ## FILTER (SCL) en ORGANISM (SCL 2×)
 
 **SCL** opent de FILTER-pagina, nog eens SCL de ORGANISM-pagina, nog eens: terug naar de folio. Op de FILTER-pagina
-kies je met **PRESETS** de wereld (de naam staat even onderin). Het filter zit per stem na de oscillator en de FOLD,
+kies je met **ALGORITHM** de wereld (de naam staat even onderin). Het filter zit per stem na de oscillator en de FOLD,
 voor de VCA; COLLECTIVE werkt op de som van alle stemmen.
 
 | Wereld | Folio | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
@@ -224,18 +225,43 @@ filter B, een band-pass op een harmonische van de noot. Het werkt in elke wereld
 Staan FEEDBACK, VCM en CROSS op 0, dan is ORGANISM uit. Elke lus is begrensd. SCL brandt als een van beide pagina's
 open is, of als er een filter of ORGANISM aan staat.
 
+## PRESETS: 128 samengestelde klanken (v0.1.8)
+
+**PRESETS** bladert door 128 klanken; de naam staat even onderin. Een klank zet het model en zijn vier knoppen,
+de ADSR, de VCA, de LFO, de FOLD, de filterwereld en zijn knoppen, ORGANISM en de FX-hybride met zijn knoppen. Het
+octaaf, het tempo, ARP en SEQ blijven zoals ze zijn. Daarna kun je alles verder draaien; SAVE bewaart het.
+**MIDI program change** 0–127 kiest dezelfde klanken. De klanken zijn op elkaar afgesteld in volume (gemeten met een
+akkoord). De RADIX-bassen klinken het best een of twee octaven lager (OCT-).
+
+**HORTUS** (de planten): 1 ROOTED LIGHT, 2 GREEN SPIRAL, 3 SEED VAULT, 4 PALE BLOSSOM, 5 MANDRAKE, 6 FERN CHORUS, 7 THORN GARDEN, 8 LEAF ORACLE, 9 BULB MEMORY, 10 SAP RISING, 11 NIGHTSHADE, 12 VINE SCRIPT, 13 MOSS BELL, 14 HERB ALCHEMY, 15 WILD SORREL, 16 ROOT CANON.
+
+**ASTRA** (de sterren): 17 POLAR DUST, 18 STAR LADDER, 19 ORBIT HYMN, 20 ZODIAC WHEEL, 21 COMET TAIL, 22 DARK MERIDIAN, 23 SATURN RING, 24 NEBULA, 25 PLEIADES, 26 LUNAR TIDE, 27 CELESTIAL ROSE, 28 SIRIUS, 29 EQUINOX, 30 STAR NURSERY, 31 GRAVITY WELL, 32 ASTROLABE.
+
+**ROSA** (de rozetten): 33 NINE ROSETTES, 34 GOLDEN RATIO, 35 MEDALLION, 36 CAUSEWAY, 37 TOWER BELLS, 38 HARMONIC SUN, 39 MIRROR STRING, 40 FRACTAL ROSE, 41 CIRCLE SCRIPT, 42 GEOMETER, 43 SACRED GRID, 44 TWIN CASTLES, 45 ROSE WINDOW, 46 CANON OF 24, 47 SPIRAL DIAL, 48 LATTICE.
+
+**BALNEUM** (de baden): 49 WARM BATHS, 50 GREEN WATERS, 51 PULSE OF LIFE, 52 BLOOD RIVER, 53 NYMPH POOL, 54 TUBE CHOIR, 55 BREATH VESSEL, 56 HEARTSTREAM, 57 SPRING SOURCE, 58 DEEP CISTERN, 59 FLOWING VEINS, 60 SALT BATH, 61 THE MERIDIAN, 62 AQUEDUCT, 63 WOMB OF WATER, 64 SILVER SPRING.
+
+**NEBULA** (vlakken): 65 VELLUM HAZE, 66 INK CLOUD, 67 SLOW CODEX, 68 CIPHER DREAM, 69 QUIET FOLIO, 70 WINTER HERBAL, 71 GOLD LEAF, 72 AMBER MIST, 73 SHADOW TEXT, 74 LOST ALPHABET, 75 MONK HALO, 76 CANDLE SPACE, 77 FOG GARDEN, 78 CRYPT CHOIR, 79 PALIMPSEST, 80 EVENSONG.
+
+**RADIX** (bassen): 81 IRON GALL, 82 ROOT BASS, 83 EARTH TONGUE, 84 BASALT, 85 TAR PIT, 86 DEEP ROOT, 87 STONE HEART, 88 MUD SPRING, 89 CELLAR, 90 OAK GALL, 91 LEAD SEAL, 92 BOG BODY, 93 UNDERTOW, 94 GRAVE MOSS, 95 KILN, 96 OBSIDIAN.
+
+**PLECTRUM** (getokkeld en toetsen): 97 QUILL, 98 SCRIBE, 99 GLASS SEEDS, 100 DEW DROPS, 101 BONE HARP, 102 RAIN ON SLATE, 103 LUTE OF ROOTS, 104 STAR CHIMES, 105 TIN WHISTLE, 106 HAMMERED GOLD, 107 CLOCKWORK, 108 PEBBLE GAME, 109 MUSIC BOX, 110 SILVER NEEDLE, 111 HARPSICHORD, 112 WATER KEYS.
+
+**ALCHEMIA** (ORGANISM, folds, mutaties): 113 THE CIPHER, 114 UNREAD, 115 EVA SCRIPT, 116 CHIMERA, 117 HOMUNCULUS, 118 ALEMBIC, 119 PHILOSOPHER, 120 ELIXIR, 121 SPIRITUS, 122 OUROBOROS, 123 GOLEM, 124 SIGIL, 125 GRIMOIRE, 126 RED LION, 127 QUINTESSENCE, 128 VOYNICH.
+
 ## Bediening
 
 | Knop | Wat |
 | --- | --- |
 | Toetsen | spelen: een gewoon klavier (27 toetsen) |
 | OCT- / OCT+ | octaaf (-3 .. +3) |
-| PRESETS | het model (21: de vier folio's, hun nieuwe modellen, VOYNICH COMPLEX); op de FX-pagina de FX-hybride, op de FILTER-pagina de filterwereld |
+| PRESETS | een van de 128 samengestelde klanken (de naam staat even onderin); ook via MIDI program change 0–127 |
 | SELECT | bladert door de pagina's: FOLIO, ADSR, VCA, SEQ, ARP, LFO, FX, FOLD, FILTER, ORGANISM |
 | ENV / SEQ / ARP / LFO / FX / EDIT | opent die pagina direct (EDIT: FOLD); nog eens drukken: terug naar de folio |
 | SCL | FILTER, nog eens ORGANISM, nog eens terug naar de folio |
 | KNOB 1 .. 4 | de vier knoppen van de pagina die openstaat (je ziet ze alleen in de tekening) |
-| ALGORITHM | tempo, 40 .. 240 BPM (RHYTHM, de stappen van HERBARIUM, het hart van BALNEA, PLUCK van ROSETTA) |
+| ALGORITHM | het model (21); op de FX-pagina de FX-hybride, op de FILTER-pagina de filterwereld |
+| HOME + ALGORITHM | tempo, 40 .. 240 BPM (de stappen van HERBARIUM, het hart van BALNEA, PLUCK van ROSETTA, ARP, SEQ, FX) |
 | SAVE | bewaart octaaf, model, alle knoppen (ook van de modules, de FX, de FOLD, het filter en ORGANISM), de FX-hybride, de filterwereld en het tempo |
 | GLO | 1× BLE MIDI (NETWORK), 2× terug |
 | MASTER | volume |
@@ -265,7 +291,7 @@ van de afvoer). De stemmen zijn figuren die staan waar hun envelope nu is.
 
 | Knop | Wat |
 | --- | --- |
-| KNOB 1 LEVEL | het volume (de opening van de pot); 100 is normaal |
+| KNOB 1 LEVEL | het volume (de opening van de pot); 100 is normaal, daarboven tot 4× (sinds v0.1.8) |
 | KNOB 2 CURVE | hoe de envelope het volume opent: 0 log (vol vanaf het begin), 64 lineair, 127 exp (traag, dan snel); de vorm van de pot |
 | KNOB 3 VELO | hoeveel de aanslag uitmaakt (0: elke noot even hard) |
 | KNOB 4 DRIVE | verzadiging: de klank loopt over, warm en vol in plaats van hard te clippen |
@@ -318,7 +344,7 @@ de middelste hun klok. De verbindingen lichten op met de LFO's.
 ## FX: de atlas (FX-knop)
 
 Eén FX-hybride tegelijk, zoals een algoritme op de Ensoniq DP/4: elk combineert een paar DSP-blokken die allemaal één
-gedeelde delay-buffer gebruiken (0,9 s stereo). Met PRESETS kies je op de FX-pagina de hybride, met KNOB 1–3 stel je
+gedeelde delay-buffer gebruiken (0,9 s stereo). Met ALGORITHM kies je op de FX-pagina de hybride, met KNOB 1–3 stel je
 hem in en KNOB 4 is steeds MIX (droog → nat). Elke knop glijdt mee zonder sprongen. Wissel je van hybride, dan dooft
 het effect even uit, wordt het geheugen schoongemaakt en komt het nieuwe effect op (samen zo'n 60 ms). Elke hybride
 is ongeveer even luid als het droge signaal.
@@ -390,6 +416,10 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **Nieuw in v0.1.8**: PRESETS met 128 samengestelde klanken (ook via MIDI program change), ALGORITHM kiest het model
+  (op de FX-pagina de hybride, op de FILTER-pagina de wereld), het tempo op HOME + ALGORITHM, VCA LEVEL tot 4×. Op de
+  computer getest: elke klank klinkt met een akkoord, geen klank zit aan de grens, twee cores gelijk. Alleen gemeten,
+  niet beluisterd: of de klanken mooi zijn moet je horen.
 - **Nieuw in v0.1.7**: het scherm als het manuscript (perkament, inkt, groene en blauwe was). Alleen op de computer
   bekeken. Het tekenen kost op de FM-1 meer tijd (elke lijn twee keer, de was rij voor rij): let in DIAG op UI MAX.
   Het geluid loopt apart en merkt daar niets van.

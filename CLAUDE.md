@@ -50,6 +50,11 @@ lines) gets them back. Before anything goes onto an FM-1:
 - Every model owns its four knobs (the user, 8 Dec; v0.1.6): no couplings, vibrato, RHYTHM gate or SPACE pan for any;
   character_t kn[4] names them; turning a knob shows its name a moment (ui.c knob_name: models, MOD_KNOB, FX_KNOB,
   FW_KNOB), never a number. HERBARIUM: REACH WIND SEQ DEPTH STEP RATE; ASTRA: + SERIES SUB; ROSETTA: + DECAY.
+- PRESETS (the user, 8 Dec; v0.1.8): 128 composed sounds, `patches.c` / `patches.h` (written by tools/gen_patches.py:
+  eight books of 16, fixed seed; levelled with `--levels` from tests/patch_levels.c, target ~1800 mean |x|; VCA LEVEL
+  above 100 boosts up to 4 x). A sound sets model, knobs, ADSR, VCA, LFO, FOLD, filter, ORGANISM, FX; not ARP, SEQ,
+  tempo, octave. MIDI program change the same. ALGORITHM: the model (FX page: the hybrid; FILTER page: the world);
+  HOME + ALGORITHM: the tempo. Tests: patch_tests().
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.
