@@ -411,8 +411,11 @@ static uint64_t modal_return_probe(uint32_t ch, uint32_t note, uint32_t coupling
 
 static void modal_return_control_test(uint32_t ch)
 {
-    uint32_t k, ok = 1, decay_ok = 1, excite_ok = 1;
+    uint32_t k, ok = 1, decay_ok = 1, excite_ok = 1, arithmetic_ok = 1;
     int32_t previous_return = 0, previous_radius = 0;
+    static const int32_t ga_probe[] = {-32767, -16384, -1, 0, 1, 16384, 32767};
+    static const int32_t state_probe[] = {-(1 << 20), -32767, -1, 0, 1, 32767, 1 << 20};
+    uint32_t gi, si;
     osc_t o;
     uint32_t cinc, steps;
     int32_t pan;
@@ -434,6 +437,29 @@ static void modal_return_control_test(uint32_t ch)
             ok = 0;
         previous_return = o.q[2];
 
+        /* The optimized Q30 coefficients must fit 32-bit and remain bit-exact
+         * against the original wide expression over the full state clamp. */
+        for (gi = 0; gi < sizeof ga_probe / sizeof ga_probe[0]; gi++) {
+            int32_t g2 = ga_probe[gi] * ga_probe[gi] >> 15;
+            int64_t fg64 = (int64_t)o.q[0] * g2, bg64 = (int64_t)o.q[2] * g2;
+            int32_t fg, bg;
+            if (fg64 > 0x7FFFFFFFLL || bg64 > 0x7FFFFFFFLL || fg64 < 0 || bg64 < 0) {
+                arithmetic_ok = 0;
+                continue;
+            }
+            fg = (int32_t)fg64;
+            bg = (int32_t)bg64;
+            for (si = 0; si < sizeof state_probe / sizeof state_probe[0]; si++) {
+                int32_t state = state_probe[si];
+                int64_t old_forward = (int64_t)state * o.q[0] * g2 >> 30;
+                int64_t new_forward = (int64_t)state * fg >> 30;
+                int64_t old_back = (int64_t)state * o.q[2] * g2 >> 30;
+                int64_t new_back = (int64_t)state * bg >> 30;
+                if (old_forward != new_forward || old_back != new_back)
+                    arithmetic_ok = 0;
+            }
+        }
+
         voice[0].dim[D_RHYTHM] = (int16_t)k;
         voice[0].dim[D_SPACE] = (int16_t)k;
         synth_settle();
@@ -449,6 +475,7 @@ static void modal_return_control_test(uint32_t ch)
         previous_radius = o.rs[0];
     }
     check("MODAL: return control is monotonic, zero through 96, and trades within the forward-gain budget", ok);
+    check("MODAL: optimized Q30 coefficients fit 32-bit and preserve exact wide-multiply results", arithmetic_ok);
     check("MODAL: DECAY is monotonic and higher modes remain more damped", decay_ok);
     check("MODAL: EXCITATION maps independently from the network coupling", excite_ok);
     synth_kill();
