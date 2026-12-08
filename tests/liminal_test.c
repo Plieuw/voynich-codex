@@ -370,7 +370,7 @@ static uint64_t modal_probe(uint32_t ch, uint32_t note, uint32_t structure, uint
 }
 
 /* Exercise the actual delayed return path and record bounded state/output metrics. */
-static uint64_t modal_return_probe(uint32_t ch, uint32_t coupling,
+static uint64_t modal_return_probe(uint32_t ch, uint32_t note, uint32_t coupling,
                                    uint32_t *return_peak, uint32_t *state_peak,
                                    uint32_t *output_peak, uint32_t *rails)
 {
@@ -385,7 +385,7 @@ static uint64_t modal_return_probe(uint32_t ch, uint32_t coupling,
     sys.lvl[1] = (uint8_t)coupling;
     sys.lvl[2] = 96;
     sys.lvl[3] = 110;
-    synth_note_on(60, 127, ZONE_ALL);
+    synth_note_on(note, 127, ZONE_ALL);
     for (b = 0; b < 256u; b++) {
         synth_render(buf, CTL);
         {
@@ -605,15 +605,18 @@ static void folio_tests(void)
         model_switch_tests(ch);
         modal_return_control_test(ch);
         {
-            uint32_t r0, s0, p0, z0, r1, s1, p1, z1;
-            uint64_t base = modal_return_probe(ch, 96, &r0, &s0, &p0, &z0);
-            uint64_t linked = modal_return_probe(ch, 127, &r1, &s1, &p1, &z1);
-            printf("  (MODAL return probe: state %u, return %u, output %u, rails %u; baseline/linked hashes %016llx/%016llx)\n",
-                   s1, r1, p1, z1, (unsigned long long)base, (unsigned long long)linked);
-            check("MODAL: delayed return is exercised, repeatable baseline differs, and state/output remain bounded",
+            uint32_t r0, s0, p0, z0, r1, s1, p1, z1, r2, s2, p2, z2;
+            uint64_t base = modal_return_probe(ch, 60, 96, &r0, &s0, &p0, &z0);
+            uint64_t linked = modal_return_probe(ch, 60, 127, &r1, &s1, &p1, &z1);
+            uint64_t ceiling = modal_return_probe(ch, 108, 127, &r2, &s2, &p2, &z2);
+            printf("  (MODAL return probe: state %u, return %u, output %u, rails %u; ceiling-note return %u; hashes %016llx/%016llx)\n",
+                   s1, r1, p1, z1, r2, (unsigned long long)base, (unsigned long long)linked);
+            check("MODAL: delayed return is exercised, differs from baseline, and state/output remain bounded",
                   base != 0u && linked != 0u && base != linked && r1 > 0u &&
                   s0 <= (1u << 20) && s1 <= (1u << 20) &&
                   p0 < 32767u && p1 < 32767u && z0 == 0u && z1 == 0u);
+            check("MODAL: return state clears when the eighth mode is above its frequency ceiling",
+                  r2 == 0u && s2 <= (1u << 20) && p2 < 32767u && z2 == 0u);
         }
     }
     {   /* HERBARIUM: the sequence grows from what is played and steps on the tempo */
