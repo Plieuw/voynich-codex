@@ -184,6 +184,8 @@ int main(int argc, char **argv)
             pl_n = 3; pl_held[0] = 60; pl_held[1] = 64; pl_held[2] = 79; pl_on = 64;
             sys.arp[0] = m == MOD_ARP ? 40 : 0;
             sys.fold[0] = m == MOD_FOLD ? 60 : 0;   /* (FOLD: a buchla-like fold) */
+            sys.filt_world = m == MOD_FILTER ? 1 : 0;   /* (FILTER: LIVING; ORGANISM: all three on) */
+            sys.org[0] = sys.org[1] = sys.org[2] = m == MOD_ORGAN ? 90 : 0;
             sys.fold[1] = m == MOD_FOLD ? 50 : 30;
             synth_note_on(48, 100, ZONE_ALL);
             synth_note_on(64, 60, ZONE_ALL);
@@ -210,6 +212,22 @@ int main(int argc, char **argv)
                 shot(dir, name, 1);
             }
             sys.fx_algo = 0;
+        }
+        {   /* the FILTER page: each world */
+            uint32_t w;
+            ui_mod = MOD_FILTER;
+            for (w = 0; w < NFW; w++) {
+                char name[40];
+                sys.filt_world = (uint8_t)w;
+                synth_kill();
+                synth_note_on(57, 110, ZONE_ALL);
+                synth_note_on(64, 110, ZONE_ALL);
+                run_ms(300);
+                snprintf(name, sizeof name, "5%u_filter_%u", w, w);
+                shot(dir, name, 1);
+            }
+            sys.filt_world = 0;
+            sys.org[0] = sys.org[1] = sys.org[2] = 0;
         }
         ui_mod = MOD_OSC;
         pl_n = 0; pl_on = KB_SILENT;

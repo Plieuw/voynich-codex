@@ -925,6 +925,8 @@ static void folio_scene(uint32_t t)
     case MOD_LFO: mod_lfo(t); return;
     case MOD_FX: fx_scene(t); return;
     case MOD_FOLD: mod_fold(t); return;
+    case MOD_FILTER: filt_scene(t); return;
+    case MOD_ORGAN: mod_organ(t); return;
     default: break;
     }
     if (fu_model_scene(CHARACTERS[sys.character % NCHAR].osc, t))

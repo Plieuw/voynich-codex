@@ -198,6 +198,9 @@ typedef struct {
     int32_t bloom;                               /* BLOOM / CHEBYSHEV: the bloom, opened at each note, Q15 */
     uint16_t tw[3];                              /* TUBE NETWORK: the three tubes' write places */
     int32_t fold_x0, fold_fb;                    /* the FOLD module: ADAA's last in, the last out */
+    int32_t fl[16];                              /* filter.c: the filters' state ([12]: the last out, [13]: the FM) */
+    uint32_t fph;                                /* filter.c: FORMANT's wandering */
+    uint16_t pw;                                 /* filter.c: PIPE's write place */
 } voice_t;
 static voice_t voice[NVOICE];
 static uint32_t voice_clock;
@@ -215,6 +218,7 @@ static struct {
     int32_t lfo_val[4];                          /* LFO: the four LFOs now, Q15 (the drawing shows them too) */
     uint32_t fold_type;                          /* FOLD: the type (FOLD_*, 0: none), drive Q8, bias, mix Q15 */
     int32_t fold_g, fold_bias, fold_mix;
+    uint32_t filt_world;                         /* filter.c: the world (FW_*) */
     int32_t herb_spacing, herb_accent;           /* HERBARIUM: the sequence's step now: spacing Q12, accent Q15 */
     int32_t herb_slot;                           /* HERBARIUM: which of herb_mem sounds now (-1: none yet; the screen) */
     int32_t heart;                               /* BALNEA: the heart now (lub-dub on the beat), 0..32767 */
@@ -327,6 +331,7 @@ static uint32_t rosetta_pos(int32_t lvl) { return 1u + (uint32_t)clamp(lvl, 0, 1
 
 #include "dsp_prim.h"                            /* (the shared small functions: phases, folds, Chebyshev) */
 #include "osc_models.c"                          /* (the seventeen models of 7 Dec) */
+#include "filter.c"                              /* (the filter's five worlds and the ORGANISM, 8 Dec) */
 
 static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint32_t *steps)
 {
@@ -526,8 +531,10 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
     uint32_t i, cinc, steps, bph = blk.beat0;
     int32_t pan, g = 128 - blk.vca_velo * (127 - (int32_t)v->vel) / 127;   /* (VELO 0: every note the same) */
     osc_t o;
+    filt_t fi;
     voice_block(v, &cinc, &pan, &steps);
     osc_setup(v, &o, &cinc, &pan, &steps);
+    filter_setup(v, &fi);
     for (i = 0; i < n; i++) {
         int32_t c, a, gt;
         if (v->stage == ST_ATK) {                /* ADSR: up to the top ... */
@@ -553,13 +560,15 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
                 break;
             }
         }
-        c = osc_sample(v, &o, cinc, i);
+        c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i);   /* (ORGANISM's
+                                                  * feedback in the frequency) */
         if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
             int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
             f = clamp(f, -32767, 32767);
             v->fold_fb = f;
             c += (f - c) * blk.fold_mix >> 15;
         }
+        c = filter_voice(v, &fi, c, &v->fl[13]);  /* the filter (and the ORGANISM round it) */
         gt = 32767;
         bph += blk.beat_inc;
         if (steps)                               /* RHYTHM: on for the first half of each step of the shared beat */
@@ -649,6 +658,7 @@ static void synth_settle(void)
     blk.vca_curve = (int32_t)(sys.vca[1] & 127u) - 64;
     blk.vca_velo = sys.vca[2] & 127u;
     pr_zero = (int32_t)(sys.master_q12 >> 15);   /* (always 0: dsp_prim.h PR_OPAQUE) */
+    blk.filt_world = sys.filt_world < NFW ? sys.filt_world : 0u;
     blk.fold_type = (sys.fold[0] & 127u) * 11u / 128u;   /* (dsp_prim.h: FOLD_OFF .. FOLD_FEEDBACK) */
     blk.fold_g = 256 + (int32_t)(sys.fold[1] & 127u) * 28;   /* DRIVE: 1 .. ~15 x */
     blk.fold_bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
@@ -725,6 +735,7 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
             for (j = 0; j < BODY_AP; j++)
                 v->apx[j] = v->apy[j] = 0;
             model_clear(v);
+            filter_clear(v);
         }
         model_strike(v);                         /* (the new models: the bloom opens, the string is struck) */
         for (j = 0; j < STR_MODES; j++)          /* (ROSETTA: every note strikes the string) */
@@ -775,7 +786,9 @@ static void synth_kill(void)                     /* (tests) silence at once */
         for (j = 0; j < BODY_AP; j++)
             voice[k].apx[j] = voice[k].apy[j] = 0;
         model_clear(&voice[k]);
+        filter_clear(&voice[k]);
     }
+    filter_reset();
     for (j = 0; j < CTL; j++)
         xbus[j] = 0;
     herb_n = herb_w = 0;                         /* (HERBARIUM's sequence: empty again) */
@@ -838,6 +851,7 @@ static void synth_render(int32_t *out, uint32_t n)
     }
     for (i = 0; i < n; i++)                      /* (the voices' sum for the next block: CROSS-MOD, CROSS FOLD) */
         xbus[i] = clamp((l[i] + r[i]) >> 2, -32767, 32767);
+    filter_collective(l, r, n);                  /* (COLLECTIVE RESONANCE: the shared field, core 0) */
     fx_block(l, r, n);                           /* the FX (core 0, after both cores' voices) */
     {
         int32_t m = sys.master_q12 * (int32_t)(sys.vca[0] & 127u) / 100;   /* VCA LEVEL: 100 is as it was */

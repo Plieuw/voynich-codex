@@ -41,6 +41,12 @@ lines) gets them back. Before anything goes onto an FM-1:
   the model's (no vibrato, gate or pan). ROSETTA CROSS-MOD and CROSS FOLD read xbus, the last block's sum (written on
   core 0 after the voices: two cores stay equal). FOLD module: sys.fold, page MOD_FOLD on EDIT, applied per voice
   after the oscillator. Drawings: `folio_models_ui.c`. Tests: osc_model_tests() (SURVEY=1 prints the levels).
+- Hardware: v0.1.4 runs on an FM-1 (the user, 8 Dec), the first confirmed; CPU per model not measured.
+- The filter and the ORGANISM (the user's design, 8 Dec; v0.1.5): `filter.c`. Five worlds (sys.filt_world, sys.filt):
+  LIVING (Simper SVF), PIPE (two combs, lines in .pool), CASCADE (four one-poles), FORMANT (three SVF band-passes),
+  per voice after the FOLD; COLLECTIVE on the sum (core 0, before the FX). ORGANISM (sys.org): filter B (Chamberlin
+  band-pass at a harmonic), VCM, A <-> B, the filtered sound back into the oscillator's increment (voice fl[13]) and
+  the filters. Pages MOD_FILTER, MOD_ORGAN on SCL; PRESETS picks the world. Tests: filter_tests().
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.

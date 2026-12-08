@@ -900,6 +900,111 @@ static void osc_model_tests(void)
     }
 }
 
+/* the filter's five worlds and the ORGANISM (v0.1.5) */
+static int64_t ft_bright(uint32_t ch, uint32_t blocks)   /* (a held C4 on a folio: its brightness, its level) */
+{
+    int64_t b;
+    folio_start(ch, CHARACTERS[ch].lvl[0], CHARACTERS[ch].lvl[1]);
+    folio_window(60);
+    b = folio_window(blocks);
+    return b;
+}
+static void filter_tests(void)
+{
+    uint32_t w, k, ok_sound = 1, ok_rail = 1, ok_change = 1, ch;
+    uint64_t h0;
+    uint8_t kn[4] = {64, 64, 64, 64}, save[4];
+    memcpy(save, (const void *)sys.filt, 4);
+    for (ch = 0; ch < NCHAR && CHARACTERS[ch].osc != OSC_COMPLEX; ch++) {}   /* (a bright source) */
+    mt_play(ch, CHARACTERS[ch].lvl, 60, 200);
+    h0 = mt_hash;
+    for (w = 1; w < NFW; w++) {
+        static const uint8_t SET[4][4] = {{0, 0, 0, 0}, {127, 127, 127, 127}, {90, 30, 0, 40}, {20, 120, 64, 100}};
+        uint32_t s2;
+        sys.filt_world = (uint8_t)w;
+        for (s2 = 0; s2 < 4u; s2++) {
+            int64_t r;
+            memcpy((void *)sys.filt, SET[s2], 4);
+            r = mt_play(ch, CHARACTERS[ch].lvl, 60, 200);
+            if (r < 40 && !(w == FW_LIVING && s2 == 0u) && !(w == FW_CASCADE && s2 == 0u)) {   /* (closed: may be quiet) */
+                printf("  (%s set %u: silent %lld)\n", FW_NAME[w], s2, (long long)r);
+                ok_sound = 0;
+            }
+            if (mt_rail > 200u * CTL / 25u) {
+                printf("  (%s set %u: %u at the rail)\n", FW_NAME[w], s2, mt_rail);
+                ok_rail = 0;
+            }
+            if (s2 == 2u && mt_hash == h0)
+                ok_change = 0;
+        }
+    }
+    check("FILTER: every world sounds over its knobs (closed low-passes aside)", ok_sound);
+    check("FILTER: every world under 4 % at the rail", ok_rail);
+    check("FILTER: every world changes the sound", ok_change);
+    {   /* LIVING: the cutoff darkens; high-pass brighter than low-pass */
+        int64_t lo, hi, hp;
+        sys.filt_world = FW_LIVING;
+        sys.filt[1] = 20; sys.filt[3] = 0;
+        sys.filt[0] = 30; sys.filt[2] = 0;
+        lo = ft_bright(ch, 200); folio_end();
+        sys.filt[0] = 120;
+        hi = ft_bright(ch, 200); folio_end();
+        sys.filt[0] = 70; sys.filt[2] = 127;
+        hp = ft_bright(ch, 200); folio_end();
+        sys.filt[2] = 0;
+        {
+            int64_t lp70;
+            lp70 = ft_bright(ch, 200); folio_end();
+            check("FILTER LIVING: a low cutoff darker than a high one; high-pass brighter than low-pass", lo < hi && hp > lp70);
+        }
+    }
+    {   /* FORMANT: A and I different vowels */
+        uint64_t ha;
+        sys.filt_world = FW_FORMANT;
+        sys.filt[0] = 0; sys.filt[2] = 0;
+        mt_play(ch, CHARACTERS[ch].lvl, 48, 200);
+        ha = mt_hash;
+        sys.filt[0] = 64;
+        mt_play(ch, CHARACTERS[ch].lvl, 48, 200);
+        check("FILTER FORMANT: A and I differ", ha != mt_hash);
+    }
+    sys.filt_world = 0;
+    memcpy((void *)sys.filt, save, 4);
+    {   /* ORGANISM: each knob changes the sound, the loops stay bounded, with every world and on every model */
+        uint32_t ok = 1, inr = 1, snd = 1;
+        uint64_t hb;
+        mt_play(ch, CHARACTERS[ch].lvl, 60, 150);
+        hb = mt_hash;
+        for (k = 0; k < 3u; k++) {
+            sys.org[k] = 100;
+            mt_play(ch, CHARACTERS[ch].lvl, 60, 150);
+            ok &= mt_hash != hb;
+            sys.org[k] = 0;
+        }
+        check("ORGANISM: FEEDBACK, VCM and CROSS each change the sound", ok);
+        sys.org[0] = sys.org[1] = sys.org[2] = 127;
+        sys.org[3] = 127;
+        for (w = 0; w < NFW; w++) {
+            uint32_t c2;
+            sys.filt_world = (uint8_t)w;
+            for (c2 = 0; c2 < NCHAR; c2 += 3u) {
+                int64_t r = mt_play(c2, CHARACTERS[c2].lvl, 36 + c2 * 2u, 120);
+                inr &= mt_rail < 120u * CTL / 10u;
+                if (r < 40) {
+                    printf("  (ORGANISM full, %s, %s: %lld)\n", FW_NAME[w], CHARACTERS[c2].name, (long long)r);
+                    snd = 0;
+                }
+            }
+        }
+        sys.filt_world = 0;
+        sys.org[0] = sys.org[1] = sys.org[2] = 0;
+        sys.org[3] = 40;
+        check("ORGANISM: all on, every world, models across the list: bounded (under 10 % at the rail)", inr);
+        check("ORGANISM: all on: still sounding", snd);
+    }
+    reset();
+}
+
 static void fx_tests(void)
 {
     uint32_t a, ok_range = 1, ok_heard = 1, k;
@@ -1140,10 +1245,12 @@ int main(int argc, char **argv)
             sys.fx_algo = (uint8_t)(1u + ch * 2u % (NFX - 1u));   /* (and an FX each) */
             sys.fold[0] = (uint8_t)(12u + ch * 12u % 120u);   /* (and a FOLD each, from v0.1.4) */
             sys.fold[1] = 70;
+            sys.filt_world = (uint8_t)(ch % NFW);       /* (and a filter world, the ORGANISM on half of them, v0.1.5) */
+            sys.org[0] = sys.org[1] = sys.org[2] = (uint8_t)(ch & 1u ? 90u : 0u);
             one = passage(0, ch); two = passage(1, ch); thr = passage(2, ch);
             same &= one == two && one == thr;
         }
-        sys.lfo[1] = 0; sys.arp[0] = 0; sys.vca[3] = 0; sys.fx_algo = 0; sys.fold[0] = 0; sys.fold[1] = 30;
+        sys.lfo[1] = 0; sys.arp[0] = 0; sys.vca[3] = 0; sys.fx_algo = 0; sys.fold[0] = 0; sys.fold[1] = 30; sys.filt_world = 0; sys.org[0] = sys.org[1] = sys.org[2] = 0;
         reset();
         check("every folio with LFO, ARP, DRIVE and an FX on: two cores bit for bit one core's", same);
     }
@@ -1153,6 +1260,7 @@ int main(int argc, char **argv)
     module_tests();
     fx_tests();
     osc_model_tests();
+    filter_tests();
     c1_jobs = 0;
     c1_mode = 1;
     reset();

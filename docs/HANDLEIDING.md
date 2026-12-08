@@ -191,15 +191,43 @@ CROSS FOLD is het experiment uit de architectuur: de som van de stemmen (het vor
 van elke stem. De tekening is een rank: de foldcurve van in naar uit, onderin de golf die erin gaat, bovenin wat eruit
 komt. EDIT brandt als de pagina open is of als er een fold aan staat.
 
+## FILTER (SCL) en ORGANISM (SCL 2×)
+
+**SCL** opent de FILTER-pagina, nog eens SCL de ORGANISM-pagina, nog eens: terug naar de folio. Op de FILTER-pagina
+kies je met **PRESETS** de wereld (de naam staat even onderin). Het filter zit per stem na de oscillator en de FOLD,
+voor de VCA; COLLECTIVE werkt op de som van alle stemmen.
+
+| Wereld | Folio | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
+| --- | --- | --- | --- | --- | --- |
+| LIVING FILTER: state-variable filter (low-, band-, high-pass) | f75r | CUTOFF (de stroming) | RESONANCE (de waterdruk; bovenaan gaat het bassin zingen) | MODE (LP → BP → HP) | ENV (de ADSR opent hem, tot 4 octaven) |
+| PIPE RESONATOR: twee buizen (combfilters), een kwint uit elkaar, volgen de noot | f82v | TUNE (−2 .. +2 octaven) | FEEDBACK (64: geen; lager: hol, negatief; hoger: ringend) | COUPLING (buis in buis) | DAMP (hoe donker de reflecties) |
+| CASCADING FILTER: vier reservoirs in serie | f79r | CUTOFF | SPREAD (de trappen uit elkaar, tot een octaaf per trap) | ENV | ORDER (1 .. 4 trappen, glijdend) |
+| ORGANIC FORMANT: drie band-passes op de formanten van een klinker | f76v | VOWEL (A E I O U) | SIZE (de formanten verschoven, 0,6 .. 1,6×) | MOTION (de klinker dwaalt, per stem anders) | Q |
+| COLLECTIVE RESONANCE: één gedeeld veld; elke stem een resonator op een harmonische van zijn noot, in een ring gekoppeld | f84r | HARMONIC (1 2 3 4 5 6 8) | RESONANCE | COUPLING | MIX |
+
+**ORGANISM** maakt oscillator en filter één lichaam. Naast het filter van de wereld (filter A) is er per stem een
+filter B, een band-pass op een harmonische van de noot. Het werkt in elke wereld, ook bij FILTER OFF.
+
+| Knop | Wat |
+| --- | --- |
+| KNOB 1 FEEDBACK | een deel van het gefilterde geluid gaat terug naar de bron: in de frequentie van de oscillator (FM) en in de ingang van de filters. Bij HERBARIUM en ASTRA alleen in de filters (hun fasen zijn van henzelf) |
+| KNOB 2 VCM | de oscillator stuurt de frequentie van B op audiosnelheid en vermenigvuldigt de ingang van B |
+| KNOB 3 CROSS | A ⇄ B: B gaat in de ingang van A, A beweegt de frequentie van B |
+| KNOB 4 HARMONIC | B op harmonische 1 .. 8 van de noot |
+
+Staan FEEDBACK, VCM en CROSS op 0, dan is ORGANISM uit. Elke lus is begrensd. SCL brandt als een van beide pagina's
+open is, of als er een filter of ORGANISM aan staat.
+
 ## Bediening
 
 | Knop | Wat |
 | --- | --- |
 | Toetsen | spelen: een gewoon klavier (27 toetsen) |
 | OCT- / OCT+ | octaaf (-3 .. +3) |
-| PRESETS | het model (21: de vier folio's, hun nieuwe modellen, VOYNICH COMPLEX); op de FX-pagina: de FX-hybride |
-| SELECT | bladert door de pagina's: FOLIO, ADSR, VCA, SEQ, ARP, LFO, FX, FOLD |
+| PRESETS | het model (21: de vier folio's, hun nieuwe modellen, VOYNICH COMPLEX); op de FX-pagina de FX-hybride, op de FILTER-pagina de filterwereld |
+| SELECT | bladert door de pagina's: FOLIO, ADSR, VCA, SEQ, ARP, LFO, FX, FOLD, FILTER, ORGANISM |
 | ENV / SEQ / ARP / LFO / FX / EDIT | opent die pagina direct (EDIT: FOLD); nog eens drukken: terug naar de folio |
+| SCL | FILTER, nog eens ORGANISM, nog eens terug naar de folio |
 | KNOB 1 .. 4 | de vier knoppen van de pagina die openstaat (je ziet ze alleen in de tekening) |
 | ALGORITHM | tempo, 40 .. 240 BPM (RHYTHM, de stappen van HERBARIUM, het hart van BALNEA, PLUCK van ROSETTA) |
 | HOME + ALGORITHM | hoe sterk de koppelingen van de folio werken (bijvoorbeeld: hoge noten helderder) |
@@ -353,6 +381,12 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **Nieuw in v0.1.5**: het filter (vijf werelden) en ORGANISM, met hun tekeningen. Op de computer getest: elke wereld
+  klinkt over zijn knoppen en blijft binnen bereik, LIVING wordt donkerder bij een lage cutoff en HP is helderder dan LP,
+  FORMANT maakt andere klinkers, elke ORGANISM-knop verandert de klank, alles tegelijk op vol blijft begrensd in elke
+  wereld, en twee cores blijven gelijk. **Niet op de FM-1 getest**, en alleen gemeten, niet beluisterd. Let op de CPU
+  bij FORMANT (drie filters per stem) en met ORGANISM aan.
+- **v0.1.4 draait op een FM-1** (8 december, bevestigd door de gebruiker), de eerste die op het apparaat bevestigd is.
 - **Nieuw in v0.1.4**: de oscillator-architectuur: 17 nieuwe modellen, de FOLD-module (tien folds) en hun
   tekeningen. Op de computer getest: elk model klinkt bij alle knopstanden en bij lage en hoge noten, blijft binnen
   bereik, zit in de buurt van de andere qua volume, elke knop verandert de klank, elke fold klinkt anders, ADAA is

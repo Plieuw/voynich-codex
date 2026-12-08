@@ -58,6 +58,7 @@ typedef struct {
     uint8_t mods[20];                            /* ADSR VCA SEQ ARP LFO, 4 each (v0.1.2; saved before: the defaults) */
     uint8_t fx_algo, fx[4];                      /* the FX hybrid and its knobs (v0.1.3) */
     uint8_t fold[4];                             /* the FOLD module (v0.1.4) */
+    uint8_t filt_world, filt[4], org[4];         /* the filter and the ORGANISM (v0.1.5) */
 } settings_t;
 
 static void character_load(uint32_t ch)          /* its levels (the knobs then change them) */
@@ -73,13 +74,15 @@ static void character_load(uint32_t ch)          /* its levels (the knobs then c
 
 /* the module pages (VOYNICH CODEX): the folio (OSC), ADSR, VCA, SEQ, ARP, LFO. SELECT turns through them; ENV,
  * SEQ, ARP, LFO open theirs (again: back to the folio). The four knobs act on the page open */
-enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, NMOD };   /* (FOLD: v0.1.4, EDIT) */
-static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD"};
+enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, MOD_FILTER, MOD_ORGAN, NMOD };
+/* (FOLD: v0.1.4, EDIT; FILTER and ORGANISM: v0.1.5, SCL) */
+static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD", "FILTER", "ORGANISM"};
 static uint8_t ui_mod;
 static volatile uint8_t *mod_knobs(uint32_t m)
 {
     return m == MOD_ADSR ? sys.adsr : m == MOD_VCA ? sys.vca : m == MOD_SEQ ? sys.seq : m == MOD_ARP ? sys.arp :
-           m == MOD_LFO ? sys.lfo : m == MOD_FX ? sys.fx : m == MOD_FOLD ? sys.fold : sys.lvl;
+           m == MOD_LFO ? sys.lfo : m == MOD_FX ? sys.fx : m == MOD_FOLD ? sys.fold : m == MOD_FILTER ? sys.filt :
+           m == MOD_ORGAN ? sys.org : sys.lvl;
 }
 
 static void settings_boot(void)          /* power-on, before the audio */
@@ -114,6 +117,13 @@ static void settings_boot(void)          /* power-on, before the audio */
         if (n >= (int)__builtin_offsetof(settings_t, fold) + 4)   /* (FOLD: since v0.1.4) */
             for (j = 0; j < 4u; j++)
                 sys.fold[j] = s.fold[j] & 127u;
+        if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
+            sys.filt_world = (uint8_t)(s.filt_world % NFW);
+            for (j = 0; j < 4u; j++) {
+                sys.filt[j] = s.filt[j] & 127u;
+                sys.org[j] = s.org[j] & 127u;
+            }
+        }
     }
     }
 }
@@ -140,6 +150,11 @@ static int settings_save(void)           /* 0 = saved */
             s.fx[j] = sys.fx[j];
         for (j = 0; j < 4u; j++)
             s.fold[j] = sys.fold[j];
+        s.filt_world = sys.filt_world;
+        for (j = 0; j < 4u; j++) {
+            s.filt[j] = sys.filt[j];
+            s.org[j] = sys.org[j];
+        }
     }
     return st_save(OBJ_SETTINGS, &s, sizeof s);
 }
@@ -325,6 +340,8 @@ static void ui_leds(void)
         led_on(nl, panel.btn[B_PLAY]);
     if (ui_mod == MOD_FX || sys.fx_algo)                 /* FX: lit while open or playing */
         led_on(nl, panel.btn[B_FX]);
+    if (ui_mod == MOD_FILTER || ui_mod == MOD_ORGAN || sys.filt_world || sys.org[0] || sys.org[1] || sys.org[2])
+        led_on(nl, panel.btn[B_SCL]);                    /* SCL (FILTER, ORGANISM): lit while open or acting */
     if (ui_mod == MOD_FOLD || sys.fold[0] >= 12u)        /* EDIT (FOLD): lit while open or folding */
         led_on(nl, panel.btn[B_EDIT]);
     if (ui_mod == MOD_ADSR)                              /* the module page open: its button lit */
@@ -404,6 +421,9 @@ static void ui_input(void)
         if (ui_mod == MOD_FX) {                  /* the FX page: PRESETS chooses the hybrid */
             sys.fx_algo = (uint8_t)(((int32_t)sys.fx_algo + d + NFX * 8) % NFX);
             ui_say(FX_NAME[sys.fx_algo]);
+        } else if (ui_mod == MOD_FILTER) {       /* the FILTER page: PRESETS chooses the world */
+            sys.filt_world = (uint8_t)(((int32_t)sys.filt_world + d + NFW * 8) % NFW);
+            ui_say(FW_NAME[sys.filt_world]);
         } else {
             character_load((uint32_t)((int32_t)sys.character + NCHAR * 8 + d) % NCHAR);
             ui_say(CHARACTERS[sys.character].name);
@@ -418,9 +438,12 @@ static void ui_input(void)
         for (j = 0; j < 6u; j++)
             if (pressed & btn_bit(BTN[j][0]))
                 ui_mod = ui_mod == BTN[j][1] ? MOD_OSC : BTN[j][1];
+        if (pressed & btn_bit(B_SCL))            /* SCL: FILTER, again ORGANISM, again back to the folio */
+            ui_mod = ui_mod == MOD_FILTER ? MOD_ORGAN : ui_mod == MOD_ORGAN ? MOD_OSC : MOD_FILTER;
         if (ui_mod != was)
             ui_say(ui_mod == MOD_OSC ? CHARACTERS[sys.character % NCHAR].name :
-                   ui_mod == MOD_FX ? FX_NAME[sys.fx_algo % NFX] : MOD_NAME[ui_mod]);
+                   ui_mod == MOD_FX ? FX_NAME[sys.fx_algo % NFX] :
+                   ui_mod == MOD_FILTER ? FW_NAME[sys.filt_world % NFW] : MOD_NAME[ui_mod]);
     }
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them: no words) */
         if ((d = panel_enc(EN_K1 + j)) != 0) {
