@@ -666,7 +666,7 @@ static void folio_tests(void)
                     if (!(centroids[ci] > 0.0))
                         valid = 0;
                 }
-                printf("  (MODAL coupling spectrum note %u: d(0,64)=%.4f d(64,127)=%.4f centroid %.1f/%.1f/%.1f Hz)\\n",
+                printf("  (MODAL coupling spectrum note %u: d(0,64)=%.4f d(64,127)=%.4f centroid %.1f/%.1f/%.1f Hz)\n",
                        NOTES[ni], modal_profile_distance(profiles[0], profiles[1]),
                        modal_profile_distance(profiles[1], profiles[2]),
                        centroids[0], centroids[1], centroids[2]);
@@ -682,7 +682,7 @@ static void folio_tests(void)
                         double dc, early, late;
                         modal_level_probe(ch, NOTES[ni], STRUCTURES[si], 64, 96, 96,
                                           &peak, &dc, &early, &late);
-                        printf("  (MODAL level note %u structure %u: peak %u DC %.2f RMS early/late %.1f/%.1f)\\n",
+                        printf("  (MODAL level note %u structure %u: peak %u DC %.2f RMS early/late %.1f/%.1f)\n",
                                NOTES[ni], STRUCTURES[si], peak, dc, early, late);
                         if (peak >= 32767u) valid = 0;
                     }
