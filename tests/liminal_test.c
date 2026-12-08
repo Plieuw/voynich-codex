@@ -567,11 +567,14 @@ static void model_switch_tests(uint32_t modal_ch)
         sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
     voice[0].modal_return = 12345;
     block();
-    printf("  (ASTRA -> MODAL state: model %u/%u, ms16 %ld, ms17 %ld, return %ld, stage %u)\\n",
-           voice[0].model_id, OSC_MODAL, (long)voice[0].ms[16], (long)voice[0].ms[17],
-           (long)voice[0].modal_return, voice[0].stage);
-    check("live page switch ASTRA -> MODAL clears shared state, delayed return and starts a fresh strike",
-          voice[0].model_id == OSC_MODAL && voice[0].ms[16] == 0 && voice[0].ms[17] == 32 && voice[0].modal_return == 0);
+    check("live page switch ASTRA -> MODAL changes model identity",
+          voice[0].model_id == OSC_MODAL);
+    check("live page switch ASTRA -> MODAL clears ASTRA-owned shared state",
+          voice[0].ms[16] == 0);
+    check("live page switch ASTRA -> MODAL clears delayed return state",
+          voice[0].modal_return == 0);
+    check("live page switch ASTRA -> MODAL starts a fresh model strike",
+          voice[0].bloom == 32767);
     sys.character = (uint8_t)astra;
     for (b = 0; b < 4u; b++)
         sys.lvl[b] = CHARACTERS[astra].lvl[b];
@@ -584,7 +587,7 @@ static void model_switch_tests(uint32_t modal_ch)
         sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
     block();
     check("switching back to MODAL resets its strike and resonator memory",
-          voice[0].model_id == OSC_MODAL && voice[0].ms[16] == 0 && voice[0].ms[17] == 32);
+          voice[0].model_id == OSC_MODAL && voice[0].ms[16] == 0 && voice[0].bloom == 32767);
     synth_kill();
 }
 
