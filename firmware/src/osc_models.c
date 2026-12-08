@@ -262,8 +262,8 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
     case OSC_MPULSE: {
         uint32_t per = RHYTHM_STEPS[(uint32_t)k1 * 6u / 128u];
         o->u[0] = blk.beat_inc * per / 2u;       /* the orbit: a round every 2 / per beats */
-        o->q[0] = sine_at(cinc >> 1) * 2;
-        o->q[1] = sine_at(mo_mul(cinc, 6144u) >> 1) * 2;
+        o->q[0] = clamp(sine_at(cinc >> 1) * 2, 50, 20000);
+        o->q[1] = clamp(sine_at(mo_mul(cinc, 6144u) >> 1) * 2, 50, 20000);
         o->q[2] = k2 * 258;
         o->q[3] = 8000 - k3 * 60;
         o->u[1] = (uint32_t)k4 * (0x80000000u / 127u);
