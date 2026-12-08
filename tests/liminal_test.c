@@ -565,15 +565,17 @@ static void model_switch_tests(uint32_t modal_ch)
     sys.character = (uint8_t)modal_ch;
     for (b = 0; b < 4u; b++)
         sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
+    voice[0].modal_return = 12345;
     block();
-    check("live page switch ASTRA -> MODAL clears shared state and starts a fresh strike",
-          voice[0].model_id == OSC_MODAL && voice[0].ms[16] == 0 && voice[0].ms[17] == 32);
+    check("live page switch ASTRA -> MODAL clears shared state, delayed return and starts a fresh strike",
+          voice[0].model_id == OSC_MODAL && voice[0].ms[16] == 0 && voice[0].ms[17] == 32 && voice[0].modal_return == 0);
     sys.character = (uint8_t)astra;
     for (b = 0; b < 4u; b++)
         sys.lvl[b] = CHARACTERS[astra].lvl[b];
+    voice[0].modal_return = 12345;
     block();
-    check("live page switch MODAL -> ASTRA changes the voice model identity",
-          voice[0].model_id == OSC_ASTRA);
+    check("live page switch MODAL -> ASTRA changes model identity and clears MODAL return state",
+          voice[0].model_id == OSC_ASTRA && voice[0].modal_return == 0);
     sys.character = (uint8_t)modal_ch;
     for (b = 0; b < 4u; b++)
         sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
@@ -581,6 +583,31 @@ static void model_switch_tests(uint32_t modal_ch)
     check("switching back to MODAL resets its strike and resonator memory",
           voice[0].model_id == OSC_MODAL && voice[0].ms[16] == 0 && voice[0].ms[17] == 32);
     synth_kill();
+}
+
+static void modal_return_lifecycle_tests(uint32_t modal_ch)
+{
+    uint32_t b;
+    reset();
+    sys.character = (uint8_t)modal_ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
+    synth_max = 1;
+    synth_note_on(60, 127, ZONE_ALL);
+    run_ms(5);
+    voice[0].modal_return = 12345;
+    synth_note_on(60, 110, ZONE_ALL);
+    check("MODAL: same-note retrigger clears delayed return from the previous strike",
+          voice[0].modal_return == 0);
+    voice[0].modal_return = 23456;
+    synth_note_on(61, 110, ZONE_ALL);
+    check("MODAL: voice stealing clears delayed return before the new strike",
+          voice[0].note == 61u && voice[0].modal_return == 0);
+    voice[0].modal_return = 34567;
+    synth_kill();
+    check("MODAL: synth reset clears every voice's delayed return state",
+          voice[0].modal_return == 0);
+    synth_max = NVOICE;
 }
 
 static void folio_tests(void)
@@ -691,6 +718,7 @@ static void folio_tests(void)
             check("MODAL: coupling sweep and all three STRUCTURE families produce normalized audible spectra", valid);
         }
         model_switch_tests(ch);
+        modal_return_lifecycle_tests(ch);
         modal_return_control_test(ch);
         {
             uint32_t r0, s0, p0, z0, r1, s1, p1, z1, r2, s2, p2, z2;
