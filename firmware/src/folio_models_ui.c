@@ -463,6 +463,16 @@ static void mo_hydro(uint32_t t)
     int32_t i, k, R = 30 + sys.lvl[1] / 6, ppx = 0, ppy = 0, w = 1 + sys.lvl[3] / 24;
     fu_wash(96, 130, 76, 40, fu_water_wash());
     fu_wash(206, 66, 26, 14, fu_water_wash());
+    /* The quiet margin keeps the folio's own manuscript notation: a narrow
+       marginal column, not a control overlay. Its ink breathes with pressure. */
+    for (k = 0; k < 5; k++) {
+        int32_t yy = 26 + k * 17;
+        int32_t len = 8 + ((k * 7 + sys.lvl[0] / 9) % 8);
+        fu_line(12 << 4, yy << 4, (12 + len) << 4, yy << 4, T_DIM);
+        fu_glyph(13, yy + 2, (uint32_t)(k * 5 + 9), T_MID);
+        if ((k & 1) == 0)
+            fu_line(12 << 4, (yy + 11) << 4, (12 + len / 2) << 4, (yy + 11) << 4, T_DIM);
+    }
     fu_ellipse(96 << 4, 130 << 4, 76 << 4, 40 << 4, 40, T_THEME);
     fu_ellipse(206 << 4, 66 << 4, 26 << 4, 14 << 4, 20, T_THEME);
     {
