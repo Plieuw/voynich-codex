@@ -181,6 +181,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
             o->q[1] = k3 * 258;
         } else {
             uint32_t n;
+            o->u[0] = mo_mul(cinc, 6144u);       /* CHEBY's independent 3:2 Serge orbit */
             int32_t w = 32767, tilt = 9000 + k1 * 180;
             for (n = 0; n < 8u; n++) {           /* the weights: falling by the tilt; even ones by ODD/EVEN */
                 o->q[n] = (n & 1u) ? w * k2 / 127 : w;
@@ -437,8 +438,14 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t x = sine_at(v->pa) * clamp(o->q[9], 0, 32767) >> 15;
         for (n = 0; n < 8u; n++)
             w[n] = (int16_t)(o->q[n] / 3);
-        y = pf_sine(clamp(pr_cheb(x, w, 8), -32767, 32767), o->q[8]);
+        {
+            int32_t base = pf_sine(clamp(pr_cheb(x, w, 8), -32767, 32767), o->q[8]);
+            int32_t phase_partner = sine_at(v->pb + (uint32_t)(x * 0x4000));
+            int32_t linked = pf_serge_cross(base, phase_partner, o->q[8]);
+            y = base + ((linked - base) * o->q[9] >> 15); /* K4 blooms from polynomial fold to wave multiplication */
+        }
         v->pa += cinc;
+        v->pb += o->u[0];
         break;
     }
     case OSC_RCHAOS: {
