@@ -381,15 +381,8 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             out[1] = (fa + fb) >> 1;
             out[2] = (fa - fb) >> 1;
             out[3] = fa * fb >> 15;
-            /* The ADAA Serge endpoint is only audible while the matrix crosses
-               modes 3/4 or 4/5. Do not pay its 64-bit integral/divide cost when
-               the selected matrix region cannot reach it. */
-            if (m == 3 || m == 4)
-                out[4] = pf_serge_cross_adaa(fa, fb, &v->ms[2], o->q[1]);
-            else {
-                v->ms[2] = fb;              /* keep ADAA history warm outside its audible matrix region */
-                out[4] = 0;
-            }
+            /* The matrix's Serge path stays on the FM-1's 32-bit sample path. */
+            out[4] = pf_serge_cross(fa, fb, o->q[1]);
             out[5] = sine_at(v->pa + (uint32_t)fb * 0x8000u);
             out[6] = ((fa * fb >> 15) + ((fa + fb) >> 1)) >> 1;
             y = out[m] + ((out[m + 1 < 7 ? m + 1 : 6] - out[m]) * w >> 8);
@@ -402,10 +395,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         for (k = 0; k < n; k++) {                /* each leaf folds; its output multiplies the next leaf's wave */
             int32_t g = 256 + (int32_t)k * 160 + (prev * o->q[2] >> 23);
             int32_t folded = pf_sine(clamp(x + o->q[0] + (int32_t)k * o->q[1], -49151, 49151), g);
-            /* The last leaf is the audible edge of the chain: ADAA there reduces
-               the brightest fold products without paying for every intermediate leaf. */
-            int32_t linked = (k + 1u == n) ? pf_serge_cross_adaa(folded, prev, &v->ms[8], g)
-                                           : pf_serge_cross(folded, prev, g);
+            int32_t linked = pf_serge_cross(folded, prev, g);
             prev = folded + ((linked - folded) * o->q[2] >> 15); /* K4 morphs fold-only -> Serge multiplication */
             s += prev;
         }
@@ -433,12 +423,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         for (k = 0; k < n; k++) {                /* each bloom tier multiplies the preceding carrier by its own folded orbit */
             int32_t g = o->q[0] + (int32_t)k * 64;
             int32_t leaf = sine_at(v->pb + k * phase_spread);
-            /* Keep the Serge multiplication on every tier, but spend the costly
-               ADAA integral only on the final audible tier. Earlier tiers feed
-               the next stage at audio rate; integrating all four would multiply
-               the 64-bit divide cost on the FM1. ms[7] is cleared per note. */
-            s = (k + 1u == n) ? pf_serge_cross_adaa(s, leaf, &v->ms[7], g)
-                               : pf_serge_cross(s, leaf, g);
+            s = pf_serge_cross(s, leaf, g);
             acc += s;                         /* SPREAD changes phase only, never the tier's loudness */
         }
         y = clamp(mo_div_small(acc, n) + (x >> 2), -32767, 32767);
