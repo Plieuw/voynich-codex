@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* VOYNICH CODEX: the drawings of the seventeen models of v0.1.4 (osc_models.c) and of the FOLD module, each after its
- * own folio; no numbers, every knob a place in the drawing (K1..K4: sys.lvl[0..3]). Main loop only (folio_ui.c). */
+ * own folio; no numbers, every knob a place in the drawing (K1..K4: sys.lvl[0..3]). Main loop only (folio_ui.c).
+ * Botanical and rosette folios retain their individual manuscript silhouettes; their depth is formed by the drawing,
+ * not by a generic overlay. */
 
 /* a leaf: from (x, y) at angle ang, L long, w its half width (of L, Q15), Q4 */
 static void fu_leaf(int32_t x, int32_t y, uint32_t ang, int32_t L, int32_t w, uint16_t c)
@@ -91,7 +93,11 @@ static void mo_rootd(uint32_t t)
                                                        sys.lvl[2] / 3);
             uint32_t b = a + (uint32_t)(bend * (k & 1 ? 1 : -1)) * 11930464u;
             int32_t x = px + fu_cos(b, taper * 3), y = py + fu_sin(b, taper * 3);
+            /* The roots narrow as they leave the tuber: a page-specific cone, not a screen overlay. */
+            x = cx + (x - cx) * (256 - s * 17) / 256;
             fu_line(px, py, x, y, s < 3 ? T_THEME : T_MID);
+            if (s == 4 && (k & 1u) == 0u)
+                fu_glyph((x >> 4) - 2, (y >> 4), (uint32_t)(k * 3 + 2), T_DIM);
             px = x;
             py = y;
         }
@@ -106,14 +112,23 @@ static void mo_bloom(uint32_t t)
     int32_t rings = 1 + sys.lvl[0] * 3 / 127, b = v ? v->bloom : 0, r, k;
     for (r = rings; r >= 1; r--) {
         int32_t np = 5 + r * 2, L = (24 + r * 20) * (10 + (b >> 10) * sys.lvl[1] / 127 + 22) / 48;
+        int32_t cone = 21000 + r * 1800 + fu_sin(t * 250000u + (uint32_t)r * 0x18000000u, 1200);
         for (k = 0; k < np; k++) {
             uint32_t a = (uint32_t)k * (0xFFFFFFFFu / (uint32_t)np) + (uint32_t)r * 0x0C000000u + t * 60000u * (uint32_t)r;
             int32_t facing = fu_sin(a, 32767);
             int32_t depth = 22000 + facing * 10000 / 32767;
             int32_t petal = L * depth / 32767;
             int32_t py = 120 + (r - 1) * 2;
-            fu_leaf(120 << 4, py << 4, a, petal << 4, 4200 + sys.lvl[2] * 72, r == rings ? T_ACCENT : T_THEME);
+            int32_t ox = 120 + fu_cos(a, (r * 3) * 16) * (32767 - cone) / 32767 / 16;
+            int32_t oy = py + fu_sin(a, r * 2) / 16;
+            /* The tiers descend into a narrow living throat; each folio petal keeps its own radial identity. */
+            fu_leaf(ox << 4, oy << 4, a, petal * cone / 32767 << 4, 4200 + sys.lvl[2] * 72, r == rings ? T_ACCENT : T_THEME);
         }
+    }
+    for (r = 1; r <= rings; r++) {
+        int32_t y = 120 + r * 12, half = 4 + r * 3;
+        fu_line((120 - half) << 4, y << 4, 120 << 4, (y + 10) << 4, T_MID);
+        fu_line(120 << 4, (y + 10) << 4, (120 + half) << 4, y << 4, T_MID);
     }
     fu_ellipse(120 << 4, 120 << 4, (6 + sys.lvl[3] / 20) << 4, (6 + sys.lvl[3] / 20) << 4, 16, T_ACCENT);
     fu_voice_dots(120 << 4, 120 << 4, 9 << 4, t);
