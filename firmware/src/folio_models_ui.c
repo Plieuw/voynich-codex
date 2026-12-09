@@ -836,20 +836,31 @@ static void fw_cascade(uint32_t t)
         int32_t i, px = x, py = y;
         for (i = 1; i <= 8; i++) {
             int32_t xx = x + 43 * i / 8;
-            int32_t yy = y + 28 + fu_sin((uint32_t)i * 0x10000000u + t * 170000u + (uint32_t)k * 0x40000000u, 2 << 4) / 16;
-            fu_line(px << 4, py << 4, xx << 4, yy << 4, on ? T_THEME : T_DIM);
-            fu_line(px << 4, (py - 5) << 4, xx << 4, (yy - 5) << 4, on ? T_TINT : T_DIM);
-            px = xx; py = yy;
+            int32_t phase = (uint32_t)i * 0x10000000u + t * 170000u + (uint32_t)k * 0x40000000u;
+            int32_t yy = y + 28 + fu_sin(phase, 2 << 4) / 16;
+            int32_t bow = fu_sin((uint32_t)i * 0x08000000u, 3 << 4) / 16;
+            fu_line(px << 4, py << 4, xx << 4, (yy + bow) << 4, on ? T_THEME : T_DIM);
+            fu_line(px << 4, (py - 5) << 4, xx << 4, (yy - 5 + bow) << 4, on ? T_TINT : T_DIM);
+            px = xx; py = yy + bow;
         }
         fu_ellipse((x + 21) << 4, (y + 28) << 4, 23 << 4, 5 << 4, 18, on ? T_MID : T_DIM);
         if (on) {
             cv_rect(x + 2, y + 28 - lvl, 40, lvl, fu_water_wash());
-            fu_water(x + 3, x + 40, y + 28 - lvl, 1 + fi_k(1) / 48, 420000u + (uint32_t)k * 80000u, t, T_ACCENT);
+            for (i = 0; i < 3; i++) {
+                int32_t yy = y + 27 - lvl + i * (2 + fi_k(1) / 64);
+                fu_water(x + 4 + i * 2, x + 39 - i * 2, yy, 1 + fi_k(1) / 56,
+                         310000u + (uint32_t)k * 73000u + (uint32_t)i * 90000u, t, i ? T_TINT : T_ACCENT);
+            }
             if (k + 1 < ord) {
-                int32_t ex = x + 48, ey = y + 24 - lvl;
-                fu_line(ex << 4, ey << 4, (x + 53) << 4, (y + 43) << 4, T_THEME);
-                fu_line((ex + 4) << 4, ey << 4, (x + 57) << 4, (y + 43) << 4, T_TINT);
-                fu_dot(x + 54 + (int32_t)(t / 34u % 4u), y + 36 + (int32_t)(t / 34u % 5u), 1, T_ACCENT);
+                int32_t ex = x + 48, ey = y + 24 - lvl, q, qx = ex, qy = ey;
+                for (q = 1; q <= 5; q++) {
+                    int32_t xx = ex + 9 * q / 5;
+                    int32_t yy = ey + (19 * q / 5) + fu_sin((uint32_t)q * 0x33333333u + t * 210000u, 3);
+                    fu_line(qx << 4, qy << 4, xx << 4, yy << 4, T_THEME);
+                    fu_line((qx + 3) << 4, qy << 4, (xx + 3) << 4, yy << 4, T_TINT);
+                    qx = xx; qy = yy;
+                }
+                fu_dot(ex + 5 + (int32_t)(t / 34u % 7u), ey + 12 + (int32_t)(t / 34u % 8u), 1, T_ACCENT);
             }
         }
     }
