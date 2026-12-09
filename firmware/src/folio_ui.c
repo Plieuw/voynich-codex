@@ -1111,7 +1111,8 @@ static void fx_mutation(uint32_t t)
             int32_t side = (k & 1) ? -1 : 1;
             int32_t ex = x1 + side * (22 + k * 2), ey = y1 - 8;
             fu_line(x1 << 4, y1 << 4, ex << 4, ey << 4, T_MID);
-            fu_leaf(x1 << 4, y1 << 4, a, (18 + fx_e((uint32_t)k) / 5) << 4, 5200, T_THEME);
+            fu_ellipse(ex << 4, ey << 4, (7 + fx_e((uint32_t)k) / 18) << 4, 3 << 4, 12, T_THEME);
+            fu_line(x1 << 4, y1 << 4, ex << 4, ey << 4, T_MID);
         }
     }
     for (k = 0; k < 5; k++) {
@@ -1153,7 +1154,15 @@ static void fx_texture(uint32_t t)
         }
         {
             int32_t fill = clamp(fx_e((uint32_t)k) * 2 + 8, 8, bot - top - 8), yy = bot - fill;
-            fu_water(cx - belly + 2, cx + belly - 2, yy, 1 + drive / 50, 350000u + (uint32_t)k * 90000u, t, T_ACCENT);
+            {
+                int32_t q, qx = 0, qy = 0;
+                for (q = 0; q <= 12; q++) {
+                    int32_t xx = cx - belly + 2 + (2 * belly - 4) * q / 12;
+                    int32_t wy = yy + fu_sin(t * (350000u + (uint32_t)k * 90000u) + (uint32_t)q * 0x15555555u, (1 + drive / 50) << 4);
+                    if (q) fu_line(qx, qy, xx << 4, wy, T_ACCENT);
+                    qx = xx << 4; qy = wy;
+                }
+            }
             fu_ellipse(cx << 4, bot << 4, belly << 4, 5 << 4, 18, T_MID);
         }
         if (k) {
