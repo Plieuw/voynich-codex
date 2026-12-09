@@ -350,13 +350,18 @@ static void mo_vector(uint32_t t)
     int32_t row, i, g = 2 + sys.lvl[1] / 24, ratio = 1 + sys.lvl[0] / 32;
     uint32_t phase_a = v ? v->pa : t * 50000u;
     uint32_t phase_b = v ? v->pb : t * 310000u;
-    uint32_t mot = phase_a + (phase_b >> 2) + t * (uint32_t)(50000 + sys.lvl[3] * 6000);
     for (row = 0; row < 11; row++) {
         int32_t ppx = 0, ppy = 0, y0 = 30 + row * 18;
         int32_t span = 34 + row * 17;
+        uint32_t row_a = phase_a + (uint32_t)row * 0x071C71C7u;
+        uint32_t row_b = phase_b + (uint32_t)row * 0x13579BDFu;
         for (i = 0; i <= 40; i++) {
-            int32_t x = 120 - span + i * (2 * span) / 40, inner = fu_sin((uint32_t)row * (uint32_t)g * 0x0C000000u + mot, 32767);
-            int32_t y = y0 * 16 + fu_sin((uint32_t)i * (uint32_t)g * 0x03000000u + (uint32_t)inner * 32768u, 7 << 4);
+            uint32_t branch = (uint32_t)i * 0x03000000u;
+            int32_t x = 120 - span + i * (2 * span) / 40;
+            int32_t carrier = fu_sin(row_a + branch * (uint32_t)g + t * (uint32_t)(50000 + sys.lvl[3] * 6000), 32767);
+            int32_t cross = fu_sin(row_b + branch * (uint32_t)ratio + row_a, 32767);
+            int32_t bend = (carrier * cross) >> 15;
+            int32_t y = y0 * 16 + fu_sin(branch * (uint32_t)g + (uint32_t)(bend + 32768) * 32768u, 7 << 4);
             if (i)
                 fu_line(ppx, ppy, x << 4, y, row & 1 ? T_MID : T_THEME);
             ppx = x << 4;
@@ -364,13 +369,14 @@ static void mo_vector(uint32_t t)
         }
     }
     {
-        uint32_t p = phase_a + (phase_b >> 1) + t * 600000u;
+        uint32_t p = phase_a + t * 600000u;
+        uint32_t q = phase_b + p * (uint32_t)ratio;
         int32_t w = 30 + sys.lvl[2] * 70 / 127;
-        int32_t x = 120 * 16 + fu_sin(p, w << 4), y = 120 * 16 + fu_sin((p * (uint32_t)ratio) + phase_b + 0x40000000u, w << 4);
+        int32_t x = 120 * 16 + fu_sin(p + (q >> 2), w << 4);
+        int32_t y = 120 * 16 + fu_sin(q + phase_b, w << 4);
         fu_ellipse(x, y, 7 << 4, 7 << 4, 14, T_ACCENT);
-        fu_dot(x >> 4, y >> 4, 2 + fu_lvl(fu_loudest()) / 80, T_ACCENT);
+        fu_dot(x >> 4, y >> 4, 2 + fu_lvl(v) / 80, T_ACCENT);
     }
-    
 }
 
 /* ROSETTA HARMONIC FOLD (the middle rosette): sixteen petals, the partials, their length each one's amplitude folded
