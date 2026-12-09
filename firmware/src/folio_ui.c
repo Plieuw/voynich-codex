@@ -1290,14 +1290,19 @@ static void fx_scene(uint32_t t)
 static void fu_conical_field(uint32_t t)
 {
     int32_t i, j, note = 60, env = 0, cx, cy, aperture, drift, warp;
+    uint32_t phase_a = t * 370000u, phase_b = t * 190000u;
     for (i = 0; i < (int32_t)NVOICE; i++)
         if (voice[i].stage != ST_OFF && (int32_t)(voice[i].env >> 16) >= env) {
             env = voice[i].env >> 16;
             note = voice[i].note;
+            phase_a = voice[i].pa;
+            phase_b = voice[i].pb;
         }
-    cx = 120 + fu_sin(t * (31000u + (uint32_t)sys.lvl[2] * 1700u) +
+    /* The throat follows the sounding oscillator, not just its note and envelope:
+       A turns the whole current; B bends the smaller eddies across it. */
+    cx = 120 + fu_sin(phase_a + t * (31000u + (uint32_t)sys.lvl[2] * 1700u) +
                       (uint32_t)note * 0x031C71C7u, 7 + sys.lvl[3] / 18);
-    cy = 120 + fu_sin(t * 19000u + (uint32_t)note * 0x01800000u, 4 + env / 48);
+    cy = 120 + fu_sin(phase_b + t * 19000u + (uint32_t)note * 0x01800000u, 4 + env / 48);
     aperture = 7 + env / 28 + sys.lvl[1] / 22;
     drift = (int32_t)sys.lvl[0] - 64;
     warp = 2 + sys.lvl[2] / 20;
@@ -1308,10 +1313,12 @@ static void fu_conical_field(uint32_t t)
             int32_t f = i * 32767 / 48;
             int32_t radius = aperture + (112 - aperture) * (32767 - f) / 32767;
             uint32_t a = (uint32_t)f * (0xFFFFFFFFu / 32767u) * 2u +
-                         (uint32_t)j * 0x40000000u + t * (uint32_t)(9000 + sys.lvl[3] * 1100);
-            int32_t ripple = fu_sin(a * 3u + t * 17000u, warp + (drift < 0 ? -drift : drift) / 24);
-            int32_t x = cx + fu_cos(a, radius * 16) + fu_cos(a * 2u, ripple << 4);
-            int32_t y = cy + fu_sin(a, radius * 13) + fu_sin(a * 3u, ripple << 4);
+                         (uint32_t)j * 0x40000000u + phase_a +
+                         t * (uint32_t)(9000 + sys.lvl[3] * 1100);
+            int32_t ripple = fu_sin(a * 3u + phase_b + t * 17000u,
+                                    warp + (drift < 0 ? -drift : drift) / 24);
+            int32_t x = cx + fu_cos(a, radius * 16) + fu_cos(a * 2u + phase_b, ripple << 4);
+            int32_t y = cy + fu_sin(a, radius * 13) + fu_sin(a * 3u + phase_b, ripple << 4);
             if (i)
                 fu_line(px, py, x, y, j == 0 ? T_TINT : T_DIM);
             px = x;
@@ -1322,9 +1329,10 @@ static void fu_conical_field(uint32_t t)
     for (j = 1; j <= 3; j++) {
         int32_t radius = aperture + j * (12 + sys.lvl[1] / 18), px = 0, py = 0;
         for (i = 0; i <= 24; i++) {
-            uint32_t a = (uint32_t)i * 0x0AAAAAAAu + t * (uint32_t)(3000 + sys.lvl[3] * 500);
+            uint32_t a = (uint32_t)i * 0x0AAAAAAAu + phase_a +
+                         t * (uint32_t)(3000 + sys.lvl[3] * 500);
             int32_t x = cx + fu_cos(a, radius * 16);
-            int32_t y = cy + fu_sin(a, radius * 13);
+            int32_t y = cy + fu_sin(a + phase_b, radius * 13);
             if (i) fu_line(px, py, x, y, T_DIM);
             px = x; py = y;
         }
