@@ -406,7 +406,8 @@ static void mo_xmod(uint32_t t)
     int32_t k, i, offset = 1 + sys.lvl[2] * (NVOICE - 1) / 127;
     int32_t X[NVOICE], Y[NVOICE];
     for (k = 0; k < (int32_t)NVOICE; k++) {
-        uint32_t th = (uint32_t)k * (0xFFFFFFFFu / NVOICE) + t * 42000u;
+        uint32_t th = (uint32_t)k * (0xFFFFFFFFu / NVOICE) +
+                      (voice[k].stage != ST_OFF ? voice[k].pa : t * 42000u);
         X[k] = 120 * 16 + fu_cos(th, 72 << 4);
         Y[k] = 120 * 16 + fu_sin(th, 72 << 4) * 3 / 4;
     }
@@ -417,24 +418,24 @@ static void mo_xmod(uint32_t t)
         fu_line(X[k], Y[k], X[next], Y[next], T_TINT);
     }
 
-    /* Only the selected neighbour receives the bright, directional thread.
-       A moving bead shows the one-block exchange, not an all-to-all matrix. */
+    /* SPREAD chooses the neighbour; the moving bead follows the source's live B phase. */
     for (k = 0; k < (int32_t)NVOICE; k++) {
         int32_t peer = (k + offset) % (int32_t)NVOICE;
         int32_t on = voice[k].stage != ST_OFF;
         if (on) {
-            uint32_t phase = t * (uint32_t)(180000u + sys.lvl[0] * 9000u) + (uint32_t)k * 0x20000000u;
+            uint32_t phase = voice[k].pb + t * (uint32_t)(180000u + sys.lvl[0] * 9000u);
             int32_t x = X[k] + (X[peer] - X[k]) * 3 / 4;
             int32_t y = Y[k] + (Y[peer] - Y[k]) * 3 / 4;
+            int32_t travel = (int32_t)(phase >> 24 & 255u);
             fu_line(X[k], Y[k], X[peer], Y[peer], sys.lvl[0] > 8 ? T_ACCENT : T_MID);
-            fu_dot((X[k] + ((X[peer] - X[k]) * (int32_t)(phase >> 24 & 255u) / 255)) >> 4,
-                   (Y[k] + ((Y[peer] - Y[k]) * (int32_t)(phase >> 24 & 255u) / 255)) >> 4,
+            fu_dot((X[k] + ((X[peer] - X[k]) * travel / 255)) >> 4,
+                   (Y[k] + ((Y[peer] - Y[k]) * travel / 255)) >> 4,
                    2, T_ACCENT);
             fu_dot(x >> 4, y >> 4, 1, T_TINT);
         }
     }
 
-    /* Each active voice keeps its own inner orbit: FEEDBACK. */
+    /* Each active voice keeps its own feedback orbit: A sets its rotation, B bends its return. */
     for (k = 0; k < (int32_t)NVOICE; k++) {
         int32_t on = voice[k].stage != ST_OFF, ppx = X[k], ppy = Y[k];
         fu_ellipse(X[k], Y[k], 18 << 4, 18 << 4, 20, on ? T_THEME : T_DIM);
@@ -442,18 +443,20 @@ static void mo_xmod(uint32_t t)
                    12, on ? T_MID : T_DIM);
         if (on)
             for (i = 1; i <= 12; i++) {
-                uint32_t th = (uint32_t)i * (uint32_t)(sys.lvl[1] + 20) * 0x00C00000u + t * 1500000u;
+                uint32_t th = voice[k].pa + (uint32_t)i * (uint32_t)(sys.lvl[1] + 20) * 0x00C00000u +
+                              voice[k].pb * (uint32_t)(sys.lvl[1] + 1) / 128u;
                 int32_t r = i * 12;
-                int32_t x = X[k] + fu_cos(th, r), y = Y[k] + fu_sin(th, r);
+                int32_t x = X[k] + fu_cos(th, r), y = Y[k] + fu_sin(th + voice[k].pb, r);
                 fu_line(ppx, ppy, x, y, T_ACCENT);
                 ppx = x;
                 ppy = y;
             }
     }
 
-    /* The centre is the shared phase well; its rings breathe with TONE. */
-    fu_ellipse(120 << 4, 120 << 4, (12 + sys.lvl[3] / 8) << 4, (12 + sys.lvl[3] / 8) << 4, 24, T_ACCENT);
-    fu_ellipse(120 << 4, 120 << 4, 5 << 4, 5 << 4, 16, T_MID);
+    /* The centre is the shared phase well; FEEDBACK opens its aperture and TONE its rim. */
+    fu_ellipse(120 << 4, 120 << 4, (12 + sys.lvl[3] / 8 + sys.lvl[1] / 24) << 4,
+               (12 + sys.lvl[3] / 8) << 4, 24, T_ACCENT);
+    fu_ellipse(120 << 4, 120 << 4, (5 + sys.lvl[1] / 28) << 4, (5 + sys.lvl[1] / 28) << 4, 16, T_MID);
 }
 
 /* MODAL ARCHITECTURE (the towers): eight towers, their heights the modes as the synth sets them (STRUCTURE: harmonic,
