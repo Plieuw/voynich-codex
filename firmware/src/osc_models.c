@@ -122,6 +122,7 @@ static void model_clear(voice_t *v)
 {
     uint32_t j, k;
     v->pa = v->pb = v->pc = 0;
+    v->serge_phase = 0;                         /* reset the shared Serge orbit with the model's other phases */
     for (j = 0; j < 18u; j++)
         v->ms[j] = 0;
     v->modal_return = 0;
