@@ -348,7 +348,10 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         for (k = 0; k < n; k++) {                /* each leaf folds; its output multiplies the next leaf's wave */
             int32_t g = 256 + (int32_t)k * 160 + (prev * o->q[2] >> 23);
             int32_t folded = pf_sine(clamp(x + o->q[0] + (int32_t)k * o->q[1], -49151, 49151), g);
-            int32_t linked = pf_serge_cross(folded, prev, g);
+            /* The last leaf is the audible edge of the chain: ADAA there reduces
+               the brightest fold products without paying for every intermediate leaf. */
+            int32_t linked = (k + 1u == n) ? pf_serge_cross_adaa(folded, prev, &v->ms[8], g)
+                                           : pf_serge_cross(folded, prev, g);
             prev = folded + ((linked - folded) * o->q[2] >> 15); /* K4 morphs fold-only -> Serge multiplication */
             s += prev;
         }
