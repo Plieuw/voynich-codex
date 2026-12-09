@@ -342,11 +342,13 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         break;
     }
     case OSC_PHYLLO: {
-        int32_t x = sine_at(v->pa), prev = 0, s = 0;
+        int32_t x = sine_at(v->pa), prev = x, s = 0;
         uint32_t k, n = o->u[0];
-        for (k = 0; k < n; k++) {                /* the stages, each a leaf: its own offset, its depth driven by the last */
+        for (k = 0; k < n; k++) {                /* each leaf folds; its output multiplies the next leaf's wave */
             int32_t g = 256 + (int32_t)k * 160 + (prev * o->q[2] >> 23);
-            prev = pf_sine(clamp(x + o->q[0] + (int32_t)k * o->q[1], -49151, 49151), g);
+            int32_t folded = pf_sine(clamp(x + o->q[0] + (int32_t)k * o->q[1], -49151, 49151), g);
+            int32_t linked = pf_serge_cross(folded, prev, g);
+            prev = folded + ((linked - folded) * o->q[2] >> 15); /* K4 morphs fold-only -> Serge multiplication */
             s += prev;
         }
         y = mo_div_small(s, n);
