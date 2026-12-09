@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* VOYNICH CODEX: the folios as living drawings over the whole screen (240 x 240). No numbers, no bars: every knob and
  * every sound has a place in a drawing after the manuscript's own pages (Beinecke MS 408; inspiration, nothing
- * deciphered). Main loop only (ui.c draw_folio). The audio side's state is read as it is, a frame late at most.
+ * deciphered). Empty margins carry short procedural Voynichese script (fu_page_script / fu_script_line) in the same
+ * ink style on every page, like the original manuscript, without covering UI or the main figure. Main loop only
+ * (ui.c draw_folio). The audio side's state is read as it is, a frame late at most.
  *
  *   HERBARIUM  after the herbal pages (f1v ..): a plant with bulbous roots, a stem, leaves, a flower. It grows while
  *              notes are played. The roots are the four notes of the sequence (the step sounding lit), the six leaves
@@ -115,6 +117,82 @@ static void fu_dot(int32_t x, int32_t y, int32_t r, uint16_t c)   /* a small fil
         for (dx = -r; dx <= r; dx++)
             if (dx * dx + dy * dy <= r * r + r)
                 cv_pset(x + dx, y + dy, c);
+}
+
+/* Voynichese-looking handwritten script for empty margins: small procedural glyphs (loops, stems,
+ * gallows-like strokes) drawn with the same ink style as the drawings. Seeded so a given place stays
+ * fixed while the folio is open; kept short and dim so it never competes with knobs or the main figure.
+ * x,y in pixels; maxw is the available width in px; seed chooses the "words". */
+static void fu_glyph(int32_t gx, int32_t gy, uint32_t kind, uint16_t c)
+{
+    int32_t s = 3;                               /* half-height of a typical glyph */
+    switch (kind & 7u) {
+    case 0:                                      /* tall loop (like EVA "o" / "a") */
+        fu_ellipse((gx + 2) << 4, gy << 4, 2 << 4, s << 4, 8, c);
+        break;
+    case 1:                                      /* short stroke + loop */
+        fu_line(gx << 4, (gy + 2) << 4, (gx + 4) << 4, (gy - 1) << 4, c);
+        fu_ellipse((gx + 5) << 4, (gy - 1) << 4, 2 << 4, 2 << 4, 6, c);
+        break;
+    case 2:                                      /* vertical with bar (gallows-ish) */
+        fu_line((gx + 1) << 4, (gy - s) << 4, (gx + 1) << 4, (gy + s) << 4, c);
+        fu_line(gx << 4, (gy - s) << 4, (gx + 4) << 4, (gy - s) << 4, c);
+        break;
+    case 3:                                      /* horizontal wave */
+        fu_line(gx << 4, gy << 4, (gx + 3) << 4, (gy - 2) << 4, c);
+        fu_line((gx + 3) << 4, (gy - 2) << 4, (gx + 6) << 4, gy << 4, c);
+        break;
+    case 4:                                      /* small "ch"-like pair */
+        fu_ellipse((gx + 1) << 4, gy << 4, 1 << 4, 2 << 4, 6, c);
+        fu_ellipse((gx + 4) << 4, gy << 4, 1 << 4, 2 << 4, 6, c);
+        break;
+    case 5:                                      /* descending stroke */
+        fu_line((gx + 2) << 4, (gy - s) << 4, (gx + 1) << 4, (gy + s + 1) << 4, c);
+        break;
+    case 6:                                      /* closed petal / "e" */
+        fu_ellipse((gx + 2) << 4, gy << 4, 2 << 4, 2 << 4, 8, c);
+        fu_line((gx + 4) << 4, gy << 4, (gx + 5) << 4, (gy - 3) << 4, c);
+        break;
+    default:                                     /* short baseline mark */
+        fu_line(gx << 4, (gy + 1) << 4, (gx + 4) << 4, (gy + 1) << 4, c);
+        break;
+    }
+}
+/* one short "word" of 3..6 glyphs; returns the pixel width used */
+static int32_t fu_word(int32_t x, int32_t y, uint32_t seed, uint16_t c)
+{
+    int32_t n = 3 + (int32_t)(seed % 4u), j, w = 0;
+    for (j = 0; j < n; j++) {
+        uint32_t g = (seed >> (j * 3)) & 7u;
+        fu_glyph(x + w, y, g, c);
+        w += 5 + (int32_t)((seed >> (j + 8)) & 1u);   /* slight irregular spacing */
+    }
+    return w + 2;
+}
+/* fill a horizontal strip of empty margin with a few Voynichese words; stays inside [x0..x0+maxw] */
+static void fu_script_line(int32_t x0, int32_t y, int32_t maxw, uint32_t seed, uint16_t c)
+{
+    int32_t x = x0, n = 0;
+    while (x < x0 + maxw - 18 && n < 6) {
+        int32_t w = fu_word(x, y, seed + (uint32_t)n * 97u, c);
+        x += w + 4 + (int32_t)((seed >> n) & 3u);
+        n++;
+    }
+}
+/* page-wide margin script like the manuscript: short lines in the free edges, never over the centre figure.
+ * seed from character / module so each page has its own fixed handwriting. half=0 top strip, half=1 bottom. */
+static void fu_page_script(uint32_t half, uint32_t seed)
+{
+    uint16_t c = T_DIM;
+    if (half == 0u) {                            /* top strip: left and right corners */
+        fu_script_line(6, 10, 70, seed, c);
+        fu_script_line(168, 10, 66, seed + 0x1111u, c);
+        if ((seed & 3u) == 0u)                   /* occasional third line a little lower, still clear of the figure */
+            fu_script_line(40, 22, 50, seed + 0x2222u, c);
+    } else {                                     /* bottom strip: one quiet line above the status area */
+        fu_script_line(20, 214, 90, seed + 0x3333u, c);
+        fu_script_line(140, 214, 80, seed + 0x4444u, c);
+    }
 }
 
 /* the sounding voices: their count, the loudest's index, the energies (env 0..256 each) */
@@ -258,6 +336,9 @@ static void folio_herbarium(uint32_t t)
             n++;
         }
     }
+    /* quiet margin script (top strip, away from the plant) */
+    fu_script_line(8, 12, 100, 0xA11u + (uint32_t)sys.character * 13u, T_DIM);
+    fu_script_line(140, 12, 90, 0xB22u + (uint32_t)sys.character * 17u, T_DIM);
 }
 
 /* ---------------------------------------------------------------- ASTRA --- */
@@ -318,6 +399,9 @@ static void folio_astra(uint32_t t)
         sz = 2 + (vo->env >> 16) * 3 / 256 + (vo->gate_g * 2 >> 15);
         fu_dot(x >> 4, y >> 4, sz, T_ACCENT);
     }
+    /* faint script in the outer sky, away from the orbits */
+    fu_script_line(6, 18, 70, 0xC33u + (uint32_t)sys.character * 11u, T_DIM);
+    fu_script_line(170, 220, 60, 0xD44u + (uint32_t)sys.character * 19u, T_DIM);
 }
 
 /* -------------------------------------------------------------- ROSETTA --- */
@@ -399,6 +483,9 @@ static void folio_rosetta(uint32_t t)
         if (m)                                                             /* and its mirror */
             fu_dot((x0 + L * (24 - (int32_t)pos) / 24) >> 4, cy >> 4, 1 + (m < 0 ? -m : m) / 16384, T_MID);
     }
+    /* short labels in the corners, clear of the medallions */
+    fu_script_line(6, 10, 55, 0x177u + (uint32_t)sys.character * 29u, T_DIM);
+    fu_script_line(180, 10, 50, 0x288u + (uint32_t)sys.character * 31u, T_DIM);
 }
 
 /* --------------------------------------------------------------- BALNEA --- */
@@ -505,6 +592,9 @@ static void folio_balnea(uint32_t t)
             fu_dot(x >> 4, y >> 4, j ? 1 : 3, j ? T_MID : T_ACCENT);
         }
     }
+    /* margin script, clear of the pools and tubes */
+    fu_script_line(8, 14, 80, 0xE55u + (uint32_t)sys.character * 7u, T_DIM);
+    fu_script_line(150, 14, 80, 0xF66u + (uint32_t)sys.character * 23u, T_DIM);
 }
 
 
@@ -576,6 +666,8 @@ static void mod_adsr(uint32_t t)
         }
         fu_figure(fx << 4, (fy - 2) << 4, 8, vo->stage == ST_REL ? 0 : 48, vo->stage == ST_REL ? T_MID : T_TEXT);
     }
+    /* faint recipe-like script above the envelope shape */
+    fu_script_line(20, 16, 200, 0x399u + (uint32_t)(sys.adsr[0] + sys.adsr[3]), T_DIM);
 }
 
 /* VCA, after the pharmacy pages (f88r - f102v): a jar. Its mouth the LEVEL, its body's shape the CURVE (log: full at
@@ -1018,12 +1110,16 @@ static void folio_scene(uint32_t t)
 static void draw_folio(const char *say)
 {
     uint32_t half, t = fm1_ms;
+    uint32_t seed = (uint32_t)sys.character * 97u + (uint32_t)ui_mod * 41u +
+                    (uint32_t)CHARACTERS[sys.character % NCHAR].osc * 13u +
+                    (uint32_t)sys.fx_algo * 7u + (uint32_t)sys.filt_world * 3u;
     for (half = 0; half < 2u; half++) {
         uint32_t i;
         cv_begin(240, half ? 116u : 124u, T_BG);
         cv_oy = half ? -124 : 0;
         fu_vellum();
         folio_scene(t);
+        fu_page_script(half, seed);              /* Voynichese margin script on every page, like the original */
         cv_oy = 0;
         if (half && say)                         /* (a short word now and then: the folio's name, SAVED ...) */
             cv_text(ink_in(&AF_S, say, 240), 98, &AF_S, say, T_TEXT);

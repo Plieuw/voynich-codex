@@ -166,6 +166,8 @@ static void mo_rchaos(uint32_t t)
     }
     fu_ground(200);
     fu_voice_dots(120 << 4, 200 << 4, 20 << 4, t);
+    fu_script_line(8, 16, 90, 0x4AAu + (uint32_t)sys.lvl[0], T_DIM);
+    fu_script_line(150, 16, 80, 0x5BBu + (uint32_t)sys.lvl[2], T_DIM);
 }
 
 /* ASTRA DUAL PHASE (f68r): two orbits, a star on each turning at RATIO to the other; their line the phase crossing.

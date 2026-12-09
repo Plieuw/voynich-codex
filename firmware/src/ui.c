@@ -388,6 +388,34 @@ static void ui_leds_init(void)                           /* the idle glow under 
 }
 
 /* ------------------------------------------------------------- input --- */
+/* a knob turned fast goes faster: by how many detents a second it turns the same way (under ~12 one detent one
+ * step; then x2, x4, x8: 0 .. 127 in a flick of ~16 detents), slowing again by halves as it slows; one detent still
+ * one step (after M-VAVE's fm1_open, app/screen.c read_encoders); every knob and encoder (ui_enc), lists too.
+ * Same implementation as hawk-chua (Plieuw/hawk-chua). */
+static uint32_t enc_t[NE];
+static int8_t enc_dir[NE];
+static uint8_t enc_speed[NE];
+static int32_t knob_accel(uint32_t role, int32_t s)
+{
+    int8_t d = (int8_t)(s > 0 ? 1 : -1);
+    uint32_t dt = fm1_ms - enc_t[role], n = (uint32_t)(s > 0 ? s : -s), f = 1;
+    if (d == enc_dir[role] && dt <= 150u) {     /* (on the same way: its rate, detents a second) */
+        uint32_t rate = n * 1000u / (dt ? dt : 1u);
+        f = rate < 12u ? 1u : rate < 24u ? 2u : rate < 40u ? 4u : 8u;
+        if (f < enc_speed[role])                 /* (slowing: by halves, no jump) */
+            f = enc_speed[role] / 2u > f ? enc_speed[role] / 2u : f;
+    }
+    enc_speed[role] = (uint8_t)f;
+    enc_dir[role] = d;
+    enc_t[role] = fm1_ms;
+    return s * (int32_t)f;
+}
+static int32_t ui_enc(uint32_t role)            /* every knob and encoder: detents, accelerated */
+{
+    int32_t s = panel_enc(role);
+    return s ? knob_accel(role, s) : 0;
+}
+
 static void ui_input(void)
 {
     uint32_t pressed = fm1_input_edges(0) | rm_btn, j;
@@ -400,18 +428,18 @@ static void ui_input(void)
     }
     if (sys.page == PAGE_NETWORK) {              /* the NETWORK view: SELECT, PRESETS, PLAY, REC are its own */
         /* (as HAWK CHUA's BLE MIDI page, ui.c page 21: the same calls, the same answers) */
-        if ((d = panel_enc(EN_K1)) != 0) {
+        if ((d = ui_enc(EN_K1)) != 0) {
             int32_t mode = clamp((int32_t)ble_app_mode() + d, BLE_APP_OFF, BLE_APP_HOST);
             int r = ble_app_set_mode((uint8_t)mode);
             ui_say(r ? "BLE MODE UNAVAILABLE" : mode == BLE_APP_OFF ? "BLE OFF" :
                    mode == BLE_APP_DEVICE ? "BLE DEVICE" : "BLE HOST");
         }
-        if ((d = panel_enc(EN_K2)) != 0) {
+        if ((d = ui_enc(EN_K2)) != 0) {
             int r = ble_app_scan_start();
             ui_say(r == 0 ? "BLE SCANNING" : r == -2 ? "BLE: WAIT" :
                    r == -3 ? "BLE: DISCONNECT FIRST" : "BLE: SELECT HOST");
         }
-        if ((d = panel_enc(EN_K3)) != 0) {
+        if ((d = ui_enc(EN_K3)) != 0) {
             uint8_t count = ble_app_scan_count();
             if (count) {
                 net_cursor = (uint8_t)(((int32_t)net_cursor + d + 6 * count) % count);
@@ -419,7 +447,7 @@ static void ui_input(void)
             } else
                 ui_say("BLE: SCAN FIRST");
         }
-        if ((d = panel_enc(EN_K4)) != 0) {
+        if ((d = ui_enc(EN_K4)) != 0) {
             uint8_t st = ble_app_status();
             if (st == BLE_APP_ST_CONNECTED || st == BLE_APP_ST_READY || st == BLE_APP_ST_CONNECTING) {
                 ble_app_disconnect();
@@ -431,7 +459,7 @@ static void ui_input(void)
             }
         }
     }
-    if (sys.page == PAGE_MORPHIC && (d = panel_enc(EN_PRESET)) != 0) {   /* PRESETS: the 128 composed sounds */
+    if (sys.page == PAGE_MORPHIC && (d = ui_enc(EN_PRESET)) != 0) {   /* PRESETS: the 128 composed sounds */
         patch_apply((uint32_t)((int32_t)sys.patch + (int32_t)NPATCH * 8 + d) % NPATCH);
         ui_say(PATCHES[sys.patch].name);
     }
@@ -439,7 +467,7 @@ static void ui_input(void)
         static const uint8_t BTN[6][2] = {{B_ENV, MOD_ADSR}, {B_SEQ, MOD_SEQ}, {B_ARP, MOD_ARP}, {B_LFO, MOD_LFO},
                                           {B_FX, MOD_FX}, {B_EDIT, MOD_FOLD}};
         uint32_t was = ui_mod;
-        if ((d = panel_enc(EN_SELECT)) != 0)
+        if ((d = ui_enc(EN_SELECT)) != 0)
             ui_mod = (uint8_t)(((int32_t)ui_mod + d + NMOD * 8) % NMOD);
         for (j = 0; j < 6u; j++)
             if (pressed & btn_bit(BTN[j][0]))
@@ -452,7 +480,7 @@ static void ui_input(void)
                    ui_mod == MOD_FILTER ? FW_NAME[sys.filt_world % NFW] : MOD_NAME[ui_mod]);
     }
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them; the name a moment) */
-        if ((d = panel_enc(EN_K1 + j)) != 0) {
+        if ((d = ui_enc(EN_K1 + j)) != 0) {
             volatile uint8_t *kn = mod_knobs(ui_mod);
             uint32_t was = kn[j] * 11u / 128u;
             kn[j] = (uint8_t)clamp(kn[j] + d * 2, 0, 127);
@@ -462,7 +490,7 @@ static void ui_input(void)
                 ui_say(knob_name(ui_mod, j));    /* the knob's name, a moment (no number: the drawing shows it) */
             (void)was;
         }
-    if ((d = panel_enc(EN_ALGO)) != 0) {         /* ALGORITHM: the model; on the FX page the hybrid, on the FILTER
+    if ((d = ui_enc(EN_ALGO)) != 0) {         /* ALGORITHM: the model; on the FX page the hybrid, on the FILTER
                                                   * page the world; HOME + ALGORITHM: the tempo (v0.1.8) */
         if (home || sys.page != PAGE_MORPHIC)
             sys.bpm = (uint8_t)clamp(sys.bpm + d, 40, 240);   /* (ARP's light shows the beat) */

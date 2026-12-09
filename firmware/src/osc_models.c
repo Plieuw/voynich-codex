@@ -15,14 +15,14 @@
  *                       K1 STAGES  K2 BLOOM DEPTH  K3 SPREAD  K4 BLOOM TIME
  *     CHEBYSHEV BLOOM   (f53r) Chebyshev polynomials T1..T8 weighted, then folded, the drive blooming
  *                       K1 HARMONICS  K2 ODD/EVEN  K3 FOLD  K4 BLOOM
- *     ROOT CHAOS        (f49r) two oscillators driving each other's frequency through a nonlinear feedback
+ *     ROOT CHAOS        (f49v) two oscillators driving each other's frequency through a nonlinear feedback
  *                       K1 COUPLING  K2 RATIO  K3 FEEDBACK  K4 TAME
  *   ASTRA family
  *     ASTRA DUAL PHASE  (f68r) two phase orbits, each distorted by their difference; sync; cross-PM
  *                       K1 RATIO  K2 PHASE DISTORTION  K3 SYNC  K4 CROSS-PM
  *     ORBITAL FM        (f69r) carrier and modulator circling in a drifting ratio, locked to whole numbers or not
  *                       K1 RATIO  K2 INDEX (linear, then exponential)  K3 DRIFT  K4 FEEDBACK
- *     ZODIAC RINGMOD    (f70v) a ring modulator stepping through ratios of a scale on the tempo; single sidebands
+ *     ZODIAC RINGMOD    (f71r) a ring modulator stepping through ratios of a scale on the tempo; single sidebands
  *                       K1 SCALE (musical .. inharmonic)  K2 RING .. AM  K3 STEP RATE  K4 SIDEBAND (lower .. upper)
  *     VECTOR PHASE TERRAIN (f68v3) two oscillators move a point over a 2D phase surface (wave terrain)
  *                       K1 RATIO  K2 TERRAIN  K3 ORBIT  K4 MOTION
@@ -36,13 +36,14 @@
  *     FRACTAL PHASE     (f86v) phase distortion applied to itself, level after level, slowly changing
  *                       K1 DEPTH  K2 AMOUNT  K3 EVOLVE  K4 SCALE (2, golden, 3)
  *   BALNEA family
- *     HYDROPHONE        (f75r) pressure (breath noise and a tone) into two coupled resonances that move like water
+ *     HYDROPHONE        (f76v) pressure (breath noise and a tone) into two coupled resonances that move like water
  *                       K1 PRESSURE  K2 RESONANCE  K3 FLUID  K4 COUPLING
  *     TUBE NETWORK      (f82v) three waveguides of different lengths, cross-coupled, reflecting, excited
  *                       K1 TUBE LENGTHS  K2 COUPLING  K3 REFLECTION  K4 EXCITATION
- *     MERIDIAN PULSE    (f78r) two phase cycles on a figure of eight; where they cross, a pulse rings resonators
+ *     MERIDIAN PULSE    (f68v3) two phase cycles on a figure of eight; where they cross, a pulse rings resonators
  *                       K1 ORBIT RATE (on the tempo)  K2 PULSE  K3 RESONANCE  K4 PHASE
- * Audio side: per voice, bounded loops, every state clamped, reset when a voice starts from silence. */
+ * Audio side: per voice, bounded loops, every state clamped, reset when a voice starts from silence.
+ * Folio map: docs/VOYNICH_FOLIO_SELECTION.md (schermvergelijking PDF). */
 
 #define TUBE_LEN 1024u
 static int16_t tube_mem[NVOICE][3][TUBE_LEN] __attribute__((section(".pool"), aligned(4)));
