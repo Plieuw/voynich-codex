@@ -1814,6 +1814,39 @@ static void dsp_primitive_tests(void)
     }
 }
 
+static void xmod_network_test(void)
+{
+    uint32_t b;
+    int32_t solo, linked;
+
+    reset();
+    sys.character = 14u;                         /* ROSETTA CROSS-MOD */
+    sys.lvl[0] = 127u;                            /* strong peer phase coupling */
+    sys.lvl[1] = 0u;                              /* no self feedback */
+    sys.lvl[2] = 0u;                              /* nearest neighbour */
+    sys.lvl[3] = 127u;                            /* fast tone follower */
+    synth_note_on(60u, 127u, ZONE_ALL);
+    for (b = 0; b < 16u; b++)
+        synth_render(buf, CTL);
+    solo = voice[0].ms[0];
+
+    reset();
+    sys.character = 14u;
+    sys.lvl[0] = 127u;
+    sys.lvl[1] = 0u;
+    sys.lvl[2] = 0u;
+    sys.lvl[3] = 127u;
+    synth_note_on(60u, 127u, ZONE_ALL);
+    synth_note_on(67u, 127u, ZONE_ALL);
+    for (b = 0; b < 16u; b++)
+        synth_render(buf, CTL);
+    linked = voice[0].ms[0];
+
+    check("ROSETTA CROSS-MOD: a neighbouring voice changes the phase network",
+          abs(linked - solo) > 100);
+    synth_kill();
+}
+
 int main(int argc, char **argv)
 {
     uint32_t k, hz;
@@ -1969,6 +2002,7 @@ int main(int argc, char **argv)
     module_tests();
     fx_tests();
     osc_model_tests();
+    xmod_network_test();
     filter_tests();
     patch_tests();
     c1_jobs = 0;
