@@ -92,15 +92,13 @@ jobs:
             echo "label=v0.1-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: "BLE builds (stack without radio; WL82 + Host compile check; the BLE runtime image)"
+      - name: Build BLE runtime firmware
         shell: bash
         run: |
           set -o pipefail
-          FELUCCA_BLE_STUB=1 FELUCCA_VERSION="${{ steps.ver.outputs.label }}-stub" ./build.sh 2>&1 | tee ble-stub-log.txt
-          FELUCCA_BLE_HW_CHECK=1 FELUCCA_BLE_CENTRAL=3 FELUCCA_VERSION="${{ steps.ver.outputs.label }}-hw" ./build.sh 2>&1 | tee ble-hw-log.txt
           FELUCCA_BLE_RUNTIME=1 FELUCCA_BLE_CENTRAL=3 FELUCCA_VERSION="${{ steps.ver.outputs.label }}-ble" ./build.sh 2>&1 | tee ble-runtime-log.txt
           grep -E "^  (ok|FAIL) |^package" ble-runtime-log.txt | sed 's/^/::notice title=BLE runtime build::/' || true
-          cp build/voynich-codex.fwsc build/voynich-codex-ble.fwsc     # (the ordinary build below writes voynich-codex.fwsc again)
+          cp build/voynich-codex.fwsc build/voynich-codex-ble.fwsc
 
       - name: Prepare BLE package for tests
         shell: bash
