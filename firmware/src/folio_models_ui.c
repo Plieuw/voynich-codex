@@ -130,6 +130,16 @@ static void mo_bloom(uint32_t t)
         fu_line(120 << 4, (y + 10) << 4, (120 + half) << 4, y << 4, T_MID);
     }
     fu_ellipse(120 << 4, 120 << 4, (6 + sys.lvl[3] / 20) << 4, (6 + sys.lvl[3] / 20) << 4, 16, T_ACCENT);
+    /* Marginalia follows this folio's flower: four short manuscript lines,
+       each with a gallows-like initial; the ink breathes with the bloom. */
+    for (k = 0; k < 4; k++) {
+        int32_t yy = 34 + k * 15;
+        int32_t len = 9 + ((sys.lvl[1] + k * 5 + (b >> 12)) % 10);
+        fu_glyph(11, yy, (uint32_t)(k * 7u + 3u), T_MID);
+        fu_line(20 << 4, yy << 4, (20 + len) << 4, yy << 4, T_DIM);
+        if (k != 3)
+            fu_line(20 << 4, (yy + 5) << 4, (20 + len / 2) << 4, (yy + 5) << 4, T_DIM);
+    }
     fu_voice_dots(120 << 4, 120 << 4, 9 << 4, t);
 }
 
