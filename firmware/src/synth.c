@@ -594,7 +594,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
            sound. TIMBRE controls drive and parallel depth. */
         {
             uint32_t si = cinc + (cinc >> 1);
-            int32_t mod, serge, mix = 1024 + v->dim[D_TIMBRE] * 48;
+            int32_t mod, serge, mix = v->dim[D_TIMBRE] * 258;
             int32_t drive = 256 + v->dim[D_TIMBRE] * 4;
             switch (blk.ch->osc) {
             case OSC_COMPLEX: case OSC_PHYLLO: case OSC_BLOOM:
@@ -621,6 +621,10 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
                 mod = sine_at(v->serge_phase);
                 break;
             }
+            /* Serge VCM principle: keep the carrier and modulator distinct.
+               The modulator is folded, then multiplies the carrier. TIMBRE
+               now opens the complete dry-to-wet range instead of stopping
+               below one quarter wet; drive remains a separate fold control. */
             serge = pf_serge_cross(c, mod, drive);
             c += (serge - c) * mix >> 15;
         }
