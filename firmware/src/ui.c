@@ -311,13 +311,56 @@ static void ui_draw(void)
     }
 }
 
-/* SPLASH (f1r): the opening folio is the source reference for the title screen. */
+/* SPLASH (f1r): an opening folio, not a title card. A living initial grows from a seed:
+ * the central stem tapers into a rosette, its six paired leaves widen towards the foot;
+ * two manuscript columns and a short rubric keep the page's textual character. */
 static void draw_splash(void)
 {
-    lcd_fill(0, 0, 240, 240, T_BG);
-    draw_text_box(0, 84, 240, &AF_L, "VOYNICH", T_THEME, 1);
-    draw_text_box(0, 128, 240, &AF_S, "CODEX", T_MID, 1);
-    draw_text_box(0, 216, 240, &AF_S, UI_VERSION, T_DIM, 1);
+    uint32_t half, k;
+    for (half = 0; half < 2u; half++) {
+        cv_begin(240, half ? 116u : 124u, T_BG);
+        cv_oy = half ? -124 : 0;
+        fu_vellum();
+
+        /* The opening initial: a narrow upper crown opening into a broad botanical cone. */
+        fu_wash(120, 132, 42, 72, fu_green_wash());
+        fu_line(120 << 4, 196 << 4, 120 << 4, 54 << 4, T_THEME);
+        fu_line(123 << 4, 196 << 4, 123 << 4, 54 << 4, T_THEME);
+        for (k = 0; k < 6u; k++) {
+            int32_t y = 76 + (int32_t)k * 19;
+            int32_t span = 13 + (int32_t)k * 7;
+            int32_t L = 22 + (int32_t)k * 5;
+            uint32_t left = 0xD0000000u + k * 0x01800000u;
+            uint32_t right = 0x30000000u - k * 0x01800000u;
+            fu_line(120 << 4, y << 4, (120 - span) << 4, (y - 7) << 4, T_MID);
+            fu_line(123 << 4, y << 4, (123 + span) << 4, (y - 7) << 4, T_MID);
+            fu_leaf((120 - span) << 4, (y - 7) << 4, left, L << 4, 5600, k & 1u ? T_MID : T_THEME);
+            fu_leaf((123 + span) << 4, (y - 7) << 4, right, L << 4, 5600, k & 1u ? T_THEME : T_MID);
+        }
+        /* The root and seed close the cone; the crown opens as a small rosette. */
+        for (k = 0; k < 5u; k++) {
+            uint32_t a = k * 0x33333333u + 0x10000000u;
+            fu_line(121 << 4, 190 << 4, (121 + fu_cos(a, (12 + (int32_t)k * 5) << 4)) << 4,
+                    (204 + fu_sin(a, 10 << 4)) << 4, T_MID);
+        }
+        fu_wash(121, 51, 10, 8, fu_green_wash());
+        for (k = 0; k < 8u; k++) {
+            uint32_t a = k * 0x20000000u;
+            fu_leaf(121 << 4, 52 << 4, a, 17 << 4, 4600, k & 1u ? T_THEME : T_ACCENT);
+        }
+        fu_ellipse(121 << 4, 52 << 4, 5 << 4, 5 << 4, 12, T_ACCENT);
+
+        /* The page's text is set in two uneven marginal columns, with a larger opening hand. */
+        fu_script_block(7, 28, 48, 7, 0xF1A1u, T_DIM);
+        fu_script_block(185, 28, 48, 7, 0xF1B2u, T_DIM);
+        fu_script_block(12, 190, 62, 2, 0xF1C3u, T_DIM);
+        fu_script_block(166, 190, 62, 2, 0xF1D4u, T_DIM);
+
+        cv_text(120 - text_w(&AF_L, "VOYNICH") / 2, 214, &AF_L, "VOYNICH", T_THEME);
+        cv_text(120 - text_w(&AF_S, "CODEX") / 2, 230, &AF_S, "CODEX", T_MID);
+        cv_oy = 0;
+        cv_blit(0, half ? 124u : 0u);
+    }
 }
 
 /* -------------------------------------------------------------- LEDs --- */
