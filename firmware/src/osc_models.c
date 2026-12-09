@@ -550,17 +550,23 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     }
     case OSC_XMOD: {
         int32_t peer = xmod_neighbour(v, i, o->u[0]);
-        /* With no active neighbour, let the shared return keep the folio playable.
-           SPREAD also selects its gain in this solo fallback, so all four controls
-           remain musically useful before a second note joins the network. */
+        /* A quiet peer sample is also a valid zero crossing; the independent
+           orbit guarantees that a single held note remains a complete instrument. */
         if (!peer)
-            peer = xbus[i] * (int32_t)o->u[0] / (int32_t)NVOICE;
+            peer = sine_at(v->pb);
+        /* K2 is a bounded local return; K1 controls cross-phase depth. */
+        v->ms[0] = mo_smooth_q15(v->ms[0], y, o->q[1]);
         int32_t pm = (peer * o->q[0] >> 15) + (v->ms[0] * o->q[1] >> 15);
-        y = sine_at(v->pa + (uint32_t)pm * 0x4000u);
-        v->ms[0] = y;
+        int32_t carrier = sine_at(v->pa + (uint32_t)pm * 0x4000u);
+        /* The peer orbit is also folded and multiplied with the carrier:
+           actual two-signal interaction, not merely phase displacement. */
+        int32_t folded = pf_sine(peer, 256 + (o->q[0] >> 6));
+        int32_t linked = pf_serge_cross(carrier, folded, 256 + (o->q[0] >> 6));
+        y = carrier + ((linked - carrier) >> 2);
         v->ms[1] = mo_smooth_q15(v->ms[1], y, o->q[2]);
         y = v->ms[1];
         v->pa += cinc;
+        v->pb += cinc + (cinc >> 1);
         break;
     }
     case OSC_MODAL: {
