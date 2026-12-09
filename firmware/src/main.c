@@ -217,20 +217,9 @@ int ble_app_sysex_send(const uint8_t *b, uint32_t n) { (void)b; (void)n; return 
 int ble_app_sysex_take(uint8_t *b, uint32_t max) { (void)b; (void)max; return 0; }
 #endif
 
-#if FELUCCA_BLE_RUNTIME
-/* FOMA's short pause around the RF start: stop ALNK0, clear both halves, resume the DMA */
-static void ble_app_audio_hold(int hold)
-{
-    uint32_t i;
-    if (hold) {
-        fm1_audio_stop();
-    } else {
-        for (i = 0; i < 2u * HALF_WORDS; i++)
-            abuf[i] = 0;
-        fm1_audio_resume();
-    }
-}
-#endif
+/* BLE RF bring-up runs with ALNK0 active. The WL82 IRQs remain masked until
+   the radio is ready, and their priority is below the audio IRQ; stopping
+   the DMA here can leave the I2S half-buffer phase out of sync on resume. */
 
 static void fm1_main(void)
 {
