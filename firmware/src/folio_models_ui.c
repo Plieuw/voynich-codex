@@ -315,7 +315,6 @@ static void mo_zodiac(uint32_t t)
     const voice_t *v = fu_loudest();
     uint32_t phase_a = v ? v->pa : t * 120000u, phase_b = v ? v->pb : t * 280000u;
     uint32_t steps8 = RHYTHM_STEPS[(uint32_t)sys.lvl[2] * 6u / 128u], pos, i;
-    const voice_t *v = fu_loudest();
     pos = sys.lvl[2] ? beat_count * steps8 + (uint32_t)(((uint64_t)synth_beat * steps8) >> 32) : 0u;
     pos = (pos + (v ? v->note % 8u : 0u)) & 7u;
     /* f71r: twelve uneven stations around a turning central seal, not a modern clock face. */
