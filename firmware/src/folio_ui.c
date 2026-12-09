@@ -179,19 +179,51 @@ static void fu_script_line(int32_t x0, int32_t y, int32_t maxw, uint32_t seed, u
         n++;
     }
 }
-/* page-wide margin script like the manuscript: short lines in the free edges, never over the centre figure.
- * seed from character / module so each page has its own fixed handwriting. half=0 top strip, half=1 bottom. */
+/* a manuscript paragraph: ragged right edge, uneven word gaps, and a larger opening gallows.
+ * Each line is seeded independently but the page stays still; short blocks live in the clear
+ * margins rather than being stamped as a universal header/footer. */
+static void fu_script_block(int32_t x, int32_t y, int32_t w, uint32_t rows, uint32_t seed, uint16_t c)
+{
+    uint32_t r;
+    for (r = 0; r < rows; r++) {
+        uint32_t h = fu_hash(seed + r * 0x9E3779B9u);
+        int32_t indent = r == 0u ? (int32_t)(h % 8u) : (int32_t)((h >> 8) % 4u);
+        int32_t linew = w - (int32_t)((h >> 16) % (uint32_t)(w / 3 + 1));
+        int32_t yy = y + (int32_t)r * 8;
+        if (r == 0u) {                            /* a taller initial, like a paragraph's gallows */
+            fu_glyph(x + indent, yy, 2u, c);
+            fu_script_line(x + indent + 9, yy, linew - indent - 9, h ^ 0xA531u, c);
+        } else {
+            fu_script_line(x + indent, yy, linew - indent, h ^ 0x6D2Bu, c);
+        }
+    }
+}
+/* manuscript-like text occupies the quiet edge of each folio. The layout changes with the
+ * instrument family: botanical pages favour a side note, celestial pages a lower annotation,
+ * and the other folios use broken text blocks around the illustration. */
 static void fu_page_script(uint32_t half, uint32_t seed)
 {
+    uint32_t family = (uint32_t)CHARACTERS[sys.character % NCHAR].osc;
     uint16_t c = T_DIM;
-    if (half == 0u) {                            /* top strip: left and right corners */
-        fu_script_line(6, 10, 70, seed, c);
-        fu_script_line(168, 10, 66, seed + 0x1111u, c);
-        if ((seed & 3u) == 0u)                   /* occasional third line a little lower, still clear of the figure */
-            fu_script_line(40, 22, 50, seed + 0x2222u, c);
-    } else {                                     /* bottom strip: one quiet line above the status area */
-        fu_script_line(20, 214, 90, seed + 0x3333u, c);
-        fu_script_line(140, 214, 80, seed + 0x4444u, c);
+    if (half == 0u) {
+        if (family == OSC_HERBARIUM || family == OSC_PHYLLO || family == OSC_ROOTD) {
+            fu_script_block(6, 8, 72, 3, seed ^ 0x1357u, c);
+            fu_script_block(166, 8, 68, 2, seed ^ 0x2468u, c);
+        } else if (family == OSC_ASTRA || family == OSC_ZODIAC) {
+            fu_script_block(8, 8, 88, 2, seed ^ 0x3141u, c);
+            fu_script_block(150, 8, 82, 2, seed ^ 0x5926u, c);
+        } else {
+            fu_script_block(8, 8, 66, 3, seed ^ 0x2718u, c);
+            fu_script_block(166, 8, 66, 3, seed ^ 0x2818u, c);
+        }
+    } else {
+        if (family == OSC_ROSETTA || family == OSC_COMPLEX || family == OSC_DUAL) {
+            fu_script_block(8, 206, 84, 2, seed ^ 0x1618u, c);
+            fu_script_block(148, 206, 84, 2, seed ^ 0x0339u, c);
+        } else {
+            fu_script_block(8, 214, 96, 2, seed ^ 0x3333u, c);
+            fu_script_block(142, 214, 90, 2, seed ^ 0x4444u, c);
+        }
     }
 }
 
