@@ -125,37 +125,59 @@ static void fu_dot(int32_t x, int32_t y, int32_t r, uint16_t c)   /* a small fil
  * x,y in pixels; maxw is the available width in px; seed chooses the "words". */
 static void fu_glyph(int32_t gx, int32_t gy, uint32_t kind, uint16_t c)
 {
-    int32_t s = 3;                               /* half-height of a typical glyph */
-    switch (kind & 7u) {
-    case 0:                                      /* tall loop (like EVA "o" / "a") */
-        fu_ellipse((gx + 2) << 4, gy << 4, 2 << 4, s << 4, 8, c);
-        break;
-    case 1:                                      /* short stroke + loop */
+    int32_t s = 3;
+    switch (kind & 15u) {
+    case 0:                                      /* oval, the common loop */
+        fu_ellipse((gx + 2) << 4, gy << 4, 2 << 4, s << 4, 8, c); break;
+    case 1:                                      /* loop with a rising entry */
         fu_line(gx << 4, (gy + 2) << 4, (gx + 4) << 4, (gy - 1) << 4, c);
-        fu_ellipse((gx + 5) << 4, (gy - 1) << 4, 2 << 4, 2 << 4, 6, c);
-        break;
-    case 2:                                      /* vertical with bar (gallows-ish) */
-        fu_line((gx + 1) << 4, (gy - s) << 4, (gx + 1) << 4, (gy + s) << 4, c);
-        fu_line(gx << 4, (gy - s) << 4, (gx + 4) << 4, (gy - s) << 4, c);
-        break;
-    case 3:                                      /* horizontal wave */
+        fu_ellipse((gx + 5) << 4, (gy - 1) << 4, 2 << 4, 2 << 4, 6, c); break;
+    case 2:                                      /* tall gallows */
+        fu_line((gx + 1) << 4, (gy - 5) << 4, (gx + 1) << 4, (gy + 3) << 4, c);
+        fu_line(gx << 4, (gy - 5) << 4, (gx + 5) << 4, (gy - 5) << 4, c);
+        fu_line((gx + 1) << 4, (gy - 2) << 4, (gx + 5) << 4, (gy - 2) << 4, c); break;
+    case 3:                                      /* shallow wave */
         fu_line(gx << 4, gy << 4, (gx + 3) << 4, (gy - 2) << 4, c);
-        fu_line((gx + 3) << 4, (gy - 2) << 4, (gx + 6) << 4, gy << 4, c);
-        break;
-    case 4:                                      /* small "ch"-like pair */
+        fu_line((gx + 3) << 4, (gy - 2) << 4, (gx + 6) << 4, gy << 4, c); break;
+    case 4:                                      /* paired narrow loops */
         fu_ellipse((gx + 1) << 4, gy << 4, 1 << 4, 2 << 4, 6, c);
-        fu_ellipse((gx + 4) << 4, gy << 4, 1 << 4, 2 << 4, 6, c);
-        break;
-    case 5:                                      /* descending stroke */
-        fu_line((gx + 2) << 4, (gy - s) << 4, (gx + 1) << 4, (gy + s + 1) << 4, c);
-        break;
-    case 6:                                      /* closed petal / "e" */
+        fu_ellipse((gx + 4) << 4, gy << 4, 1 << 4, 2 << 4, 6, c); break;
+    case 5:                                      /* descending stem */
+        fu_line((gx + 2) << 4, (gy - 4) << 4, (gx + 1) << 4, (gy + 4) << 4, c); break;
+    case 6:                                      /* loop with a high tail */
         fu_ellipse((gx + 2) << 4, gy << 4, 2 << 4, 2 << 4, 8, c);
-        fu_line((gx + 4) << 4, gy << 4, (gx + 5) << 4, (gy - 3) << 4, c);
-        break;
-    default:                                     /* short baseline mark */
+        fu_line((gx + 4) << 4, gy << 4, (gx + 5) << 4, (gy - 4) << 4, c); break;
+    case 7:                                      /* low horizontal flourish */
+        fu_line(gx << 4, (gy + 1) << 4, (gx + 5) << 4, (gy + 1) << 4, c);
+        fu_line((gx + 3) << 4, (gy + 1) << 4, (gx + 5) << 4, (gy - 1) << 4, c); break;
+    case 8:                                      /* tall loop and stem */
+        fu_line((gx + 2) << 4, (gy - 5) << 4, (gx + 2) << 4, (gy + 3) << 4, c);
+        fu_ellipse((gx + 4) << 4, gy << 4, 2 << 4, 2 << 4, 8, c); break;
+    case 9:                                      /* hooked stem */
+        fu_line((gx + 2) << 4, (gy - 5) << 4, (gx + 2) << 4, (gy + 2) << 4, c);
+        fu_line((gx + 2) << 4, (gy + 2) << 4, (gx + 5) << 4, (gy + 3) << 4, c); break;
+    case 10:                                     /* double arch */
+        fu_line(gx << 4, (gy + 2) << 4, (gx + 2) << 4, (gy - 3) << 4, c);
+        fu_line((gx + 2) << 4, (gy - 3) << 4, (gx + 4) << 4, (gy + 2) << 4, c);
+        fu_line((gx + 4) << 4, (gy + 2) << 4, (gx + 6) << 4, (gy - 3) << 4, c); break;
+    case 11:                                     /* split gallows */
+        fu_line((gx + 1) << 4, (gy - 5) << 4, (gx + 1) << 4, (gy + 3) << 4, c);
+        fu_line((gx + 1) << 4, (gy - 4) << 4, (gx + 5) << 4, (gy - 4) << 4, c);
+        fu_line((gx + 1) << 4, gy << 4, (gx + 5) << 4, (gy + 2) << 4, c); break;
+    case 12:                                     /* compact joined loops */
+        fu_ellipse((gx + 1) << 4, gy << 4, 1 << 4, 2 << 4, 6, c);
+        fu_ellipse((gx + 4) << 4, gy << 4, 2 << 4, 2 << 4, 6, c);
+        fu_line((gx + 2) << 4, (gy + 1) << 4, (gx + 3) << 4, (gy + 1) << 4, c); break;
+    case 13:                                     /* curved descending tail */
+        fu_ellipse((gx + 2) << 4, (gy - 1) << 4, 2 << 4, 2 << 4, 7, c);
+        fu_line((gx + 3) << 4, (gy + 1) << 4, (gx + 5) << 4, (gy + 4) << 4, c); break;
+    case 14:                                     /* forked upper stem */
+        fu_line((gx + 3) << 4, (gy - 5) << 4, (gx + 3) << 4, (gy + 3) << 4, c);
+        fu_line((gx + 3) << 4, (gy - 3) << 4, gx << 4, (gy - 5) << 4, c);
+        fu_line((gx + 3) << 4, (gy - 3) << 4, (gx + 6) << 4, (gy - 5) << 4, c); break;
+    default:                                     /* short baseline and terminal dot */
         fu_line(gx << 4, (gy + 1) << 4, (gx + 4) << 4, (gy + 1) << 4, c);
-        break;
+        fu_dot(gx + 5, gy - 1, 1, c); break;
     }
 }
 /* one short "word" of 3..6 glyphs; returns the pixel width used */
@@ -163,9 +185,9 @@ static int32_t fu_word(int32_t x, int32_t y, uint32_t seed, uint16_t c)
 {
     int32_t n = 3 + (int32_t)(seed % 4u), j, w = 0;
     for (j = 0; j < n; j++) {
-        uint32_t g = (seed >> (j * 3)) & 7u;
+        uint32_t g = (seed >> (j * 4)) & 15u;
         fu_glyph(x + w, y, g, c);
-        w += 5 + (int32_t)((seed >> (j + 8)) & 1u);   /* slight irregular spacing */
+        w += 5 + (int32_t)((seed >> (j + 8)) & 1u);
     }
     return w + 2;
 }
