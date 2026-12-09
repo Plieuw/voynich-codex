@@ -984,53 +984,68 @@ static void mod_lfo(uint32_t t)
  * seven worlds round the rosettes. Each world its own way of moving (fx.c's state drawn: taps, lines, grains). */
 static int32_t fx_e(uint32_t k) { return clamp(fx.vis[k & 7u] >> 6, 0, 60); }   /* (an energy as a few px) */
 
-static void fx_time(uint32_t t)                  /* TIME (f71r - f73v): a turning clock, a reading head a tap */
+static void fx_time(uint32_t t)
 {
     int32_t cx = 120 << 4, cy = 120 << 4, k, fb = sys.fx[1];
-    (void)t;
-    for (k = 0; k < 3; k++)
-        fu_ellipse(cx, cy, (40 + k * 30) << 4, (40 + k * 30) << 4, 56, k == 2 ? T_THEME : T_TINT);
-    for (k = 0; k < 16; k++) {                   /* the divisions */
-        uint32_t a = (uint32_t)k * 0x10000000u;
-        fu_line(cx + fu_cos(a, 96 << 4), cy + fu_sin(a, 96 << 4), cx + fu_cos(a, 104 << 4), cy + fu_sin(a, 104 << 4), T_MID);
+    /* f71r-f73v: four unequal reading paths gathered around a seed, not a clock dial. */
+    for (k = 0; k < 4; k++) {
+        int32_t i, px = 0, py = 0, rx = 34 + k * 19, ry = 24 + k * 17;
+        for (i = 0; i <= 56; i++) {
+            uint32_t a = (uint32_t)i * (0xFFFFFFFFu / 56u) + (uint32_t)k * 0x08000000u;
+            int32_t swell = fu_sin(a * (uint32_t)(2 + k), (3 + fb / 28) << 4);
+            int32_t x = cx + fu_cos(a, (rx << 4) + swell);
+            int32_t y = cy + fu_sin(a, (ry << 4) + swell / 2);
+            if (i) fu_line(px, py, x, y, k == 3 ? T_THEME : T_TINT);
+            px = x; py = y;
+        }
     }
-    for (k = 0; k < 4; k++) {                    /* the four heads: each a tap, its star its echo now */
+    for (k = 0; k < 4; k++) {
         uint32_t a = fx.mod + (uint32_t)k * 0x40000000u;
-        int32_t r = (40 + k * 20) << 4, sz = 2 + fx_e((uint32_t)k) / 6, j;
-        fu_line(cx, cy, cx + fu_cos(a, r), cy + fu_sin(a, r), T_THEME);
-        fu_dot((cx + fu_cos(a, r)) >> 4, (cy + fu_sin(a, r)) >> 4, sz, T_ACCENT);
-        for (j = 1; j <= fb / 32; j++)           /* FEEDBACK: the trail of echoes behind it */
-            fu_dot((cx + fu_cos(a - (uint32_t)j * 0x06000000u, r)) >> 4, (cy + fu_sin(a - (uint32_t)j * 0x06000000u, r)) >> 4,
-                   1, T_MID);
+        int32_t r = 30 + k * 19, j, x = 120 + fu_cos(a, r), y = 120 + fu_sin(a, r * 3 / 4);
+        fu_line(cx, cy, x << 4, y << 4, T_MID);
+        fu_dot(x, y, 2 + fx_e((uint32_t)k) / 7, T_ACCENT);
+        for (j = 1; j <= fb / 28; j++) {
+            uint32_t e = a - (uint32_t)j * 0x06000000u;
+            fu_dot(120 + fu_cos(e, r), 120 + fu_sin(e, r * 3 / 4), 1, T_MID);
+        }
     }
-    fu_ellipse(cx, cy, 10 << 4, 10 << 4, 16, T_ACCENT);
+    fu_ellipse(cx, cy, 9 << 4, 7 << 4, 18, T_ACCENT);
 }
-
-static void fx_pitch(uint32_t t)                 /* PITCH (f67r - f69v): the voices on orbits; their distance the
-                                                  * interval, their place round it the stereo place */
+static void fx_pitch(uint32_t t)
 {
     static const int8_t PAIR[8][2] = {{-12, 7}, {3, 7}, {4, 7}, {5, 12}, {7, 12}, {-5, 7}, {12, 19}, {7, 24}};
     const int8_t *pr = PAIR[(sys.fx[0] * 8 / 128) & 7];
     int32_t cx = 120 << 4, cy = 120 << 4, k, j, fb = sys.fx[2];
-    (void)t;
-    fu_ellipse(cx, cy, 14 << 4, 14 << 4, 20, T_ACCENT);   /* the note itself */
+    /* f67r-f69v: two unequal harmonic bodies. Their distance is the interval; each orbit carries its own echo. */
     for (k = 0; k < 2; k++) {
-        int32_t r = 50 + (pr[k] + 12) * 2;
-        uint32_t a = k ? fx.mod * 3u / 2u + 0x80000000u : fx.mod;
-        fu_ellipse(cx, cy, r << 4, r << 4, 56, T_THEME);
-        fu_dot((cx + fu_sin(a, r << 4)) >> 4, (cy - fu_cos(a, r << 4)) >> 4, 3 + fx_e((uint32_t)k) / 8, T_ACCENT);
-        for (j = 1; j <= fb / 26; j++)           /* DELAY: the voices again, behind on their orbits */
-            fu_dot((cx + fu_sin(a - (uint32_t)j * 0x0C000000u, r << 4)) >> 4, (cy - fu_cos(a - (uint32_t)j * 0x0C000000u, r << 4)) >> 4,
-                   1, T_MID);
+        int32_t r = 46 + (pr[k] + 12) * 2, i, px = 0, py = 0;
+        uint32_t a0 = k ? fx.mod * 3u / 2u + 0x80000000u : fx.mod;
+        for (i = 0; i <= 56; i++) {
+            uint32_t a = (uint32_t)i * (0xFFFFFFFFu / 56u) + (uint32_t)k * 0x10000000u;
+            int32_t swell = fu_sin(a * (uint32_t)(3 + k), (4 + fb / 30) << 4);
+            int32_t x = cx + fu_sin(a + a0, (r << 4) + swell);
+            int32_t y = cy - fu_cos(a + a0, ((r * 3 / 4) << 4) + swell / 2);
+            if (i) fu_line(px, py, x, y, k ? T_MID : T_THEME);
+            px = x; py = y;
+        }
+        {
+            int32_t x = 120 + fu_sin(a0, r), y = 120 - fu_cos(a0, r * 3 / 4);
+            fu_dot(x, y, 3 + fx_e((uint32_t)k) / 8, T_ACCENT);
+            for (j = 1; j <= fb / 26; j++) {
+                uint32_t e = a0 - (uint32_t)j * 0x0C000000u;
+                fu_dot(120 + fu_sin(e, r), 120 - fu_cos(e, r * 3 / 4), 1, T_TINT);
+            }
+        }
     }
-    for (k = 0; k < 24; k++) {                   /* the stars round */
+    fu_ellipse(cx, cy, 13 << 4, 9 << 4, 20, T_ACCENT);
+    for (k = 0; k < 16; k++) {
         uint32_t h = fu_hash((uint32_t)k + 101u);
         int32_t x = (int32_t)(h % 230u) + 5, y = (int32_t)((h >> 12) % 230u) + 5;
         if ((x - 120) * (x - 120) + (y - 120) * (y - 120) > 115 * 115)
             fu_line((x - 2) << 4, y << 4, (x + 2) << 4, y << 4, T_DIM);
     }
+    (void)t;
 }
-
 static void fx_space(uint32_t t)                 /* SPACE (f85v - f86r): rosettes joined; the FDN's lines the four
                                                   * clusters, pulses on the causeways (their spacing the SIZE) */
 {
