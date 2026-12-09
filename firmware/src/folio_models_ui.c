@@ -219,7 +219,8 @@ static void mo_dual(uint32_t t)
 {
     int32_t k, ppx = 0, ppy = 0, pd = sys.lvl[1] / 8;
     uint32_t a = t * 700000u, b = (uint32_t)((uint64_t)a * (4096u + (uint32_t)sys.lvl[0] * 32u) >> 12), i;
-    for (k = 0; k < 2; k++)
+    for (k = 0; k < 2; k++) {
+        ppx = ppy = 0;                         /* each orbit starts independently; never bridge their endpoints */
         for (i = 0; i <= 64u; i++) {
             uint32_t th = i * 0x04000000u;
             int32_t r = ((k ? 80 : 48) << 4) + fu_sin(th * 2u + (b - a), pd << 4);
@@ -229,6 +230,7 @@ static void mo_dual(uint32_t t)
             ppx = x;
             ppy = y;
         }
+    }
     if (sys.lvl[2])
         for (i = 0; i < 1u + (uint32_t)sys.lvl[2] / 8u; i++) {
             uint32_t th = i * (0xFFFFFFFFu / (1u + (uint32_t)sys.lvl[2] / 8u));
