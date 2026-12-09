@@ -283,10 +283,16 @@ static void fu_page_script(uint32_t half, uint32_t seed)
             fu_script_block(8, 211, 76, 2, seed ^ 0x2718u, c);
         }
         break;
+    case OSC_XMOD:
+        /* Crossed medallions: a short rubric above the ring and a closing gloss below it. */
+        if (!half)
+            fu_script_block(8, 10, 58, 2, seed ^ 0xC205u, c);
+        else
+            fu_script_block(172, 211, 60, 2, seed ^ 0xC206u, c);
+        break;
     case OSC_ROSETTA:
     case OSC_COMPLEX:
     case OSC_DUAL:
-    case OSC_XMOD:
     case OSC_HFOLD:
         /* Medallions and paired forms: script in the two outer gutters. */
         if (!half) {
