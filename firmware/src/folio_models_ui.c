@@ -479,8 +479,6 @@ static void mo_fractal(uint32_t t)
     int32_t depth = 1 + sys.lvl[0] * 2 / 127;
     fu_fractal(120 << 4, 120 << 4, 96 << 4, depth, t * (uint32_t)(20000 + sys.lvl[2] * 3000), t);
     fu_voice_dots(120 << 4, 120 << 4, 104 << 4, t);
-    
-    }
 }
 
 /* HYDROPHONE (f76v): a pool, its water: PRESSURE the bubbles rising, RESONANCE the rings on the surface, FLUID how it
