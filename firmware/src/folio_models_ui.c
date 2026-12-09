@@ -198,8 +198,8 @@ static void mo_dual(uint32_t t)
                     120 * 16 + fu_sin(th, 90 << 4), T_TINT);
         }
     {
-        int32_t ax = 120 * 16 + fu_cos(a, 48 << 4), ay = 120 * 16 + fu_sin(a, 48 << 4);
-        int32_t bx = 120 * 16 + fu_cos(b, 80 << 4), byy = 120 * 16 + fu_sin(b, 80 << 4);
+        int32_t ax = 120 * 16 + fu_cos(a, 48 << 4), ay = 120 * 16 + fu_sin(a, 48 << 4) * 13 / 16;
+        int32_t bx = 120 * 16 + fu_cos(b, 80 << 4), byy = 120 * 16 + fu_sin(b, 80 << 4) * 11 / 16;
         fu_line(ax, ay, bx, byy, T_ACCENT);
         for (k = 0; k < sys.lvl[3] / 20; k++) {
             uint32_t r = (uint32_t)k * 0x2AAAAAAAu + t * 900000u;
@@ -339,7 +339,7 @@ static void mo_xmod(uint32_t t)
     for (k = 0; k < 8; k++) {
         uint32_t th = (uint32_t)k * 0x20000000u + t * 80000u;
         X[k] = 120 * 16 + fu_cos(th, sp << 4);
-        Y[k] = 120 * 16 + fu_sin(th, sp << 4);
+        Y[k] = 120 * 16 + fu_sin(th, sp << 4) * 3 / 4;
     }
     for (k = 0; k < 8; k++)
         for (j = k + 1; j < 8; j++)
@@ -454,8 +454,10 @@ static void mo_hydro(uint32_t t)
     fu_line(150 << 4, (104 - w) << 4, 186 << 4, (76 - w) << 4, T_MID);
     fu_line(150 << 4, (104 + w) << 4, 186 << 4, (76 + w) << 4, T_MID);
     for (i = 0; i <= 40; i++) {                  /* the surface */
-        int32_t x = 24 + i * 144 / 40, y = 118 * 16 + fu_sin((uint32_t)i * 0x0A000000u + t * (uint32_t)(200000 + sys.lvl[2] * 30000),
-                                                               (2 + sys.lvl[2] / 30) << 4);
+        int32_t x = 24 + i * 144 / 40;
+        int32_t edge = i < 20 ? i : 40 - i;
+        int32_t amp = (2 + sys.lvl[2] / 30) * (12 + edge * 2) / 52;
+        int32_t y = 118 * 16 + fu_sin((uint32_t)i * 0x0A000000u + t * (uint32_t)(200000 + sys.lvl[2] * 30000), amp << 4);
         if (i)
             fu_line(ppx, ppy, x << 4, y, T_ACCENT);
         ppx = x << 4;
@@ -491,7 +493,7 @@ static void mo_tube(uint32_t t)
             int32_t u = i * 138 / 48;
             int32_t x = (52 + u) << 4, y = ((96 + k * 24) << 4) + fu_sin((uint32_t)i * (uint32_t)wind * 0x05555555u,
                                                                                   (10 + k * 4) << 4);
-            int32_t half = 7 + (24 * (48 - i) / 48);
+            int32_t half = 7 + (24 * (48 - i) / 48) + (sys.lvl[3] * i * (48 - i) / (127 * 96));
             fu_line(ppx, ppy - half * 16, x, y - half * 16, T_THEME);
             fu_line(ppx, ppy + half * 16, x, y + half * 16, T_THEME);
             ppx = x;
