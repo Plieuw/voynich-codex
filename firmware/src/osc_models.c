@@ -121,7 +121,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->q[0] = k1 * 200;                      /* curvature */
         o->q[1] = 256 + k2 * 16;                 /* the positive half's fold */
         o->q[2] = 256 + (127 - k2) * 16;         /* the negative's */
-        o->q[3] = k3 * 258;                      /* root modulation */
+        o->q[3] = k3 * 258;                      /* root modulation and cross-multiply depth */
         o->q[4] = k4 * 258;                      /* saturation */
         break;
     case OSC_BLOOM: case OSC_CHEBY: {
@@ -131,6 +131,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
             v->bloom = 0;
         if (blk.ch->osc == OSC_BLOOM) {
             o->u[0] = 1u + (uint32_t)k1 * 3u / 127u;
+            o->u[1] = mo_mul(cinc, 4096u + (uint32_t)k3 * 64u); /* second orbit: 1 .. 3x, SPREAD sets its phase */
             o->q[0] = 256 + (int32_t)((int64_t)v->bloom * k2 * 24 >> 15);   /* the folds opened by the bloom */
             o->q[1] = k3 * 258;
         } else {
@@ -360,6 +361,10 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t x = sine_at(v->pa + (uint32_t)(sine_at(v->pa) * c));   /* the phase bent by itself */
         v->pc += cinc >> 1;                      /* (the root: an octave down) */
         y = pf_asym(x, x >= 0 ? o->q[1] : o->q[2], 0);
+        {
+            int32_t linked = pf_serge_cross(y, root, 256 + o->q[0] / 8);
+            y += (int32_t)((int64_t)(linked - y) * o->q[3] >> 15); /* ROOT MOD opens a second-signal Serge path */
+        }
         y = pr_sat(y + (y * o->q[4] >> 15) + (o->q[4] >> 4));
         v->pa += cinc;
         break;
@@ -367,12 +372,18 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     case OSC_BLOOM: {
         int32_t x = sine_at(v->pa), s = x, acc = 0;
         uint32_t k, n = o->u[0];
-        for (k = 0; k < n; k++) {                /* multiply, stage by stage, each opened by the bloom */
-            s = pf_serge(s, o->q[0] + (int32_t)k * 64);
+        int32_t phase_spread = (int32_t)o->q[1] * 65536;
+        int32_t mod = sine_at(v->pb);
+        for (k = 0; k < n; k++) {                /* each bloom tier multiplies the preceding carrier by its own folded orbit */
+            int32_t g = o->q[0] + (int32_t)k * 64;
+            int32_t leaf = sine_at(v->pb + (uint32_t)((int32_t)k * phase_spread));
+            s = pf_serge_cross(s, leaf, g);
             acc += s * (32767 - (int32_t)k * (32767 - o->q[1]) / 4) >> 15;
         }
         y = clamp(mo_div_small(acc, n) + (x >> 2), -32767, 32767);
         v->pa += cinc;
+        v->pb += o->u[1];
+        (void)mod;
         break;
     }
     case OSC_CHEBY: {
