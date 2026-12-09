@@ -14,7 +14,6 @@
 #include "ble/ble_util.h"
 #if FELUCCA_BLE_RUNTIME
 #include "ble/ble_scan.h"
-static void ble_app_audio_hold(int hold); /* implemented after audio.c in main.c */
 static void ble_app_service(void);
 #endif
 
@@ -330,14 +329,11 @@ static int ble_app_radio_start(void)
     ble_init(ba_addr, 1u);
     fm1_rf_cal_on = 2u;              /* captured 187 fields; do not run the unstable full calibration */
     fm1_wdt_arm(0x0Fu);               /* 32 s while the radio's timed startup runs */
-    ble_app_audio_hold(1);
     if (ble_hw_wl82_start(&ba_trims)) {
         /* Keep the BLE IRQs held and audio running normally if RF setup failed. */
-        ble_app_audio_hold(0);
         fm1_wdt_arm(0x0Du);
         return -1;
     }
-    ble_app_audio_hold(0);
     fm1_wdt_arm(0x0Du);               /* restore the normal Felucca watchdog */
     ba_up = 1u;
     return 0;
