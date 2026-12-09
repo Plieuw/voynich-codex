@@ -108,7 +108,11 @@ static void mo_bloom(uint32_t t)
         int32_t np = 5 + r * 2, L = (24 + r * 20) * (10 + (b >> 10) * sys.lvl[1] / 127 + 22) / 48;
         for (k = 0; k < np; k++) {
             uint32_t a = (uint32_t)k * (0xFFFFFFFFu / (uint32_t)np) + (uint32_t)r * 0x0C000000u + t * 60000u * (uint32_t)r;
-            fu_leaf(120 << 4, 120 << 4, a, L << 4, 6000 + sys.lvl[2] * 100, r == rings ? T_ACCENT : T_THEME);
+            int32_t facing = fu_sin(a, 32767);
+            int32_t depth = 22000 + facing * 10000 / 32767;
+            int32_t petal = L * depth / 32767;
+            int32_t py = 120 + (r - 1) * 2;
+            fu_leaf(120 << 4, py << 4, a, petal << 4, 4200 + sys.lvl[2] * 72, r == rings ? T_ACCENT : T_THEME);
         }
     }
     fu_ellipse(120 << 4, 120 << 4, (6 + sys.lvl[3] / 20) << 4, (6 + sys.lvl[3] / 20) << 4, 16, T_ACCENT);
@@ -311,7 +315,8 @@ static void mo_hfold(uint32_t t)
         int32_t a = 32767 / (n + 1) * ((n & 1) ? k3 : 127 - k3 / 2) / 127, f = pf_sine(a, g);
         int32_t L = 18 + ((f < 0 ? -f : f) * 58 >> 15);
         uint32_t th = (uint32_t)n * 0x10000000u + (uint32_t)(n * n) * (uint32_t)sys.lvl[1] * 8388607u;
-        fu_leaf(120 << 4, 120 << 4, th, L << 4, 5000, f < 0 ? T_MID : T_THEME);
+        int32_t depth = 23000 + fu_sin(th, 9000), petal = L * depth / 32767;
+        fu_leaf(120 << 4, 120 << 4, th, petal << 4, 3800, f < 0 ? T_MID : T_THEME);
     }
     for (i = 0; i <= 96; i++) {
         uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 96u);
