@@ -1313,7 +1313,12 @@ static void fu_conical_field(uint32_t t)
             phase_b = voice[i].pb;
         }
     /* The throat follows the sounding oscillator, not just its note and envelope:
-       A turns the whole current; B bends the smaller eddies across it. */
+       A turns the whole current; B bends the smaller eddies across it. The audio
+       phase is deliberately scaled down before it reaches the display: raw
+       oscillator phase advances too far between UI frames and makes the drawing
+       twitch. This keeps the response musical but gives it a slower visual inertia. */
+    phase_a >>= 4;
+    phase_b >>= 4;
     cx = 120 + fu_sin(phase_a + t * (31000u + (uint32_t)sys.lvl[2] * 1700u) +
                       (uint32_t)note * 0x031C71C7u, 7 + sys.lvl[3] / 18);
     cy = 120 + fu_sin(phase_b + t * 19000u + (uint32_t)note * 0x01800000u, 4 + env / 48);
