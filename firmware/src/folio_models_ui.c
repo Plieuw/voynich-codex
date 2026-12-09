@@ -295,40 +295,44 @@ static void mo_zodiac(uint32_t t)
     const voice_t *v = fu_loudest();
     pos = sys.lvl[2] ? beat_count * steps8 + (uint32_t)(((uint64_t)synth_beat * steps8) >> 32) : 0u;
     pos = (pos + (v ? v->note % 8u : 0u)) & 7u;
-    fu_ellipse(120 << 4, 120 << 4, 104 << 4, 104 << 4, 64, T_THEME);
-    fu_ellipse(120 << 4, 120 << 4, 92 << 4, 92 << 4, 64, T_TINT);
+    /* f71r: twelve uneven stations around a turning central seal, not a modern clock face. */
+    fu_ellipse(120 << 4, 120 << 4, 105 << 4, 96 << 4, 72, T_THEME);
+    fu_ellipse(120 << 4, 120 << 4, 96 << 4, 88 << 4, 72, T_TINT);
     for (i = 0; i < 12u; i++) {
-        uint32_t th = i * 0x15555555u;
-        fu_line(120 * 16 + fu_cos(th, 92 << 4), 120 * 16 + fu_sin(th, 92 << 4), 120 * 16 + fu_cos(th, 104 << 4),
-                120 * 16 + fu_sin(th, 104 << 4), T_MID);
-    }
-    for (i = 0; i < 8u; i++) {
-        int32_t off = (int32_t)(fu_hash(i * 97u) % 40u) - 20, r = 70 + off * sys.lvl[0] / 127;
-        uint32_t th = i * 0x20000000u + 0xC0000000u;
-        int32_t x = 120 * 16 + fu_cos(th, r << 4), y = 120 * 16 + fu_sin(th, r << 4) * 3 / 4;
-        uint16_t c = i == pos && v ? T_ACCENT : T_THEME;
-        fu_ellipse(x, y, 6 << 4, 6 << 4, 12, c);
-        fu_line(x, y + (6 << 4), x, y + (14 << 4), c);          /* (a small figure: head and body) */
-        fu_line(x - (5 << 4), y + (9 << 4), x + (5 << 4), y + (9 << 4), c);
+        uint32_t th = i * 0x15555555u + 0xC0000000u;
+        int32_t drift = (int32_t)(fu_hash(i * 97u) % 17u) - 8;
+        int32_t r = 76 + drift + (int32_t)sys.lvl[0] * ((int32_t)(i % 3u) - 1) / 10;
+        int32_t x = 120 * 16 + fu_cos(th, r << 4);
+        int32_t y = 120 * 16 + fu_sin(th, (r * 3 / 4) << 4);
+        uint16_t c = i == (pos * 12u / 8u) && v ? T_ACCENT : T_THEME;
+        int32_t sz = 5 + (int32_t)(fu_hash(i * 31u) % 3u);
+        fu_ellipse(x, y, (sz + 2) << 4, (sz + 2) << 4, 16, c);
+        fu_ellipse(x, y, sz << 4, (sz * 2 / 3 + 1) << 4, 12, T_MID);
+        fu_line(x, y + (sz << 4), x + fu_cos(th + 0x40000000u, 5 << 4), y + (sz + 8) * 16, c);
+        fu_line(x, y + (sz * 2) * 16, x - fu_cos(th, 6 << 4), y + (sz * 2 + 5) * 16, c);
+        fu_leaf(x, y - (sz + 3) * 16, th + 0x40000000u, (10 + sys.lvl[1] / 18) << 4, 1800, T_TINT);
+        /* radial spokes bend slightly with the ring-mod depth */
+        fu_line(120 * 16 + fu_cos(th, 58 << 4), 120 * 16 + fu_sin(th, 46 << 4),
+                x - fu_cos(th, (sz + 3) << 4), y - fu_sin(th, (sz + 3) << 4), T_DIM);
     }
     {
-        int32_t R = 8 + sys.lvl[1] / 6;
+        int32_t R = 9 + sys.lvl[1] / 7, depth = 4 + sys.lvl[2] / 10;
         uint32_t nd = 0x80000000u + (uint32_t)sys.lvl[3] * (0x80000000u / 127u) + 0x40000000u;
-        fu_ellipse(120 << 4, 120 << 4, R << 4, R << 4, 20, T_ACCENT);
-        fu_line(120 << 4, 120 << 4, 120 * 16 + fu_cos(nd, 40 << 4), 120 * 16 + fu_sin(nd, 40 << 4), T_ACCENT);
+        int32_t px = 0, py = 0;
+        for (i = 0; i <= 48u; i++) {
+            uint32_t th = i * 0x05555555u;
+            int32_t rr = R + fu_sin(th * 3u + t * 280000u, depth);
+            int32_t x = 120 * 16 + fu_cos(th + nd, rr << 4);
+            int32_t y = 120 * 16 + fu_sin(th, (rr * 3 / 4) << 4);
+            if (i) fu_line(px, py, x, y, T_ACCENT);
+            px = x; py = y;
+        }
+        fu_ellipse(120 << 4, 120 << 4, (R + 5) << 4, (R + 2) << 4, 28, T_MID);
+        fu_dot((120 * 16 + fu_cos(nd, 34 << 4)) >> 4, (120 * 16 + fu_sin(nd, 26 << 4)) >> 4, 2, T_ACCENT);
     }
-    /* f71r: short rubric marks register the twelve divisions of the wheel. */
-    for (i = 0; i < 6u; i++) {
-        uint32_t th = i * 0x15555555u + 0x95555555u;
-        int32_t x = 120 + fu_cos(th, 108 << 4) / 16, y = 120 + fu_sin(th, 108 << 4) / 16;
-        fu_line(x << 4, y << 4, (x + (i & 1u ? 5 : -5)) << 4, (y - 3) << 4, T_TINT);
-    }
-    
     (void)t;
 }
 
-/* VECTOR PHASE TERRAIN (f68v3): the terrain as rows of a wave over a wave, TERRAIN its frequency, MOTION its swell;
- * a point travels it on an orbit (ORBIT its width, RATIO its figure) */
 static void mo_vector(uint32_t t)
 {
     int32_t row, i, g = 2 + sys.lvl[1] / 24, ratio = 1 + sys.lvl[0] / 32;
