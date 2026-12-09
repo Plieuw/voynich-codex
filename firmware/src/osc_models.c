@@ -142,12 +142,12 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
                 w = w * tilt >> 15;
             }
             o->q[8] = 256 + k3 * 16;
-            o->q[9] = 12000 + (int32_t)((int64_t)v->bloom * k4 >> 7) * 2;   /* the drive, blooming */
+            o->q[9] = 12000 + (int32_t)((int64_t)v->bloom * k4 >> 8);   /* Q15 drive, stays below 28256 */
         }
         break;
     }
     case OSC_RCHAOS:
-        o->q[0] = k1 * 26;                       /* coupling (under 0.9: never stopped) */
+        o->q[0] = k1 * 230;                     /* coupling: 0 .. 0.89 Q15, enough to interact without stopping */
         o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k2 * 80u);   /* B: 0.5 .. 3 x */
         if (o->u[0] > 0x3FFFFFFFu)
             o->u[0] = 0x3FFFFFFFu;
@@ -412,8 +412,8 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     }
     case OSC_RCHAOS: {
         int32_t a = sine_at(v->pa + (uint32_t)((int64_t)v->ms[2] * o->q[1]) * 4u), b = sine_at(v->pb);
-        v->pa += cinc + (uint32_t)((int64_t)(b * o->q[0] >> 15) * (int32_t)(cinc >> 12));
-        v->pb += o->u[0] + (uint32_t)((int64_t)(a * o->q[0] >> 15) * (int32_t)(o->u[0] >> 12));
+        v->pa += pr_fm_step(cinc, b, o->q[0]);   /* signed mutual FM, bounded at Nyquist */
+        v->pb += pr_fm_step(o->u[0], a, o->q[0]);
         y = (a + b) >> 1;
         v->ms[2] = mo_smooth_q15(v->ms[2], y, clamp(o->q[2], 2000, 32767));
         y = v->ms[2];
@@ -436,9 +436,9 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     }
     case OSC_ORBFM: {
         int32_t m = sine_at(v->pb + (uint32_t)(v->ms[0] * o->q[1])), idx = o->q[0];
-        uint32_t ci = cinc;
-        if (idx > 16384)                         /* (the upper half: exponential FM, the frequency itself moved) */
-            ci += (uint32_t)((int64_t)(int32_t)(cinc >> 2) * m * (idx - 16384) >> 29);
+        uint32_t ci = idx > 16384 ? pr_fm_step(cinc, m, idx - 16384) : cinc;
+        /* The upper INDEX half adds signed frequency modulation; clamp the increment
+           instead of letting a negative excursion wrap the unsigned phase step. */
         y = sine_at(v->pa + (uint32_t)(m * (idx < 16384 ? idx : 16384) >> 13) * 32768u);
         v->ms[0] = y;
         v->pa += ci;
