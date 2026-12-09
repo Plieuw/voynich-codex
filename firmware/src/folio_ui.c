@@ -14,7 +14,7 @@
  *              diameter, vibrating in its harmonics (computed as the synth's), the strike point and its mirror; the
  *              rosette around it is the harmonics' sum. Eight medallions around are the eight voices; PLUCK flashes
  *              along the causeways.
- *   BALNEA     after the bathing pages (f75r ..): pools joined by tubes, figures in them (the voices). The pools beat
+ *   BALNEA     after the bathing pages (f78v): pools joined by tubes, figures in them (the voices). The pools beat
  *              with the heart (lub-dub on the tempo), drops flow on its beat; SIZE scales the bodies and pools, THICK
  *              the tubes, TENSION squeezes them and raises the figures' arms, MERIDIAN a light travelling a figure of
  *              eight through it all.
@@ -521,7 +521,7 @@ static void fu_figure(int32_t x, int32_t y, int32_t s, int32_t arms, uint16_t c)
     fu_line(x, y - s * 16, x + s * 12, y - s * 6 - arms, c);
 }
 
-/* ADSR, after the bathing pages (f75r - f84v): the envelope as pools and tubes, its own shape. Water pours in (A:
+/* ADSR, after the herbal page f9v: the envelope as pools and tubes, its own shape. Water pours in (A:
  * the steeper and wider the stream, the shorter), runs down a tube (D: its length), stands in a pool (S: its water
  * level) and drains away (R: the drain's length). The voices are figures where their envelope is now */
 static void mod_adsr(uint32_t t)
@@ -879,7 +879,7 @@ static void fx_matter(uint32_t t)                /* MATTER (f75r - f84v): basins
     }
 }
 
-static void fx_mutation(uint32_t t)              /* MUTATION (f4r, the herbal): a plant; its leaves the grains, its
+static void fx_mutation(uint32_t t)              /* MUTATION (f86v3; secondary visual reference f57v): a plant; its leaves the grains, its
                                                   * roots the memory; reversed grains grow down, FREEZE stills it */
 {
     int32_t k, bx = 120 << 4, by = 150 << 4, sway = fx.freeze ? 0 : fu_sin(t * 1500000u, 24);
@@ -904,7 +904,7 @@ static void fx_mutation(uint32_t t)              /* MUTATION (f4r, the herbal): 
     }
 }
 
-static void fx_texture(uint32_t t)               /* TEXTURE (f93r): vessels, each a filter; their fill its band, the
+static void fx_texture(uint32_t t)               /* TEXTURE (f84v): vessels, each a filter; their fill its band, the
                                                   * neck the vowel, DRIVE cracks them */
 {
     int32_t k, vowel = sys.fx[0], drive = sys.fx[2];
