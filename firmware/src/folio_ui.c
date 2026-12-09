@@ -1053,12 +1053,25 @@ static void fx_space(uint32_t t)                 /* SPACE (f85v - f86r): rosette
     int32_t k, size = sys.fx[0], frozen = fx.freeze;
     for (k = 1; k < 5; k++) {
         int32_t j, gap = 10 + size / 8;
-        for (j = 0; j < 6; j++) {                /* the pulses along the causeway */
+        {
+            int32_t q, px = P[0][0], py = P[0][1];
+            int32_t bend = ((k & 1) ? -1 : 1) * (8 + size / 10);
+            for (q = 1; q <= 12; q++) {
+                int32_t f = q * 100 / 12;
+                int32_t x = P[0][0] + (P[k][0] - P[0][0]) * f / 100;
+                int32_t y = P[0][1] + (P[k][1] - P[0][1]) * f / 100;
+                y += fu_sin((uint32_t)f * 0x00800000u, bend);
+                fu_line(px << 4, py << 4, x << 4, y << 4, T_TINT);
+                px = x; py = y;
+            }
+        }
+        for (j = 0; j < 6; j++) {                /* pulses follow the bowed causeway */
             int32_t f = ((int32_t)(frozen ? 0u : t / 6u) + j * gap) % 100;
-            int32_t x = P[0][0] + (P[k][0] - P[0][0]) * f / 100, y = P[0][1] + (P[k][1] - P[0][1]) * f / 100;
+            int32_t x = P[0][0] + (P[k][0] - P[0][0]) * f / 100;
+            int32_t y = P[0][1] + (P[k][1] - P[0][1]) * f / 100;
+            y += fu_sin((uint32_t)f * 0x00800000u, ((k & 1) ? -1 : 1) * (8 + size / 10));
             fu_dot(x, y, fx_e((uint32_t)(k - 1)) > 8 ? 1 : 0, T_ACCENT);
         }
-        fu_line(P[0][0] << 4, P[0][1] << 4, P[k][0] << 4, P[k][1] << 4, T_TINT);
         {   /* the cluster: a rosette, its petals with its line's energy */
             int32_t cx = P[k][0] << 4, cy = P[k][1] << 4, i, ppx = 0, ppy = 0, amp = 24 + fx_e((uint32_t)(k - 1)) * 2;
             for (i = 0; i <= 40; i++) {
@@ -1103,11 +1116,25 @@ static void fx_matter(uint32_t t)                /* MATTER (f75r - f84v): basins
     }
     for (k = 0; k < 2; k++) {                    /* the flow (the decay: how much runs on) */
         int32_t j;
-        fu_line((B[k][0] + (k ? -10 : 10)) << 4, (B[k][1] + 18) << 4, (B[2][0] + (k ? 30 : -30)) << 4, (B[2][1] - 30) << 4, T_TINT);
-        for (j = 0; j < dec / 24; j++) {
-            int32_t f = (int32_t)((t / 10u + (uint32_t)j * 23u) % 100u);
-            fu_dot(B[k][0] + (k ? -10 : 10) + ((B[2][0] + (k ? 30 : -30)) - (B[k][0] + (k ? -10 : 10))) * f / 100,
-                   B[k][1] + 18 + ((B[2][1] - 30) - (B[k][1] + 18)) * f / 100, 1, T_ACCENT);
+        {
+            int32_t q, x0 = B[k][0] + (k ? -10 : 10), y0 = B[k][1] + 18;
+            int32_t x1 = B[2][0] + (k ? 30 : -30), y1 = B[2][1] - 30;
+            int32_t bend = k ? 13 : -13, px = x0, py = y0;
+            for (q = 1; q <= 12; q++) {
+                int32_t f = q * 100 / 12;
+                int32_t x = x0 + (x1 - x0) * f / 100;
+                int32_t y = y0 + (y1 - y0) * f / 100;
+                y += fu_sin((uint32_t)f * 0x00800000u, bend);
+                fu_line(px << 4, py << 4, x << 4, y << 4, T_TINT);
+                px = x; py = y;
+            }
+            for (j = 0; j < dec / 24; j++) {
+                int32_t f = (int32_t)((t / 10u + (uint32_t)j * 23u) % 100u);
+                int32_t x = x0 + (x1 - x0) * f / 100;
+                int32_t y = y0 + (y1 - y0) * f / 100;
+                y += fu_sin((uint32_t)f * 0x00800000u, bend);
+                fu_dot(x, y, 1, T_ACCENT);
+            }
         }
     }
 }
