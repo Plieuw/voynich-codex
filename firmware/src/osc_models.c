@@ -597,8 +597,12 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t noise = (int32_t)(lcg(&v->rnd) >> 17) - 16384, src, r1, r2;
         v->ms[4] += (noise - v->ms[4]) >> 3;     /* (breath: a soft noise) */
         src = ((v->ms[4] * 2 + (sine_at(v->pa) >> 2)) * o->q[2]) >> 15;
-        r1 = mo_svf(&v->ms[0], &v->ms[1], (src + (v->ms[3] * o->q[4] >> 15)) * o->q[3] >> 14, o->q[0], o->q[3]);
-        r2 = mo_svf(&v->ms[2], &v->ms[3], (src + (v->ms[1] * o->q[4] >> 15)) * o->q[3] >> 14, o->q[1], o->q[3]);
+        r1 = mo_svf(&v->ms[0], &v->ms[1],
+                     (int32_t)(((int64_t)(src + (int32_t)((int64_t)v->ms[3] * o->q[4] >> 15)) * o->q[3]) >> 14),
+                     o->q[0], o->q[3]);
+        r2 = mo_svf(&v->ms[2], &v->ms[3],
+                     (int32_t)(((int64_t)(src + (int32_t)((int64_t)v->ms[1] * o->q[4] >> 15)) * o->q[3]) >> 14),
+                     o->q[1], o->q[3]);
         y = clamp((r1 + r2) * 3 / 2, -32767, 32767);
         v->pa += cinc;
         break;
