@@ -1286,7 +1286,14 @@ static void fx_scene(uint32_t t)
 
 /* THE CONICAL FIELD: one continuous depth-current beneath every folio. Four unequal spirals
  * narrow into a live aperture; pitch shifts its centre, envelope opens it, and motion follows SPACE.
- * It is drawn in full-screen coordinates even though the canvas is blitted in two strips. */
+ * The upper-left margin is deliberately kept clear of this shared current on every folio. */
+static void fu_cone_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+{
+    int32_t mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    if (mx < (88 << 4) && my < (88 << 4))
+        return;
+    fu_line(x0, y0, x1, y1, c);
+}
 static void fu_conical_field(uint32_t t)
 {
     int32_t i, j, note = 60, env = 0, cx, cy, aperture, drift, warp;
@@ -1320,7 +1327,7 @@ static void fu_conical_field(uint32_t t)
             int32_t x = cx + fu_cos(a, radius * 16) + fu_cos(a * 2u + phase_b, ripple << 4);
             int32_t y = cy + fu_sin(a, radius * 13) + fu_sin(a * 3u + phase_b, ripple << 4);
             if (i)
-                fu_line(px, py, x, y, j == 0 ? T_TINT : T_DIM);
+                fu_cone_line(px, py, x, y, j == 0 ? T_TINT : T_DIM);
             px = x;
             py = y;
         }
@@ -1333,7 +1340,7 @@ static void fu_conical_field(uint32_t t)
                          t * (uint32_t)(3000 + sys.lvl[3] * 500);
             int32_t x = cx + fu_cos(a, radius * 16);
             int32_t y = cy + fu_sin(a + phase_b, radius * 13);
-            if (i) fu_line(px, py, x, y, T_DIM);
+            if (i) fu_cone_line(px, py, x, y, T_DIM);
             px = x; py = y;
         }
     }
