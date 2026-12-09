@@ -466,8 +466,25 @@ static void mo_hydro(uint32_t t)
     fu_wash(206, 66, 26, 14, fu_water_wash());
     fu_ellipse(96 << 4, 130 << 4, 76 << 4, 40 << 4, 40, T_THEME);
     fu_ellipse(206 << 4, 66 << 4, 26 << 4, 14 << 4, 20, T_THEME);
-    fu_line(150 << 4, (104 - w) << 4, 186 << 4, (76 - w) << 4, T_MID);
-    fu_line(150 << 4, (104 + w) << 4, 186 << 4, (76 + w) << 4, T_MID);
+    {
+        int32_t px = 150 << 4, py = 104 << 4, pu = 0, pl = 0;
+        for (i = 0; i <= 12; i++) {             /* the connecting channel bends with the water, then narrows into its pool */
+            int32_t x = 150 + i * 3, y = 104 - i * 28 / 12;
+            int32_t swell = fu_sin((uint32_t)i * 0x15555555u + t * (uint32_t)(90000 + sys.lvl[2] * 18000), 2 + sys.lvl[2] / 24);
+            int32_t half = 1 + w * (12 - i) / 12;
+            int32_t cy = (y << 4) + (swell << 4);
+            int32_t up = cy - (half << 4), lo = cy + (half << 4);
+            if (i) {
+                fu_line(px, pu, x << 4, up, T_MID);
+                fu_line(px, pl, x << 4, lo, T_MID);
+            }
+            px = x << 4;
+            py = cy;
+            pu = up;
+            pl = lo;
+        }
+        (void)py;
+    }
     for (i = 0; i <= 40; i++) {                  /* the surface */
         int32_t x = 24 + i * 144 / 40;
         int32_t edge = i < 20 ? i : 40 - i;
