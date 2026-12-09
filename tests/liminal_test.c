@@ -1759,6 +1759,22 @@ static void dsp_primitive_tests(void)
         check("SERGE CROSS ADAA: zero carrier remains zero", pf_serge_cross_adaa(0, 12000, &history, 3072) == 0);
     }
     {
+        int32_t inter_a = 0, inter_b = 0, ref_a = 0, ref_b = 0;
+        int independent = 1;
+        for (i = 0; i < 256u; i++) {
+            int32_t a = (int32_t)((i * 197u) & 32767u) - 16384;
+            int32_t b = (int32_t)((i * 431u + 7000u) & 32767u) - 16384;
+            int32_t ca = (int32_t)((i * 83u) & 32767u) - 16384;
+            int32_t cb = (int32_t)((i * 149u + 9000u) & 32767u) - 16384;
+            int32_t ya = pf_serge_cross_adaa(ca, a, &inter_a, 3072);
+            int32_t yb = pf_serge_cross_adaa(cb, b, &inter_b, 3072);
+            int32_t ra = pf_serge_cross_adaa(ca, a, &ref_a, 3072);
+            int32_t rb = pf_serge_cross_adaa(cb, b, &ref_b, 3072);
+            independent &= ya == ra && yb == rb;
+        }
+        check("SERGE CROSS ADAA: interleaved Bloom tiers retain independent histories", independent);
+    }
+    {
         static const uint32_t bases[] = {1u, 0x10000000u, 0x40000000u, 0x7FFFFFFFu};
         uint32_t j;
         int fm_bounded = 1, fm_direction = 1;
