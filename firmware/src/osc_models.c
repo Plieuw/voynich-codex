@@ -147,7 +147,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         break;
     }
     case OSC_RCHAOS:
-        o->q[0] = k1 * 230;                     /* coupling: 0 .. 0.89 Q15, enough to interact without stopping */
+        o->q[0] = k1 * 460;                     /* relative FM depth 0 .. 0.89; negative swing cannot stop the oscillator */
         o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k2 * 80u);   /* B: 0.5 .. 3 x */
         if (o->u[0] > 0x3FFFFFFFu)
             o->u[0] = 0x3FFFFFFFu;
