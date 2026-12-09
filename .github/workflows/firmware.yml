@@ -124,6 +124,48 @@ jobs:
       - name: Tests
         run: sh tests/run_tests.sh
 
+      - name: Render UI screenshots and contact sheets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+          import math
+          roots = [("folio-and-modules", Path("build/host/ui")),
+                   ("ble-network", Path("build/host/ui_ble"))]
+          out = Path("build/ui-gallery")
+          out.mkdir(parents=True, exist_ok=True)
+          for group, root in roots:
+              files = sorted(root.glob("*.ppm"))
+              if not files:
+                  raise SystemExit(f"No UI screenshots found in {root}")
+              thumbs = []
+              for src in files:
+                  im = Image.open(src).convert("RGB")
+                  dst = out / f"{group}-{src.stem}.png"
+                  im.save(dst)
+                  thumbs.append((src.stem, im.copy()))
+              # Contact sheets are split into at most 12 views each; originals remain full 240x240.
+              for page in range((len(thumbs) + 11) // 12):
+                  batch = thumbs[page * 12:(page + 1) * 12]
+                  cell_w, cell_h, cols = 260, 282, 3
+                  rows = math.ceil(len(batch) / cols)
+                  sheet = Image.new("RGB", (cols * cell_w, rows * cell_h), "#e8dfc9")
+                  draw = ImageDraw.Draw(sheet)
+                  for i, (name, im) in enumerate(batch):
+                      x, y = (i % cols) * cell_w, (i // cols) * cell_h
+                      sheet.paste(im, (x + 10, y + 10))
+                      draw.text((x + 10, y + 254), name, fill="#29251f")
+                  sheet.save(out / f"{group}-overview-{page + 1:02d}.jpg", quality=92)
+              print(f"{group}: {len(files)} individual screenshots")
+          PY
+
+      - name: UI screenshot gallery
+        uses: actions/upload-artifact@v4
+        with:
+          name: voynich-codex-ui-gallery-${{ steps.ver.outputs.label }}
+          path: build/ui-gallery/
+          if-no-files-found: error
+
       - name: Installer site
         env:
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
