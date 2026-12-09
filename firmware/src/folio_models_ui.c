@@ -172,25 +172,45 @@ static void mo_cheby(uint32_t t)
 static void mo_rchaos(uint32_t t)
 {
     int32_t i, k, ra = 2 + sys.lvl[1] / 40, cp = sys.lvl[0], fb = sys.lvl[2], tame = sys.lvl[3];
+    int32_t lx = 0, ly = 0, rx = 0, ry = 0;
+    /* The paired roots occupy a widening folio: a living taper, not a static cone overlay. */
+    for (i = 0; i <= 64; i++) {
+        uint32_t th = ((uint32_t)i << 25) + t * 180000u;
+        int32_t y = 28 * 16 + i * 174 * 16 / 64;
+        int32_t span = 10 + i * 58 / 64;
+        int32_t x0 = 120 * 16 - span * 16 + fu_sin(th * 2u, 22);
+        int32_t x1 = 120 * 16 + span * 16 + fu_sin(th * 2u + 0x80000000u, 22);
+        if (i) {
+            fu_line(lx, ly, x0, y, T_DIM);
+            fu_line(rx, ry, x1, y, T_DIM);
+        }
+        lx = x0; ly = y; rx = x1; ry = y;
+    }
     for (k = 0; k < 2; k++) {
         int32_t px = 0, py = 0;
         for (i = 0; i <= 64; i++) {
             uint32_t th = ((uint32_t)i << 25) + t * 400000u;
-            int32_t x = 120 * 16 + fu_sin(th * (uint32_t)(k ? ra : 1) + (uint32_t)k * 0x40000000u, (60 - cp / 4) * 16);
-            int32_t y = 30 * 16 + i * 168 * 16 / 64;
-            int32_t envelope = 18 + (i < 32 ? i : 64 - i) * 2;
-            x = 120 * 16 + (x - 120 * 16) * envelope / 82;
-            x += fu_sin(th * 7u + (uint32_t)(fu_sin(th * 3u, fb * 4) * 33554432), (127 - tame) * 16 / 8);
-            x += fu_sin(th * (uint32_t)(k ? 1 : ra), cp * 16 / 6);
+            int32_t y = 28 * 16 + i * 174 * 16 / 64;
+            int32_t span = 10 + i * 58 / 64;
+            int32_t x = 120 * 16 + fu_sin(th * (uint32_t)(k ? ra : 1) + (uint32_t)k * 0x40000000u,
+                                          (span - 4) * 16);
+            x += fu_sin(th * 7u + (uint32_t)(fu_sin(th * 3u, fb * 4) * 33554432), (127 - tame) * 12 / 8);
+            x += fu_sin(th * (uint32_t)(k ? 1 : ra), cp * 12 / 6);
             if (i)
                 fu_line(px, py, x, y, k ? T_ACCENT : T_THEME);
+            if (i > 5 && i < 60 && i % 10 == 0) { /* rootlets branch from each moving strand */
+                int32_t side = ((i / 10 + k) & 1) ? 1 : -1;
+                int32_t ex = 120 * 16 + side * span * 16;
+                int32_t ey = y + (side * 9 << 4);
+                fu_line(x, y, ex, ey, T_TINT);
+                fu_dot(ex >> 4, ey >> 4, 1, T_MID);
+            }
             px = x;
             py = y;
         }
     }
-    
-    fu_ground(200);
-    fu_voice_dots(120 << 4, 200 << 4, 20 << 4, t);
+    fu_ground(210);
+    fu_voice_dots(120 << 4, 205 << 4, 24 << 4, t);
 }
 
 /* ASTRA DUAL PHASE (f68r): two orbits, a star on each turning at RATIO to the other; their line the phase crossing.
