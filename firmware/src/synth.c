@@ -586,20 +586,43 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         }
         c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i);   /* (ORGANISM's
                                                   * feedback in the frequency) */
-        /* Shared Serge output stage: every oscillator family (the four original
-           folios and all seventeen added models) now has a second, 3:2 phase orbit.
-           Its folded waveform multiplies the model's own output. A restrained
-           parallel blend preserves each model's identity while giving the whole
-           engine the same Serge cross-multiplication vocabulary. 32-bit only. */
+        /* Serge cross-multiplication is shared, but its second signal is chosen
+           from each model's own dynamics: a phase partner for dual-oscillator
+           models, the sub/root orbit for recursive models, and resonator memory
+           for physical/modal models. Models without a natural partner get the
+           independent 3:2 orbit. This keeps the common operation, not a common
+           sound. TIMBRE controls drive and parallel depth. */
         {
             uint32_t si = cinc + (cinc >> 1);
-            int32_t mod, serge;
-            if (si > 0x7FFFFFFFu)
-                si = 0x7FFFFFFFu;
-            v->serge_phase += si;
-            mod = sine_at(v->serge_phase);
-            serge = pf_serge_cross(c, mod, 384);
-            c += (serge - c) >> 3;              /* 1/8 parallel Serge path; no level jump at zero crossing */
+            int32_t mod, serge, mix = 1024 + v->dim[D_TIMBRE] * 48;
+            int32_t drive = 256 + v->dim[D_TIMBRE] * 4;
+            switch (blk.ch->osc) {
+            case OSC_COMPLEX: case OSC_PHYLLO: case OSC_BLOOM:
+            case OSC_DUAL: case OSC_ORBFM: case OSC_ZODIAC:
+            case OSC_VECTOR: case OSC_XMOD:
+                mod = sine_at(v->pb);
+                break;
+            case OSC_ROOTD: case OSC_FRACTAL:
+                mod = sine_at(v->pc);
+                break;
+            case OSC_HYDRO: case OSC_TUBE: case OSC_MODAL:
+                mod = clamp(v->ms[0], -32767, 32767);
+                break;
+            case OSC_MPULSE:
+                mod = sine_at(v->pc);
+                break;
+            case OSC_HFOLD:
+                mod = sine_at(v->pa + 0x40000000u);
+                break;
+            default:                            /* HERBARIUM, ASTRA, ROSETTA, BALNEA, CHEBY, RCHAOS */
+                if (si > 0x7FFFFFFFu)
+                    si = 0x7FFFFFFFu;
+                v->serge_phase += si;
+                mod = sine_at(v->serge_phase);
+                break;
+            }
+            serge = pf_serge_cross(c, mod, drive);
+            c += (serge - c) * mix >> 15;
         }
         xmod_capture(v, i, c);                 /* every folio can feed the next CROSS-MOD voice */
         if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
