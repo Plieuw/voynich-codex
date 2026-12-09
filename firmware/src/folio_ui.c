@@ -731,14 +731,29 @@ static void fu_figure(int32_t x, int32_t y, int32_t s, int32_t arms, uint16_t c)
 static void mod_adsr(uint32_t t)
 {
     int32_t A = sys.adsr[0], D = sys.adsr[1], S = sys.adsr[2], R = sys.adsr[3], k;
-    int32_t x0 = 14, xa = x0 + 14 + A * 50 / 127, xd = xa + 10 + D * 50 / 127, xs = xd + 46, xr = xs + 10 + R * 56 / 127;
+    int32_t x0 = 14, xa = x0 + 14 + A * 42 / 127, xd = xa + 10 + D * 42 / 127, xs = xd + 46, xr = xs + 10 + R * 42 / 127;
     int32_t ytop = 40, ybot = 206, ys = ybot - S * (ybot - ytop) / 127;
     int32_t px[5], py[5];
     px[0] = x0; py[0] = ybot; px[1] = xa; py[1] = ytop; px[2] = xd; py[2] = ys; px[3] = xs; py[3] = ys;
     px[4] = xr; py[4] = ybot;
-    for (k = 0; k < 4; k++) {                    /* the tubes along the shape: two walls each */
-        fu_line(px[k] << 4, (py[k] - 3) << 4, px[k + 1] << 4, (py[k + 1] - 3) << 4, T_THEME);
-        fu_line(px[k] << 4, (py[k] + 3) << 4, px[k + 1] << 4, (py[k + 1] + 3) << 4, T_THEME);
+    for (k = 0; k < 4; k++) {                    /* four living channels: their edges swell and taper */
+        int32_t s, lx = px[k] << 4, ly = py[k] << 4, rx = lx, ry = ly;
+        for (s = 1; s <= 8; s++) {
+            int32_t u = s * 32767 / 8;
+            int32_t bend = fu_sin((uint32_t)s * 0x10000000u, 3 + (k == 1 ? D / 24 : k == 3 ? R / 28 : A / 32));
+            int32_t x = (px[k] + (px[k + 1] - px[k]) * s / 8) << 4;
+            int32_t y = (py[k] + (py[k + 1] - py[k]) * s / 8) << 4;
+            int32_t w = 2 + (k == 0 ? (8 - s) / 3 : k == 3 ? s / 4 : 1);
+            y += bend;
+            if (s == 1) {
+                lx = px[k] << 4; ly = (py[k] << 4) - (w << 4);
+                rx = px[k] << 4; ry = (py[k] << 4) + (w << 4);
+            }
+            fu_line(lx, ly, x, y - (w << 4), T_THEME);
+            fu_line(rx, ry, x, y + (w << 4), T_THEME);
+            lx = x; ly = y - (w << 4); rx = x; ry = y + (w << 4);
+            (void)u;
+        }
     }
     fu_ellipse(xa << 4, ytop << 4, 16 << 4, 7 << 4, 24, T_THEME);   /* the top pool (the peak) */
     fu_ellipse(((xd + xs) / 2) << 4, ys << 4, ((xs - xd) / 2 + 10) << 4, 9 << 4, 28, T_THEME);   /* the sustain pool */
