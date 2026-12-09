@@ -340,8 +340,8 @@ static void draw_splash(void)
         /* The root and seed close the cone; the crown opens as a small rosette. */
         for (k = 0; k < 5u; k++) {
             uint32_t a = k * 0x33333333u + 0x10000000u;
-            fu_line(121 << 4, 190 << 4, (121 + fu_cos(a, (12 + (int32_t)k * 5) << 4)) << 4,
-                    (204 + fu_sin(a, 10 << 4)) << 4, T_MID);
+            fu_line(121 << 4, 190 << 4, (121 << 4) + fu_cos(a, (12 + (int32_t)k * 5) << 4),
+                    (204 << 4) + fu_sin(a, 10 << 4), T_MID);
         }
         fu_wash(121, 51, 10, 8, fu_green_wash());
         for (k = 0; k < 8u; k++) {
