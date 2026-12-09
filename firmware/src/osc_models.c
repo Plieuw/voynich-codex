@@ -348,9 +348,12 @@ static inline int32_t mo_div_small(int32_t value, uint32_t divisor)
 static inline int32_t mo_svf(int32_t *lo, int32_t *bp, int32_t x, int32_t f, int32_t q)
 {
     int32_t hp;
-    *lo = clamp(*lo + (f * (*bp >> 2) >> 13), -(1 << 20), 1 << 20);
+    /* The resonator states may reach +/- 2^20. At the upper f settings,
+       f * (bp >> 2) can exceed signed 32-bit even though the Q-scaled
+       result is safely bounded. Keep both integrator products wide. */
+    *lo = clamp(*lo + (int32_t)(((int64_t)f * (*bp >> 2)) >> 13), -(1 << 20), 1 << 20);
     hp = x - *lo - (int32_t)((int64_t)q * *bp >> 15);
-    *bp = clamp(*bp + (int32_t)((int64_t)f * hp >> 15), -(1 << 20), 1 << 20);
+    *bp = clamp(*bp + (int32_t)(((int64_t)f * hp) >> 15), -(1 << 20), 1 << 20);
     return *bp;
 }
 static inline int32_t tube_rd(const int16_t *m, uint32_t w, uint32_t dq8)
