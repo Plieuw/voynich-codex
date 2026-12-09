@@ -1107,6 +1107,67 @@ static void folio_scene(uint32_t t)
     default: folio_balnea(t); break;
     }
 }
+/* CONIC FIELD: a single instrument-space laid over each folio.
+ * The apex is the active sound source; the widening rings are the signal path.
+ * Four moving seals are the four live controls. Voice energy animates the field.
+ * Drawn in global screen coordinates; the two canvas bands clip it naturally. */
+static void fu_conic_field(uint32_t t)
+{
+    static const uint32_t angle[4] = {0x00000000u, 0x40000000u, 0x80000000u, 0xC0000000u};
+    int32_t k, i, sum, loud;
+    uint32_t nv = fu_voices(&sum, &loud);
+    int32_t pulse = clamp(sum / 5, 0, 24);
+    int32_t apex_x = 120, apex_y = 24;
+    /* The cone's two living edges. */
+    {
+        int32_t px = apex_x, py = apex_y;
+        for (i = 1; i <= 12; i++) {
+            int32_t y = apex_y + i * 15;
+            int32_t spread = 8 + i * 7;
+            int32_t x = 120 - spread + fu_sin(t * 180000u + (uint32_t)i * 0x08000000u, 2);
+            if (i > 1) fu_line(px << 4, py << 4, x << 4, y << 4, T_TINT);
+            px = x; py = y;
+        }
+        px = apex_x; py = apex_y;
+        for (i = 1; i <= 12; i++) {
+            int32_t y = apex_y + i * 15;
+            int32_t spread = 8 + i * 7;
+            int32_t x = 120 + spread + fu_sin(t * 180000u + (uint32_t)i * 0x08000000u, 2);
+            if (i > 1) fu_line(px << 4, py << 4, x << 4, y << 4, T_TINT);
+            px = x; py = y;
+        }
+    }
+    /* Cross-sections make the page read as a three-dimensional conical instrument. */
+    for (i = 1; i <= 7; i++) {
+        int32_t y = 42 + i * 23;
+        int32_t r = 9 + i * 14 + pulse / 3;
+        int32_t wobble = fu_sin(t * 260000u + (uint32_t)i * 0x18000000u, 2 + nv);
+        fu_ellipse(120 << 4, (y + wobble) << 4, r << 4, (r * 2 / 5) << 4, 28,
+                   i == 7 ? T_THEME : T_DIM);
+    }
+    /* Four seals: each knob changes the height and reach of its own living node. */
+    for (k = 0; k < 4; k++) {
+        int32_t v = sys.lvl[k] & 127u;
+        int32_t y = 62 + v * 132 / 127;
+        int32_t spread = 10 + (y - 24) * 7 / 15;
+        int32_t side = (k & 1) ? 1 : -1;
+        int32_t x = 120 + side * (spread * (k < 2 ? 1 : 2) / 2);
+        uint32_t ph = angle[k] + t * (uint32_t)(18000 + v * 700);
+        int32_t orbit = 3 + v / 24;
+        fu_line(120 << 4, apex_y << 4, x << 4, y << 4, T_DIM);
+        fu_ellipse(x << 4, y << 4, (5 + v / 32) << 4, (5 + v / 48) << 4, 16, T_MID);
+        fu_dot(x + fu_cos(ph, orbit << 4) / 16, y + fu_sin(ph, orbit << 4) / 16,
+               k == 0 ? 3 : 2, T_ACCENT);
+        cv_text(x - 3, y + 7, &AF_S, k == 0 ? "1" : k == 1 ? "2" : k == 2 ? "3" : "4",
+                T_THEME);
+    }
+    /* The apex responds to the currently sounding voices, not to a static decoration. */
+    fu_ellipse(apex_x << 4, (apex_y + 5) << 4, (5 + pulse / 3) << 4,
+               (8 + pulse / 3) << 4, 20, nv ? T_ACCENT : T_THEME);
+    if (loud >= 0)
+        fu_dot(apex_x, apex_y + 5, 2 + pulse / 12, T_TEXT);
+}
+
 static void draw_folio(const char *say)
 {
     uint32_t half, t = fm1_ms;
@@ -1119,6 +1180,7 @@ static void draw_folio(const char *say)
         cv_oy = half ? -124 : 0;
         fu_vellum();
         folio_scene(t);
+        fu_conic_field(t);                  /* the conical instrument-space unifies every folio */
         fu_page_script(half, seed);              /* Voynichese margin script on every page, like the original */
         cv_oy = 0;
         if (half && say)                         /* (a short word now and then: the folio's name, SAVED ...) */
