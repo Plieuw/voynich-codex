@@ -119,8 +119,8 @@ static void mo_bloom(uint32_t t)
             int32_t depth = 22000 + facing * 10000 / 32767;
             int32_t petal = L * depth / 32767;
             int32_t py = 120 + (r - 1) * 2;
-            int32_t ox = 120 + fu_cos(a, (r * 3) * 16) * (32767 - cone) / 32767 / 16;
-            int32_t oy = py + fu_sin(a, r * 2) / 16;
+            int32_t ox = 120 + ((fu_cos(a, (r * 3) << 4) >> 4) * (32767 - cone) / 32767);
+            int32_t oy = py + (fu_sin(a, (r * 2) << 4) >> 4) / 3;
             /* The tiers descend into a narrow living throat; each folio petal keeps its own radial identity. */
             fu_leaf(ox << 4, oy << 4, a, petal * cone / 32767 << 4, 4200 + sys.lvl[2] * 72, r == rings ? T_ACCENT : T_THEME);
         }
