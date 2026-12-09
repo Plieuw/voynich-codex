@@ -856,7 +856,7 @@ static void fw_formant(uint32_t t)
         }
         ytop += swell;
         ybot -= swell / 3;
-        ytop += fu_sin(t * (180000u + (uint32_t)fi_k(2) * 9000u) + (uint32_t)x * 0x02000000u, 2 + fi_k(3) / 40);
+        ytop += fu_sin(t * (180000u + (uint32_t)fi_k(2) * 9000u) + (uint32_t)x * (UINT32_MAX / 128u + 1u), 2 + fi_k(3) / 40);
         if (x > 20) {
             fu_line(ppx, ppy, x << 4, ytop << 4, T_THEME);
             fu_line(ppxb, ppyb, x << 4, ybot << 4, T_THEME);
