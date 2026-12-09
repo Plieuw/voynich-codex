@@ -200,6 +200,7 @@ typedef struct {
     int32_t fold_x0, fold_fb;                    /* the FOLD module: ADAA's last in, the last out */
     int32_t fl[16];                              /* filter.c: the filters' state ([12]: the last out, [13]: the FM) */
     uint32_t fph;                                /* filter.c: FORMANT's wandering */
+    uint32_t serge_phase;                         /* shared Serge cross-multiplier orbit: all oscillator families */
     uint16_t pw;                                 /* filter.c: PIPE's write place */
 } voice_t;
 static voice_t voice[NVOICE];
@@ -585,6 +586,21 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         }
         c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i);   /* (ORGANISM's
                                                   * feedback in the frequency) */
+        /* Shared Serge output stage: every oscillator family (the four original
+           folios and all seventeen added models) now has a second, 3:2 phase orbit.
+           Its folded waveform multiplies the model's own output. A restrained
+           parallel blend preserves each model's identity while giving the whole
+           engine the same Serge cross-multiplication vocabulary. 32-bit only. */
+        {
+            uint32_t si = cinc + (cinc >> 1);
+            int32_t mod, serge;
+            if (si > 0x7FFFFFFFu)
+                si = 0x7FFFFFFFu;
+            v->serge_phase += si;
+            mod = sine_at(v->serge_phase);
+            serge = pf_serge_cross(c, mod, 384);
+            c += (serge - c) >> 3;              /* 1/8 parallel Serge path; no level jump at zero crossing */
+        }
         xmod_capture(v, i, c);                 /* every folio can feed the next CROSS-MOD voice */
         if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
             int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
