@@ -311,6 +311,7 @@ static void ui_draw(void)
     }
 }
 
+/* SPLASH (f1r): the opening folio is the source reference for the title screen. */
 static void draw_splash(void)
 {
     lcd_fill(0, 0, 240, 240, T_BG);
