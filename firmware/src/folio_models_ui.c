@@ -416,8 +416,8 @@ static void mo_xmod(uint32_t t)
             int32_t x = X[k] + (X[peer] - X[k]) * 3 / 4;
             int32_t y = Y[k] + (Y[peer] - Y[k]) * 3 / 4;
             fu_line(X[k], Y[k], X[peer], Y[peer], sys.lvl[0] > 8 ? T_ACCENT : T_MID);
-            fu_dot((X[k] + (int32_t)(((int64_t)(X[peer] - X[k]) * (int32_t)(phase >> 24 & 255u)) / 255)) >> 4,
-                   (Y[k] + (int32_t)(((int64_t)(Y[peer] - Y[k]) * (int32_t)(phase >> 24 & 255u)) / 255)) >> 4,
+            fu_dot((X[k] + ((X[peer] - X[k]) * (int32_t)(phase >> 24 & 255u) / 255)) >> 4,
+                   (Y[k] + ((Y[peer] - Y[k]) * (int32_t)(phase >> 24 & 255u) / 255)) >> 4,
                    2, T_ACCENT);
             fu_dot(x >> 4, y >> 4, 1, T_TINT);
         }
