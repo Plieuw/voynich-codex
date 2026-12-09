@@ -429,8 +429,8 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         v->ms[1] = b;
         v->pa += cinc;
         v->pb += o->u[0];
-        if (v->pa < was && o->q[1])              /* SYNC: when A comes round, B pulled back (all the way at 127) */
-            v->pb -= (uint32_t)(((uint64_t)v->pb * (uint32_t)o->q[1]) >> 15);
+        if (v->pa < was && o->q[1])              /* SYNC: when A comes round, pull B toward A's phase */
+            v->pb = pr_phase_pull(v->pb, v->pa, (uint32_t)o->q[1]);
         y = (a + b) >> 1;
         break;
     }
