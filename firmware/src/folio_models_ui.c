@@ -906,36 +906,55 @@ static void filt_scene(uint32_t t)
  * CROSS, B's ripples its HARMONIC */
 static void mod_organ(uint32_t t)
 {
-    int32_t fb = sys.org[0] & 127u, vcm = sys.org[1] & 127u, cr = sys.org[2] & 127u, h = 1 + (sys.org[3] & 127u) * 7 / 127, k;
-    int32_t lv = fu_lvl(fu_loudest()), beat = fu_sin(t * 3000000u, 2 + lv / 64);
-    fu_ellipse(90 << 4, 60 << 4, (16 + beat) << 4, (16 + beat) << 4, 24, T_ACCENT);   /* the hearts */
-    fu_ellipse(150 << 4, 60 << 4, (16 - beat) << 4, (16 - beat) << 4, 24, T_ACCENT);
-    fu_wash(70, 160, 40, 22, fu_water_wash());
-    fu_wash(170, 160, 40, 22, fu_water_wash());
-    fu_ellipse(70 << 4, 160 << 4, 40 << 4, 22 << 4, 32, T_THEME);   /* A */
-    fu_ellipse(170 << 4, 160 << 4, 40 << 4, 22 << 4, 32, T_THEME);   /* B */
-    fu_line(90 << 4, 76 << 4, 72 << 4, 138 << 4, T_MID);              /* the source into A */
-    fu_line(150 << 4, 76 << 4, 168 << 4, 138 << 4, vcm ? T_ACCENT : T_TINT);   /* and into B: VCM */
-    for (k = 0; k < vcm / 32; k++)
-        fu_dot(150 + (168 - 150) * (int32_t)((t / 20u + (uint32_t)k * 17u) % 60u) / 60,
-               76 + (138 - 76) * (int32_t)((t / 20u + (uint32_t)k * 17u) % 60u) / 60, 2, T_ACCENT);
-    if (cr) {                                    /* the bridge A <-> B */
-        fu_line(110 << 4, (156 - cr / 32) << 4, 130 << 4, (156 - cr / 32) << 4, T_ACCENT);
-        fu_line(110 << 4, (164 + cr / 32) << 4, 130 << 4, (164 + cr / 32) << 4, T_ACCENT);
-    }
-    if (fb) {                                    /* the vessel back to the source */
-        int32_t i, ppx = 40 << 4, ppy = 160 << 4;
-        for (i = 1; i <= 20; i++) {
-            uint32_t a = 0x80000000u + (uint32_t)i * 0x06000000u;
-            int32_t x = 120 * 16 + fu_cos(a, 92 << 4), y = 110 * 16 + fu_sin(a, 90 << 4) - (i * 40);
-            fu_line(ppx, ppy, x, y, fb > 64 ? T_ACCENT : T_MID);
-            ppx = x;
-            ppy = y;
+    int32_t fb = sys.org[0] & 127u, vcm = sys.org[1] & 127u, cr = sys.org[2] & 127u;
+    int32_t h = 1 + (sys.org[3] & 127u) * 7 / 127, k, lv = fu_lvl(fu_loudest());
+    int32_t beat = fu_sin(t * 3000000u, 3 + lv / 48);
+    /* f39 / f84r: one asymmetric body. Two hearts feed two living basins;
+       the upper return vessel is the feedback organ, not a decorative loop. */
+    fu_ellipse(84 << 4, 56 << 4, (17 + beat) << 4, (14 + beat) << 4, 28, T_ACCENT);
+    fu_ellipse(156 << 4, 62 << 4, (14 - beat) << 4, (18 - beat) << 4, 28, T_ACCENT);
+    fu_wash(67, 164, 43, 25, fu_water_wash());
+    fu_wash(174, 166, 42, 24, fu_water_wash());
+    fu_ellipse(67 << 4, 164 << 4, 43 << 4, 25 << 4, 36, T_THEME);
+    fu_ellipse(174 << 4, 166 << 4, 42 << 4, 24 << 4, 36, T_THEME);
+    /* paired arteries curve from the hearts into the basins */
+    for (k = 0; k < 18; k++) {
+        int32_t u = k * 16, x1 = 84 + (67 - 84) * u / 272, y1 = 70 + 68 * u / 272;
+        int32_t x2 = 156 + (174 - 156) * u / 272, y2 = 80 + 58 * u / 272;
+        int32_t sway = fu_sin(t * 240000u + (uint32_t)k * 0x18000000u, 3);
+        if (k) {
+            fu_line((x1 - sway) << 4, (y1 - 4) << 4, (x1 - sway) << 4, (y1 + 4) << 4, T_MID);
+            fu_line((x2 + sway) << 4, (y2 - 4) << 4, (x2 + sway) << 4, (y2 + 4) << 4, vcm ? T_ACCENT : T_TINT);
         }
-        fu_line(ppx, ppy, 76 << 4, 50 << 4, fb > 64 ? T_ACCENT : T_MID);
     }
-    for (k = 1; k <= h; k++)                     /* B's harmonic: its ripples */
-        fu_ellipse(170 << 4, 160 << 4, (k * 4) << 4, (k * 2) << 4, 16, T_TINT);
+    for (k = 0; k < 1 + vcm / 28; k++) {
+        uint32_t p = t * 280000u + (uint32_t)k * 0x38000000u;
+        int32_t u = (int32_t)(p >> 24) & 255;
+        fu_dot(156 + (174 - 156) * u / 255, 80 + (58 * u / 255), 1 + (k & 1), T_ACCENT);
+    }
+    /* Cross-coupling is a pair of curved capillaries between the basins. */
+    if (cr) for (k = 0; k < 9; k++) {
+        int32_t y = 145 + k * 5, bow = fu_sin((uint32_t)k * 0x20000000u + t * 180000u, 3 + cr / 28);
+        fu_line(108 << 4, (y - bow) << 4, 132 << 4, (y + bow) << 4, T_ACCENT);
+    }
+    /* Feedback returns from the right basin, arches around the body and enters the first heart. */
+    if (fb) {
+        int32_t px = 205 << 4, py = 164 << 4;
+        for (k = 1; k <= 28; k++) {
+            uint32_t u = (uint32_t)k * 0x04000000u;
+            int32_t x = 120 * 16 + fu_cos(0x80000000u + u, 86 << 4);
+            int32_t y = 112 * 16 + fu_sin(0x80000000u + u, 78 << 4) - k * 24;
+            fu_line(px, py, x, y, fb > 64 ? T_ACCENT : T_MID);
+            px = x; py = y;
+        }
+        fu_line(px, py, 84 << 4, 40 << 4, fb > 64 ? T_ACCENT : T_MID);
+    }
+    for (k = 1; k <= h; k++) {
+        int32_t rx = k * (3 + lv / 48), ry = k * 2;
+        fu_ellipse(174 << 4, 166 << 4, rx << 4, ry << 4, 20, T_TINT);
+    }
+    fu_voice_dots(67 << 4, 164 << 4, 13 << 4, t);
+    fu_voice_dots(174 << 4, 166 << 4, 13 << 4, t + 0x80000000u);
 }
 
 /* the model playing: its drawing (folio_scene) */
