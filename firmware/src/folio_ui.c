@@ -1294,12 +1294,44 @@ static void fx_scene(uint32_t t)
 /* THE CONICAL FIELD: one continuous depth-current beneath every folio. Four unequal spirals
  * narrow into a live aperture; pitch shifts its centre, envelope opens it, and motion follows SPACE.
  * The upper-left margin is deliberately kept clear of this shared current on every folio. */
+static uint32_t fu_cone_code(int32_t x, int32_t y)
+{
+    return (x < 0 ? 1u : x > (88 << 4) ? 2u : 0u) |
+           (y < 0 ? 4u : y > (88 << 4) ? 8u : 0u);
+}
+static int fu_cone_hits_clear_zone(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+{
+    /* Cohen-Sutherland test against the upper-left 88x88 px quiet margin.
+       If any part of a short spiral segment enters it, omit that segment. */
+    for (;;) {
+        uint32_t a = fu_cone_code(x0, y0), b = fu_cone_code(x1, y1), out;
+        int32_t x, y, dx = x1 - x0, dy = y1 - y0;
+        if (!(a | b))
+            return 1;
+        if (a & b)
+            return 0;
+        out = a ? a : b;
+        if (out & 4u) {
+            if (!dy) return 0;
+            x = x0 + dx * (-(y0)) / dy; y = 0;
+        } else if (out & 8u) {
+            if (!dy) return 0;
+            y = 88 << 4; x = x0 + dx * ((88 << 4) - y0) / dy;
+        } else if (out & 2u) {
+            if (!dx) return 0;
+            x = 88 << 4; y = y0 + dy * ((88 << 4) - x0) / dx;
+        } else {
+            if (!dx) return 0;
+            x = 0; y = y0 + dy * (-x0) / dx;
+        }
+        if (out == a) { x0 = x; y0 = y; }
+        else { x1 = x; y1 = y; }
+    }
+}
 static void fu_cone_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
 {
-    int32_t mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-    if (mx < (88 << 4) && my < (88 << 4))
-        return;
-    fu_line(x0, y0, x1, y1, c);
+    if (!fu_cone_hits_clear_zone(x0, y0, x1, y1))
+        fu_line(x0, y0, x1, y1, c);
 }
 static void fu_conical_field(uint32_t t)
 {
