@@ -739,8 +739,8 @@ static void mod_adsr(uint32_t t)
     for (k = 0; k < 4; k++) {                    /* four living channels: their edges swell and taper */
         int32_t s, lx = px[k] << 4, ly = py[k] << 4, rx = lx, ry = ly;
         for (s = 1; s <= 8; s++) {
-            int32_t u = s * 32767 / 8;
-            int32_t bend = fu_sin((uint32_t)s * 0x10000000u, 3 + (k == 1 ? D / 24 : k == 3 ? R / 28 : A / 32));
+            int32_t bend = fu_sin((uint32_t)s * 0x10000000u,
+                                  (3 << 4) + (k == 1 ? D / 24 : k == 3 ? R / 28 : A / 32) * 4);
             int32_t x = (px[k] + (px[k + 1] - px[k]) * s / 8) << 4;
             int32_t y = (py[k] + (py[k + 1] - py[k]) * s / 8) << 4;
             int32_t w = 2 + (k == 0 ? (8 - s) / 3 : k == 3 ? s / 4 : 1);
@@ -752,7 +752,6 @@ static void mod_adsr(uint32_t t)
             fu_line(lx, ly, x, y - (w << 4), T_THEME);
             fu_line(rx, ry, x, y + (w << 4), T_THEME);
             lx = x; ly = y - (w << 4); rx = x; ry = y + (w << 4);
-            (void)u;
         }
     }
     fu_ellipse(xa << 4, ytop << 4, 16 << 4, 7 << 4, 24, T_THEME);   /* the top pool (the peak) */
