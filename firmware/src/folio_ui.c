@@ -1152,44 +1152,50 @@ static void fx_mutation(uint32_t t)
 }
 static void fx_texture(uint32_t t)
 {
-    int32_t k, vowel = sys.fx[0], drive = sys.fx[2];
-    /* f84v: four resonant vessels share one root channel, each with its own throat and belly. */
+    int32_t k, vowel = sys.fx[0], drive = sys.fx[2], motion = sys.fx[1];
+    int32_t cx[4] = {28, 88, 151, 211}, top[4] = {58, 45, 64, 51};
+    /* f84v: four unequal resonant organs rise from a shared root.
+       Their throats breathe independently; the root carries the common texture. */
     for (k = 0; k < 4; k++) {
-        int32_t cx = 34 + k * 57, top = 56 + (k & 1) * 7, bot = 184, neck = 5 + vowel * (k + 1) / 42;
-        int32_t belly = 20 + fx_e((uint32_t)k) / 5, y, left = 0, right = 0;
-        for (y = top; y <= bot; y += 4) {
-            int32_t f = (y - top) * 1024 / (bot - top);
+        int32_t x = cx[k], y, neck = 4 + vowel * (k + 2) / 38;
+        int32_t belly = 17 + fx_e((uint32_t)k) / 5 + drive / 22;
+        int32_t left = 0, right = 0, bot = 177 - (k & 1) * 8;
+        for (y = top[k]; y <= bot; y += 4) {
+            int32_t f = (y - top[k]) * 1024 / (bot - top[k]);
             int32_t bulge = (int32_t)(sine_at((uint32_t)f * 0x00200000u) >> 5);
-            int32_t w = neck + bulge * (belly - neck) / 1024;
-            int32_t lx = cx - w - (drive > 72 && (y / 12) % 3 == 0 ? 2 : 0);
-            int32_t rx = cx + w + (drive > 72 && (y / 12) % 3 == 0 ? 2 : 0);
-            if (y > top) {
+            int32_t breathe = fu_sin(t * (190000u + (uint32_t)motion * 9000u) + (uint32_t)k * 0x40000000u, 1 + motion / 28);
+            int32_t w = neck + bulge * (belly - neck) / 1024 + breathe;
+            int32_t lx = x - w, rx = x + w;
+            if (y > top[k]) {
                 fu_line(left << 4, (y - 4) << 4, lx << 4, y << 4, T_THEME);
                 fu_line(right << 4, (y - 4) << 4, rx << 4, y << 4, T_THEME);
             }
             left = lx; right = rx;
         }
         {
-            int32_t fill = clamp(fx_e((uint32_t)k) * 2 + 8, 8, bot - top - 8), yy = bot - fill;
-            {
-                int32_t q, qx = 0, qy = 0;
-                for (q = 0; q <= 12; q++) {
-                    int32_t xx = cx - belly + 2 + (2 * belly - 4) * q / 12;
-                    int32_t wy = yy + fu_sin(t * (350000u + (uint32_t)k * 90000u) + (uint32_t)q * 0x15555555u, (1 + drive / 50) << 4);
-                    if (q) fu_line(qx, qy, xx << 4, wy, T_ACCENT);
-                    qx = xx << 4; qy = wy;
-                }
+            int32_t fill = clamp(fx_e((uint32_t)k) * 2 + 8 + drive / 5, 8, bot - top[k] - 8);
+            int32_t yy = bot - fill, q, qx = 0, qy = 0;
+            for (q = 0; q <= 10; q++) {
+                int32_t xx = x - belly + 2 + (2 * belly - 4) * q / 10;
+                int32_t wy = yy + fu_sin(t * (330000u + (uint32_t)k * 80000u) + (uint32_t)q * 0x19999999u,
+                                         (1 + drive / 42) << 4);
+                if (q) fu_line(qx, qy, xx << 4, wy, T_ACCENT);
+                qx = xx << 4; qy = wy;
             }
-            fu_ellipse(cx << 4, bot << 4, belly << 4, 5 << 4, 18, T_MID);
-        }
-        if (k) {
-            fu_line((cx - 29) << 4, 194 << 4, (cx - 29) << 4, (top + 8) << 4, T_TINT);
-            fu_line((cx - 25) << 4, 194 << 4, (cx - 25) << 4, (top + 8) << 4, T_TINT);
+            fu_ellipse(x << 4, bot << 4, belly << 4, 5 << 4, 18, T_MID);
+            fu_ellipse(x << 4, (top[k] - 5) << 4, (neck + 4) << 4, 6 << 4, 14, T_ACCENT);
         }
     }
-    fu_line(10 << 4, 196 << 4, 230 << 4, 196 << 4, T_DIM);
-    fu_line(120 << 4, 196 << 4, 120 << 4, 215 << 4, T_THEME);
-    fu_ellipse(120 << 4, 216 << 4, (6 + drive / 24) << 4, 4 << 4, 12, T_ACCENT);
+    /* A branching common root, with pulses travelling in both directions. */
+    for (k = 0; k < 3; k++) {
+        int32_t x0 = cx[k], x1 = cx[k + 1], y = 193 + fu_sin(t * 210000u + (uint32_t)k * 0x55555555u, 3);
+        fu_line(x0 << 4, 184 << 4, x0 << 4, y << 4, T_TINT);
+        fu_line(x0 << 4, y << 4, x1 << 4, y << 4, T_THEME);
+        fu_line(x1 << 4, y << 4, x1 << 4, 184 << 4, T_TINT);
+        fu_dot(x0 + (int32_t)((t / 45u + (uint32_t)k * 11u) % (uint32_t)(x1 - x0 + 1)),
+               y, 1 + drive / 80, T_ACCENT);
+    }
+    fu_ellipse(120 << 4, 216 << 4, (7 + drive / 20) << 4, 4 << 4, 12, T_ACCENT);
 }
 static void fx_rhythm(uint32_t t)                /* RHYTHM (f103r - f116v): a recipe's score: a star a tap, lit as it
                                                   * echoes; the signs move with the echoes */
