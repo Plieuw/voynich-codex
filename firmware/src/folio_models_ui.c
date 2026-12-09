@@ -86,10 +86,11 @@ static void mo_rootd(uint32_t t)
         uint32_t a = up ? 0xC0000000u + (uint32_t)(k - 1) * 0x0E000000u : 0x18000000u + (uint32_t)(k - 4) * 0x14000000u;
         int32_t px = cx + fu_cos(a, sw << 4), py = cy + fu_sin(a, (sw * 3 / 4) << 4);
         for (s = 1; s <= 8; s++) {
+            int32_t taper = len * (9 - s) / 8;
             int32_t bend = sys.lvl[0] * s / 3 + fu_sin(t * 900000u + (uint32_t)k * 0x2C000000u + (uint32_t)s * 0x10000000u,
                                                        sys.lvl[2] / 3);
             uint32_t b = a + (uint32_t)(bend * (k & 1 ? 1 : -1)) * 11930464u;
-            int32_t x = px + fu_cos(b, len * 3), y = py + fu_sin(b, len * 3);
+            int32_t x = px + fu_cos(b, taper * 3), y = py + fu_sin(b, taper * 3);
             fu_line(px, py, x, y, s < 3 ? T_THEME : T_MID);
             px = x;
             py = y;
@@ -156,6 +157,8 @@ static void mo_rchaos(uint32_t t)
             uint32_t th = ((uint32_t)i << 25) + t * 400000u;
             int32_t x = 120 * 16 + fu_sin(th * (uint32_t)(k ? ra : 1) + (uint32_t)k * 0x40000000u, (60 - cp / 4) * 16);
             int32_t y = 30 * 16 + i * 168 * 16 / 64;
+            int32_t envelope = 18 + (i < 32 ? i : 64 - i) * 2;
+            x = 120 * 16 + (x - 120 * 16) * envelope / 82;
             x += fu_sin(th * 7u + (uint32_t)(fu_sin(th * 3u, fb * 4) * 33554432), (127 - tame) * 16 / 8);
             x += fu_sin(th * (uint32_t)(k ? 1 : ra), cp * 16 / 6);
             if (i)
@@ -166,8 +169,6 @@ static void mo_rchaos(uint32_t t)
     }
     fu_ground(200);
     fu_voice_dots(120 << 4, 200 << 4, 20 << 4, t);
-    fu_script_line(8, 16, 90, 0x4AAu + (uint32_t)sys.lvl[0], T_DIM);
-    fu_script_line(150, 16, 80, 0x5BBu + (uint32_t)sys.lvl[2], T_DIM);
 }
 
 /* ASTRA DUAL PHASE (f68r): two orbits, a star on each turning at RATIO to the other; their line the phase crossing.
@@ -180,7 +181,7 @@ static void mo_dual(uint32_t t)
         for (i = 0; i <= 64u; i++) {
             uint32_t th = i * 0x04000000u;
             int32_t r = ((k ? 80 : 48) << 4) + fu_sin(th * 2u + (b - a), pd << 4);
-            int32_t x = 120 * 16 + fu_cos(th, r), y = 120 * 16 + fu_sin(th, r);
+            int32_t x = 120 * 16 + fu_cos(th, r), y = 120 * 16 + (fu_sin(th, r) * (k ? 11 : 13) / 16);
             if (i)
                 fu_line(ppx, ppy, x, y, k ? T_THEME : T_MID);
             ppx = x;
@@ -218,7 +219,7 @@ static void mo_orbfm(uint32_t t)
         uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 160u);
         int32_t r = (62 << 4) + fu_sin(th * 13u, sys.lvl[3] / 8 << 4);
         int32_t x = 120 * 16 + fu_cos(th, r) + fu_cos(th * (uint32_t)ratio + drift, idx << 4);
-        int32_t y = 120 * 16 + fu_sin(th, r) + fu_sin(th * (uint32_t)ratio + drift, idx << 4);
+        int32_t y = 120 * 16 + (fu_sin(th, r) + fu_sin(th * (uint32_t)ratio + drift, idx << 4)) * 3 / 4;
         if (i)
             fu_line(ppx, ppy, x, y, T_THEME);
         ppx = x;
@@ -258,7 +259,7 @@ static void mo_zodiac(uint32_t t)
     for (i = 0; i < 8u; i++) {
         int32_t off = (int32_t)(fu_hash(i * 97u) % 40u) - 20, r = 70 + off * sys.lvl[0] / 127;
         uint32_t th = i * 0x20000000u + 0xC0000000u;
-        int32_t x = 120 * 16 + fu_cos(th, r << 4), y = 120 * 16 + fu_sin(th, r << 4);
+        int32_t x = 120 * 16 + fu_cos(th, r << 4), y = 120 * 16 + fu_sin(th, r << 4) * 3 / 4;
         uint16_t c = i == pos && v ? T_ACCENT : T_THEME;
         fu_ellipse(x, y, 6 << 4, 6 << 4, 12, c);
         fu_line(x, y + (6 << 4), x, y + (14 << 4), c);          /* (a small figure: head and body) */
@@ -281,8 +282,9 @@ static void mo_vector(uint32_t t)
     uint32_t mot = t * (uint32_t)(50000 + sys.lvl[3] * 6000);
     for (row = 0; row < 11; row++) {
         int32_t ppx = 0, ppy = 0, y0 = 30 + row * 18;
+        int32_t span = 34 + row * 17;
         for (i = 0; i <= 40; i++) {
-            int32_t x = 10 + i * 220 / 40, inner = fu_sin((uint32_t)row * (uint32_t)g * 0x0C000000u + mot, 32767);
+            int32_t x = 120 - span + i * (2 * span) / 40, inner = fu_sin((uint32_t)row * (uint32_t)g * 0x0C000000u + mot, 32767);
             int32_t y = y0 * 16 + fu_sin((uint32_t)i * (uint32_t)g * 0x03000000u + (uint32_t)inner * 32768u, 7 << 4);
             if (i)
                 fu_line(ppx, ppy, x << 4, y, row & 1 ? T_MID : T_THEME);
@@ -367,7 +369,8 @@ static void mo_modal(uint32_t t)
     int32_t tx[8], ty[8];
     for (n = 0; n < 8; n++) {
         int32_t r = MODAL_R[from][n] + ((MODAL_R[from + 1][n] - MODAL_R[from][n]) * f >> 8);   /* x 256 */
-        int32_t h = 20 + r * 150 / 8159 + (r < 2048 ? r / 40 : 0), x = 22 + n * 28, e = 0;
+        int32_t h = 20 + r * 150 / 8159 + (r < 2048 ? r / 40 : 0);
+        int32_t x = 120 + (22 + n * 28 - 120) * (by - h / 3) / by, e = 0;
         if (v) {
             e = v->ms[2 * n] >> 14;
             e = clamp(e < 0 ? -e : e, 0, 12);
@@ -480,10 +483,12 @@ static void mo_tube(uint32_t t)
     for (k = 0; k < 3; k++) {
         int32_t wind = 1 + k + sys.lvl[0] * (k + 1) / 64, ppx = 52 << 4, ppy = (96 + k * 24) << 4;
         for (i = 1; i <= 48; i++) {
-            int32_t x = (52 + i * 138 / 48) << 4, y = ((96 + k * 24) << 4) + fu_sin((uint32_t)i * (uint32_t)wind * 0x05555555u,
+            int32_t u = i * 138 / 48;
+            int32_t x = (52 + u) << 4, y = ((96 + k * 24) << 4) + fu_sin((uint32_t)i * (uint32_t)wind * 0x05555555u,
                                                                                   (10 + k * 4) << 4);
-            fu_line(ppx, ppy - 24, x, y - 24, T_THEME);
-            fu_line(ppx, ppy + 24, x, y + 24, T_THEME);
+            int32_t half = 7 + (24 * (48 - i) / 48);
+            fu_line(ppx, ppy - half * 16, x, y - half * 16, T_THEME);
+            fu_line(ppx, ppy + half * 16, x, y + half * 16, T_THEME);
             ppx = x;
             ppy = y;
         }
@@ -510,16 +515,16 @@ static void mo_mpulse(uint32_t t)
     uint32_t pc = v ? v->pc : t * 400000u;
     for (i = 0; i <= 96; i++) {
         uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 96u);
-        int32_t x = 120 * 16 + fu_sin(th, 96 << 4), y = 120 * 16 + fu_sin(th * 2u, 46 << 4);
+        int32_t x = 120 * 16 + fu_sin(th, 96 << 4), y = 120 * 16 + fu_sin(th * 2u, 46 << 4) * 3 / 4;
         if (i)
             fu_line(ppx, ppy, x, y, T_THEME);
         ppx = x;
         ppy = y;
     }
-    fu_dot((120 * 16 + fu_sin(pc, 96 << 4)) >> 4, (120 * 16 + fu_sin(pc * 2u, 46 << 4)) >> 4, 4, T_ACCENT);
+    fu_dot((120 * 16 + fu_sin(pc, 96 << 4)) >> 4, (120 * 16 + fu_sin(pc * 2u, 46 << 4) * 3 / 4) >> 4, 4, T_ACCENT);
     {
         uint32_t p2 = pc + (uint32_t)sys.lvl[3] * (0x80000000u / 127u);
-        fu_dot((120 * 16 + fu_sin(p2, 96 << 4)) >> 4, (120 * 16 + fu_sin(p2 * 2u, 46 << 4)) >> 4, 3, T_MID);
+        fu_dot((120 * 16 + fu_sin(p2, 96 << 4)) >> 4, (120 * 16 + fu_sin(p2 * 2u, 46 << 4) * 3 / 4) >> 4, 3, T_MID);
     }
     for (i = 1; i <= 1 + sys.lvl[2] / 32; i++)
         fu_ellipse(120 << 4, 120 << 4, (i * 8 + (ring ? sys.lvl[1] / 16 : 0)) << 4, (i * 8) << 4, 20,
