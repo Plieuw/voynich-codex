@@ -443,6 +443,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             int32_t phase_partner = sine_at(v->pb + (uint32_t)(x * 0x4000));
             int32_t linked = pf_serge_cross(base, phase_partner, o->q[8]);
             y = base + ((linked - base) * o->q[9] >> 15); /* K4 blooms from polynomial fold to wave multiplication */
+        y = clamp(y + (y >> 3), -32767, 32767); /* modest level trim: Chebyshev's weighted sum was below the other folios */
         }
         v->pa += cinc;
         v->pb += o->u[0];
@@ -553,7 +554,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         /* A quiet peer sample is also a valid zero crossing; the independent
            orbit guarantees that a single held note remains a complete instrument. */
         if (!peer)
-            peer = sine_at(v->pb);
+            peer = sine_at(v->pb + o->u[0] * 0x13579BDFu);
         /* K2 is a bounded local return; K1 controls cross-phase depth. */
         int32_t feedback = v->ms[0];
         int32_t pm = (peer * o->q[0] >> 15) + (feedback * o->q[1] >> 15);
@@ -563,7 +564,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t folded = pf_sine(peer, 256 + (o->q[0] >> 6));
         int32_t linked = pf_serge_cross(carrier, folded, 256 + (o->q[0] >> 6));
         y = carrier + ((linked - carrier) >> 2);
-        v->ms[0] = mo_smooth_q15(feedback, y, o->q[1]);
+        v->ms[0] = mo_smooth_q15(feedback, y, 4096 + (o->q[1] >> 2)); /* state follows even with FEEDBACK at zero */
         v->ms[1] = mo_smooth_q15(v->ms[1], y, o->q[2]);
         y = v->ms[1];
         v->pa += cinc;
