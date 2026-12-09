@@ -503,10 +503,19 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         break;
     }
     case OSC_VECTOR: {
-        int32_t x = sine_at(v->pa) * o->q[1] >> 15, yb = sine_at(v->pb) * o->q[1] >> 15;
-        /* the surface: z = sin(x g + sin(y g + motion)), a point moving over it */
+        int32_t x = sine_at(v->pa) * o->q[1] >> 15;
+        int32_t yb = sine_at(v->pb) * o->q[1] >> 15;
+        /* Two moving coordinates trace the carrier surface. */
         int32_t inner = sine_at((uint32_t)(yb * o->q[0]) << 7) + o->q[2];
-        y = sine_at(((uint32_t)(x * o->q[0]) << 7) + (uint32_t)inner * 0x8000u);
+        int32_t carrier = sine_at(((uint32_t)(x * o->q[0]) << 7) + (uint32_t)inner * 0x8000u);
+        /* The second orbit cuts across that surface: fold it, then multiply.
+           K2 opens the cross-product; K3 raises the independent fold depth. */
+        int32_t orbit = sine_at(v->pb + ((uint32_t)(x * o->q[0]) << 7) +
+                                ((uint32_t)inner * 0x4000u));
+        int32_t folded = pf_sine(orbit, 256 + (o->q[1] >> 5));
+        int32_t linked = pf_serge_cross(carrier, folded, 256 + (o->q[0] >> 2));
+        int32_t mix = (o->q[0] - 256) * 10;
+        y = carrier + ((linked - carrier) * mix >> 15);
         v->pa += cinc;
         v->pb += o->u[0];
         break;
