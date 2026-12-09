@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* VOYNICH CODEX: the folios as living drawings over the whole screen (240 x 240). No numbers, no bars: every knob and
  * every sound has a place in a drawing after the manuscript's own pages (Beinecke MS 408; inspiration, nothing
- * deciphered). Empty margins carry short procedural Voynichese script (fu_page_script / fu_script_line) in the same
- * ink style on every page, like the original manuscript, without covering UI or the main figure. Main loop only
+ * deciphered). Existing hand-drawn glyphs sit in page-specific marginal annotations; no generic V-shaped cone overlay.
+ * Main loop only
  * (ui.c draw_folio). The audio side's state is read as it is, a frame late at most.
  *
  *   HERBARIUM  after the herbal pages (f1v ..): a plant with bulbous roots, a stem, leaves, a flower. It grows while
@@ -220,32 +220,98 @@ static void fu_script_block(int32_t x, int32_t y, int32_t w, uint32_t rows, uint
         }
     }
 }
-/* manuscript-like text occupies the quiet edge of each folio. The layout changes with the
- * instrument family: botanical pages favour a side note, celestial pages a lower annotation,
- * and the other folios use broken text blocks around the illustration. */
+/* The existing hand-drawn glyphs are part of each folio, not a header/footer overlay.
+ * Each family leaves its own quiet margin; short, irregular lines sit beside the illustration.
+ * These are decorative Voynich-inspired marks, not a transcription. */
 static void fu_page_script(uint32_t half, uint32_t seed)
 {
     uint32_t family = (uint32_t)CHARACTERS[sys.character % NCHAR].osc;
     uint16_t c = T_DIM;
-    if (half == 0u) {
-        if (family == OSC_HERBARIUM || family == OSC_PHYLLO || family == OSC_ROOTD) {
-            fu_script_block(6, 8, 72, 3, seed ^ 0x1357u, c);
-            fu_script_block(166, 8, 68, 2, seed ^ 0x2468u, c);
-        } else if (family == OSC_ASTRA || family == OSC_ZODIAC) {
-            fu_script_block(8, 8, 88, 2, seed ^ 0x3141u, c);
-            fu_script_block(150, 8, 82, 2, seed ^ 0x5926u, c);
-        } else {
-            fu_script_block(8, 8, 66, 3, seed ^ 0x2718u, c);
-            fu_script_block(166, 8, 66, 3, seed ^ 0x2818u, c);
+    if (ui_mod != MOD_OSC) {
+        /* Module pages: keep the script in the page's lower/outer margin. */
+        switch (ui_mod) {
+        case MOD_ADSR:
+        case MOD_VCA:
+            if (!half) fu_script_block(8, 10, 58, 2, seed ^ 0xA101u, c);
+            else       fu_script_block(174, 207, 58, 2, seed ^ 0xA102u, c);
+            break;
+        case MOD_SEQ:
+        case MOD_ARP:
+            if (!half) fu_script_block(8, 10, 72, 2, seed ^ 0xA201u, c);
+            else       fu_script_block(158, 207, 74, 2, seed ^ 0xA202u, c);
+            break;
+        case MOD_LFO:
+        case MOD_FOLD:
+            if (!half) fu_script_block(8, 10, 62, 2, seed ^ 0xA301u, c);
+            else       fu_script_block(170, 207, 62, 2, seed ^ 0xA302u, c);
+            break;
+        case MOD_FX:
+        case MOD_FILTER:
+        case MOD_ORGAN:
+        default:
+            if (!half) fu_script_block(8, 10, 54, 2, seed ^ 0xA401u, c);
+            else       fu_script_block(178, 207, 54, 2, seed ^ 0xA402u, c);
+            break;
         }
-    } else {
-        if (family == OSC_ROSETTA || family == OSC_COMPLEX || family == OSC_DUAL) {
-            fu_script_block(8, 206, 84, 2, seed ^ 0x1618u, c);
-            fu_script_block(148, 206, 84, 2, seed ^ 0x0339u, c);
+        return;
+    }
+
+    /* Oscillator folios: the script follows the illustration's own silhouette. */
+    switch (family) {
+    case OSC_HERBARIUM:
+    case OSC_PHYLLO:
+    case OSC_ROOTD:
+    case OSC_BLOOM:
+    case OSC_CHEBY:
+        /* Botanical stem in the centre: marginal notes on either side, not above it. */
+        if (!half) {
+            fu_script_block(5, 76, 48, 4, seed ^ 0x1357u, c);
+            fu_script_block(187, 78, 48, 4, seed ^ 0x2468u, c);
         } else {
-            fu_script_block(8, 214, 96, 2, seed ^ 0x3333u, c);
-            fu_script_block(142, 214, 90, 2, seed ^ 0x4444u, c);
+            fu_script_block(8, 207, 64, 2, seed ^ 0x3579u, c);
         }
+        break;
+    case OSC_ASTRA:
+    case OSC_ZODIAC:
+    case OSC_ORBFM:
+    case OSC_MPULSE:
+        /* Sky drawings: two short marginal annotations, leaving the orbit and stars open. */
+        if (!half) {
+            fu_script_block(7, 9, 62, 2, seed ^ 0x3141u, c);
+            fu_script_block(171, 9, 62, 2, seed ^ 0x5926u, c);
+        } else {
+            fu_script_block(8, 211, 76, 2, seed ^ 0x2718u, c);
+        }
+        break;
+    case OSC_ROSETTA:
+    case OSC_COMPLEX:
+    case OSC_DUAL:
+    case OSC_XMOD:
+    case OSC_HFOLD:
+        /* Medallions and paired forms: script in the two outer gutters. */
+        if (!half) {
+            fu_script_block(5, 82, 44, 4, seed ^ 0x1618u, c);
+            fu_script_block(191, 82, 44, 4, seed ^ 0x0339u, c);
+        } else {
+            fu_script_block(8, 211, 72, 2, seed ^ 0x3333u, c);
+            fu_script_block(160, 211, 72, 2, seed ^ 0x4444u, c);
+        }
+        break;
+    case OSC_HYDRO:
+    case OSC_TUBE:
+    case OSC_MODAL:
+    case OSC_FRACTAL:
+    case OSC_VECTOR:
+    case OSC_RCHAOS:
+    default:
+        /* Flowing and geometric drawings: small notes at the top corners and foot. */
+        if (!half) {
+            fu_script_block(7, 9, 60, 2, seed ^ 0x5151u, c);
+            fu_script_block(173, 9, 60, 2, seed ^ 0x6161u, c);
+        } else {
+            fu_script_block(8, 211, 72, 2, seed ^ 0x7171u, c);
+        }
+        break;
     }
 }
 
@@ -1162,46 +1228,6 @@ static void folio_scene(uint32_t t)
     }
 }
 
-/* CONIC INSTRUMENT SPACE
- * The cone is the page's depth and flow, not a row of controls: two living boundaries
- * converge into a single source. The folio drawing sits inside this field and remains
- * the identity of each instrument. No nodes, labels, rings or fixed control overlay. */
-static void fu_conic_space(uint32_t t)
-{
-    volatile uint8_t *p = ui_mod == MOD_OSC ? sys.lvl : mod_knobs(ui_mod);
-    int32_t open = 74 + (int32_t)p[0] * 38 / 127;
-    int32_t lean = ((int32_t)p[1] - 64) / 5;
-    int32_t breathe = 2 + (int32_t)p[2] * 5 / 127;
-    int32_t prev_lx = 0, prev_ly = 0, prev_rx = 0, prev_ry = 0;
-    int32_t prev_fx = 0, prev_fy = 0;
-    uint32_t i;
-    for (i = 0; i <= 24u; i++) {
-        int32_t u = (int32_t)i;
-        int32_t f = u * 256 / 24;
-        int32_t width = 12 + open * (256 - f) / 256;
-        int32_t y = 18 + u * 8;
-        int32_t sway = fu_sin(t * 700000u + i * 0x08000000u, breathe);
-        int32_t cx = 120 + lean * u / 24 + sway;
-        int32_t lx = (cx - width) << 4, rx = (cx + width) << 4, yy = y << 4;
-        if (i) {
-            fu_line(prev_lx, prev_ly, lx, yy, T_DIM);
-            fu_line(prev_rx, prev_ry, rx, yy, T_DIM);
-        }
-        prev_lx = lx; prev_rx = rx; prev_ly = yy; prev_ry = yy;
-        /* One travelling inner current gives the cone motion and depth. */
-        {
-            uint32_t phase = t * (uint32_t)(180000u + (uint32_t)p[3] * 9000u) +
-                             i * 0x0B000000u;
-            int32_t x = cx + fu_sin(phase, width * 3 / 5);
-            int32_t fx = x << 4;
-            if (i)
-                fu_line(prev_fx, prev_fy, fx, yy, T_TINT);
-            prev_fx = fx;
-            prev_fy = yy;
-        }
-    }
-}
-
 static void draw_folio(const char *say)
 {
     uint32_t half, t = fm1_ms;
@@ -1214,7 +1240,6 @@ static void draw_folio(const char *say)
         cv_oy = half ? -124 : 0;
         fu_vellum();
         folio_scene(t);
-        fu_conic_space(t);                    /* the living cone binds the folio drawing into one instrument */
         fu_page_script(half, seed);              /* Voynichese margin script on every page, like the original */
         cv_oy = 0;
         if (half && say)                         /* (a short word now and then: the folio's name, SAVED ...) */
