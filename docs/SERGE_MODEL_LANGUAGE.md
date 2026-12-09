@@ -13,6 +13,9 @@ appropriate:
 
 - **Fold / shape:** sine folding, wave multiplication, asymmetric shaping, wrap, phase
   distortion and spectral shaping.
+- **Cross-multiply:** keep carrier and modulator as separate signals; fold the modulator, then
+  multiply it with the carrier. Use a continuous dry-to-multiplied morph where the model's
+  existing control assignment permits it.
 - **Multiply / combine:** ring multiplication, amplitude multiplication, sum/difference,
   rectification and cross-domain multiplication.
 - **Modulate:** phase modulation, frequency modulation, sync, dynamic fold-depth modulation
@@ -30,7 +33,7 @@ the same. Do not force every model through one generic oscillator core.
 | Model | Serge-related principle | Preserve as its own identity |
 | --- | --- | --- |
 | VOYNICH COMPLEX | Two independent oscillators, asymmetric A↔B phase/frequency coupling, crossed folding, ring and Serge cross-multiplication | The two-way coupled instrument and its seven-position output matrix |
-| PHYLLOTAXIS FOLD | Cascaded nonlinear stages; each stage can modulate the next stage's depth | Parallel/serial leaf growth and stage-spacing behaviour |
+| PHYLLOTAXIS FOLD | Cascaded nonlinear stages; each stage modulates the next stage's depth and K4 morphs each stage from folding toward two-signal Serge cross-multiplication with the preceding stage | Parallel/serial leaf growth and stage-spacing behaviour |
 | ROOT DISTORTION | Phase bending, asymmetric fold and a sub-octave control signal | The root-driven curve movement; do not turn it into a generic fold stack |
 | BLOOM MULTIPLIER | Repeated wave multiplication with evolving drive | Note-triggered bloom envelope and staged accumulation |
 | CHEBYSHEV BLOOM | Polynomial waveshaping followed by folding | Harmonic weighting and odd/even control |
