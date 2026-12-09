@@ -335,7 +335,10 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             out[1] = (fa + fb) >> 1;
             out[2] = (fa - fb) >> 1;
             out[3] = fa * fb >> 15;
-            out[4] = pf_serge_cross_adaa(fa, fb, &v->ms[2], o->q[1]); /* ADAA on Serge's folded B */
+            /* The ADAA Serge endpoint is only audible while the matrix crosses
+               modes 3/4 or 4/5. Do not pay its 64-bit integral/divide cost when
+               the selected matrix region cannot reach it. */
+            out[4] = (m == 3 || m == 4) ? pf_serge_cross_adaa(fa, fb, &v->ms[2], o->q[1]) : 0;
             out[5] = sine_at(v->pa + (uint32_t)fb * 0x8000u);
             out[6] = ((fa * fb >> 15) + ((fa + fb) >> 1)) >> 1;
             y = out[m] + ((out[m + 1 < 7 ? m + 1 : 6] - out[m]) * w >> 8);
