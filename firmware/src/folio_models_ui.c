@@ -478,7 +478,6 @@ static void mo_hydro(uint32_t t)
                 fu_line(px, pl, x << 4, lo, T_MID);
             }
             px = x << 4;
-            py = cy;
             pu = up;
             pl = lo;
         }
