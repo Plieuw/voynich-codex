@@ -489,7 +489,15 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         ring = (up + lo) >> 1;                   /* (= cos a cos b: the ring) */
         sb = o->q[1] < 16384 ? lo + ((ring - lo) * (o->q[1] >> 1) >> 13) : ring + ((up - ring) * ((o->q[1] - 16384) >> 1) >> 13);
         am = (cc + (cc * mc >> 15)) >> 1;
-        y = sb + ((am - sb) * (o->q[0] >> 1) >> 14);
+        {
+            /* Zodiac's ring/sideband surface becomes the carrier; the second
+               orbit supplies an independent Serge modulator. K2 moves from
+               the original sideband/AM blend into a dry-to-Serge morph. */
+            int32_t carrier = sb + ((am - sb) >> 1);
+            int32_t modulator = (ms + mc) >> 1;
+            int32_t linked = pf_serge_cross(carrier, modulator, 256 + (o->q[0] >> 7));
+            y = carrier + ((linked - carrier) * o->q[0] >> 15);
+        }
         v->pa += cinc;
         v->pb += o->u[0];
         break;
