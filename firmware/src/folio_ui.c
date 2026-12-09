@@ -1159,8 +1159,8 @@ static void draw_folio(const char *say)
         cv_begin(240, half ? 116u : 124u, T_BG);
         cv_oy = half ? -124 : 0;
         fu_vellum();
-        fu_conic_space(t);                    /* shared conic depth; the folio itself remains foreground */
         folio_scene(t);
+        fu_conic_space(t);                    /* the living cone binds the folio drawing into one instrument */
         fu_page_script(half, seed);              /* Voynichese margin script on every page, like the original */
         cv_oy = 0;
         if (half && say)                         /* (a short word now and then: the folio's name, SAVED ...) */
