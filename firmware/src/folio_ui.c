@@ -1111,7 +1111,6 @@ static void fx_mutation(uint32_t t)
             int32_t ex = x1 + side * (22 + k * 2), ey = y1 - 8;
             fu_line(x1 << 4, y1 << 4, ex << 4, ey << 4, T_MID);
             fu_ellipse(ex << 4, ey << 4, (7 + fx_e((uint32_t)k) / 18) << 4, 3 << 4, 12, T_THEME);
-            fu_line(x1 << 4, y1 << 4, ex << 4, ey << 4, T_MID);
         }
     }
     for (k = 0; k < 5; k++) {
@@ -1129,7 +1128,11 @@ static void fx_mutation(uint32_t t)
         dir = g->speed < 0 ? 1 : -1;
         x = 120 + side * (8 + f / 3);
         y = g->speed < 0 ? 158 + f / 5 : 145 - (k % 6) * 13;
-        fu_leaf(x << 4, y << 4, dir > 0 ? 0x40000000u : 0xC0000000u, L << 4, 4200, T_ACCENT);
+        {
+            int32_t dx = dir > 0 ? L : -L;
+            fu_ellipse((x + dx) << 4, (y - L / 2) << 4, (L / 2 + 2) << 4, 3 << 4, 12, T_ACCENT);
+            fu_line(x << 4, y << 4, (x + dx) << 4, (y - L / 2) << 4, T_MID);
+        }
     }
 }
 static void fx_texture(uint32_t t)
