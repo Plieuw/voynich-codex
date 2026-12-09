@@ -101,14 +101,21 @@ static void fu_vellum(void)
 /* an ellipse round (cx, cy), radii rx, ry (all Q4), n segments, turned by rot */
 static void fu_ellipse(int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint32_t n, uint16_t c)
 {
-    uint32_t i, step = 0xFFFFFFFFu / n;
-    int32_t px = cx + rx, py = cy;
-    for (i = 1; i <= n; i++) {
+    uint32_t i, step;
+    int32_t sx = cx + rx, sy = cy, px = sx, py = sy;
+    if (n < 3u)
+        return;
+    step = 0xFFFFFFFFu / n;
+    /* Draw n distinct arc segments, then close against the exact start point.
+       Do not calculate a near-full-turn endpoint: integer phase division leaves
+       a one-or-more-unit seam that becomes visible when the ellipse moves. */
+    for (i = 1; i < n; i++) {
         int32_t x = cx + fu_cos(i * step, rx), y = cy + fu_sin(i * step, ry);
         fu_line(px, py, x, y, c);
         px = x;
         py = y;
     }
+    fu_line(px, py, sx, sy, c);
 }
 static void fu_dot(int32_t x, int32_t y, int32_t r, uint16_t c)   /* a small filled disc (px) */
 {
