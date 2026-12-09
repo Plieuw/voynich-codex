@@ -376,10 +376,12 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         for (k = 0; k < n; k++) {                /* each bloom tier multiplies the preceding carrier by its own folded orbit */
             int32_t g = o->q[0] + (int32_t)k * 64;
             int32_t leaf = sine_at(v->pb + k * phase_spread);
-            /* Each tier owns its own ADAA history: sharing one would make the
-               antialias integrator jump between different phase orbits. ms[4..7]
-               are free while BLOOM is active (HYDRO uses them in its own model). */
-            s = pf_serge_cross_adaa(s, leaf, &v->ms[4u + k], g);
+            /* Keep the Serge multiplication on every tier, but spend the costly
+               ADAA integral only on the final audible tier. Earlier tiers feed
+               the next stage at audio rate; integrating all four would multiply
+               the 64-bit divide cost on the FM1. ms[7] is cleared per note. */
+            s = (k + 1u == n) ? pf_serge_cross_adaa(s, leaf, &v->ms[7], g)
+                               : pf_serge_cross(s, leaf, g);
             acc += s;                         /* SPREAD changes phase only, never the tier's loudness */
         }
         y = clamp(mo_div_small(acc, n) + (x >> 2), -32767, 32767);
