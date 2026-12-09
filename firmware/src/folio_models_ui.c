@@ -158,7 +158,7 @@ static void mo_bloom(uint32_t t)
 static void mo_cheby(uint32_t t)
 {
     const voice_t *v = fu_loudest();
-    int32_t w = 32767, tilt = 9000 + sys.lvl[0] * 180, n, by = 216, fold = sys.lvl[2] / 16;
+    int32_t w = 32767, tilt = 9000 + sys.lvl[0] * 180, n, by = 216, fold = sys.lvl[2] / 16, k;
     fu_ground(by);
     fu_line(120 << 4, by << 4, 120 << 4, 44 << 4, T_THEME);
     for (n = 0; n < 8; n++) {
@@ -178,7 +178,7 @@ static void mo_cheby(uint32_t t)
         }
     }
     {
-        int32_t b = v ? v->bloom : 0, R = 5 + (b >> 12) * sys.lvl[3] / 127 + fu_lvl(v) / 64, k;
+        int32_t b = v ? v->bloom : 0, R = 5 + (b >> 12) * sys.lvl[3] / 127 + fu_lvl(v) / 64;
         for (k = 0; k < 8; k++)
             fu_leaf(120 << 4, 40 << 4, (uint32_t)k * 0x20000000u + t * 100000u, (R + 4) << 4, 9000, T_ACCENT);
     }
