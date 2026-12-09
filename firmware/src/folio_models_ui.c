@@ -528,17 +528,21 @@ static void mo_modal(uint32_t t)
  * pushes its children out of round, EVOLVE their slow turning */
 static void fu_fractal(int32_t cx, int32_t cy, int32_t r, int32_t lvl, uint32_t rot, uint32_t bend, uint32_t t)
 {
-    int32_t k, sc = sys.lvl[3] < 43 ? 128 : sys.lvl[3] < 86 ? 158 : 85;   /* (the children's radius x 1/256) */
+    int32_t k, sc = sys.lvl[3] < 43 ? 128 : sys.lvl[3] < 86 ? 158 : 85;
     uint32_t local = rot + (bend >> 2);
-    fu_ellipse(cx, cy, r + fu_sin(local * 3u, r * sys.lvl[1] / 512), r, r > 160 ? 28 : 14, lvl ? T_THEME : T_MID);
+    /* A is the parent orbit; B cross-bends the child field. The two phases stay
+       independent through every generation instead of collapsing into one spin. */
+    uint32_t cross = local + (bend >> 1);
+    fu_ellipse(cx, cy, r + fu_sin(cross * 3u, r * sys.lvl[1] / 512), r, r > 160 ? 28 : 14, lvl ? T_THEME : T_MID);
     if (lvl <= 0 || r < 48)
         return;
     for (k = 0; k < 6; k++) {
-        uint32_t a = (uint32_t)k * 0x2AAAAAAAu + local;
+        uint32_t branch = (uint32_t)k * 0x2AAAAAAAu;
+        uint32_t a = branch + local + fu_sin(cross + branch * 2u, (int32_t)sys.lvl[2] * 0x01000000);
         int32_t rr = r * sc >> 8;
-        uint32_t next_bend = bend * 3u + (uint32_t)k * 0x071C71C7u;
+        uint32_t next_bend = bend * 3u + branch + (rot >> 5);
         fu_fractal(cx + fu_cos(a, r - rr / 2), cy + fu_sin(a, r - rr / 2),
-                   rr / 2, lvl - 1, rot * 2u + (bend >> 3) + t * 1000u, next_bend, t);
+                   rr / 2, lvl - 1, rot * 2u + (bend >> 3) + (cross >> 5) + t * 1000u, next_bend, t);
     }
 }
 static void mo_fractal(uint32_t t)
