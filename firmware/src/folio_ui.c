@@ -1158,8 +1158,7 @@ static void fu_conic_field(uint32_t t)
         fu_ellipse(x << 4, y << 4, (5 + v / 32) << 4, (5 + v / 48) << 4, 16, T_MID);
         fu_dot(x + fu_cos(ph, orbit << 4) / 16, y + fu_sin(ph, orbit << 4) / 16,
                k == 0 ? 3 : 2, T_ACCENT);
-        cv_text(x - 3, y + 7, &AF_S, k == 0 ? "1" : k == 1 ? "2" : k == 2 ? "3" : "4",
-                T_THEME);
+        fu_glyph(x - 3, y + 9, (uint32_t)(k * 2 + v / 16u), T_THEME);
     }
     /* The apex responds to the currently sounding voices, not to a static decoration. */
     fu_ellipse(apex_x << 4, (apex_y + 5) << 4, (5 + pulse / 3) << 4,
