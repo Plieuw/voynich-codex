@@ -416,8 +416,8 @@ static void ui_leds(void)
         led_on(nl, panel.btn[B_LFO]);
     if (ui_mod == MOD_SEQ || sys.seq[0] >= 8u)          /* SEQ, ARP: lit while open or playing */
         led_on(nl, panel.btn[B_SEQ]);
-    if (ui_mod == MOD_ARP || sys.arp[0] >= 16u || synth_beat < 0x40000000u)   /* (ARP also blinks the beat) */
-        led_on(nl, panel.btn[B_ARP]);
+    if (ui_mod == MOD_ARP || (sys.arp[0] >= 16u && synth_beat < 0x40000000u))
+        led_on(nl, panel.btn[B_ARP]);             /* (only an enabled ARP marks the beat) */
 #if FELUCCA_CPU2
     if (fm1_c1_on)                                       /* PLAY's green: the second core is working */
         nl[LED_PLAY_GREEN_COL] |= (uint8_t)(1u << LED_PLAY_GREEN_ROW);
