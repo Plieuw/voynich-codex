@@ -55,9 +55,12 @@ static void fu_voice_dots(int32_t cx, int32_t cy, int32_t R, uint32_t t)   /* (t
  * angle from leaf to leaf, CROSS-MOD makes each leaf stir the next */
 static void mo_phyllo(uint32_t t)
 {
-    int32_t n = 2 + sys.lvl[0] * 5 / 127, k, lv = fu_lvl(fu_loudest());
+    const voice_t *v = fu_loudest();
+    int32_t n = 2 + sys.lvl[0] * 5 / 127, k, lv = fu_lvl(v);
     int32_t cx = 120 << 4, base = 214 << 4, crown = 34 << 4;
-    uint32_t turn = t * (uint32_t)(70000 + sys.lvl[3] * 1800);
+    uint32_t phase_a = v ? v->pa : t * 70000u;
+    uint32_t phase_b = v ? v->pb : t * 230000u;
+    uint32_t turn = phase_a + phase_b / 7u + t * (uint32_t)(70000 + sys.lvl[3] * 1800);
     /* f49v: a phyllotactic stem grows from a seed, with paired leaves following a
        golden-angle spiral. Each leaf is a separate living fold, not a radial fan. */
     fu_wash(120, 122, 18 + lv / 48, 76, fu_green_wash());
@@ -72,12 +75,13 @@ static void mo_phyllo(uint32_t t)
         uint32_t a = turn + (uint32_t)k * 0x9E3779B9u;
         int32_t y = 196 - k * 154 / (n * 2), side = (k & 1) ? -1 : 1;
         int32_t reach = 18 + sys.lvl[1] * 30 / 127 + lv / 32;
-        int32_t sway = fu_sin(a * 3u, 3 + sys.lvl[3] / 24);
+        int32_t sway = fu_sin(a * 3u + phase_b, 3 + sys.lvl[3] / 24);
         int32_t x0 = 120 + sway, x1 = x0 + side * reach;
         int32_t tipx = x1 + fu_cos(a, 8 << 4) / 16, tipy = y - 8 - sys.lvl[2] / 32;
         fu_line(x0 << 4, y << 4, x1 << 4, (y - 5) << 4, T_THEME);
         fu_line(x1 << 4, (y - 5) << 4, tipx << 4, tipy << 4, T_MID);
-        fu_leaf(x1 << 4, (y - 5) << 4, side > 0 ? 0xF0000000u : 0x90000000u,
+        fu_leaf(x1 << 4, (y - 5) << 4,
+                (side > 0 ? 0xF0000000u : 0x90000000u) + (phase_b >> 2),
                 (reach + 8) << 4, 22000 + sys.lvl[1] * 80, (k & 1) ? T_MID : T_ACCENT);
         fu_line(tipx << 4, tipy << 4, (x0 + side * 4) << 4, (y - 2) << 4, T_TINT);
     }
