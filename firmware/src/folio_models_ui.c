@@ -55,24 +55,35 @@ static void fu_voice_dots(int32_t cx, int32_t cy, int32_t R, uint32_t t)   /* (t
  * angle from leaf to leaf, CROSS-MOD makes each leaf stir the next */
 static void mo_phyllo(uint32_t t)
 {
-    int32_t n = 1 + sys.lvl[0] * 5 / 127, k, by = 214, top = 40, lv = fu_lvl(fu_loudest());
-    uint32_t step = 0x40000000u + (uint32_t)sys.lvl[2] * 0x00820000u;   /* (90 .. ~180 degrees) */
-    fu_ground(by);
-    fu_line(120 << 4, by << 4, 120 << 4, top << 4, T_THEME);
-    fu_line(121 << 4, by << 4, 121 << 4, top << 4, T_THEME);
-    for (k = 0; k < n * 2; k++) {
-        uint32_t th = (uint32_t)k * step + t * 150000u;   /* (the plant turns slowly) */
-        int32_t y = by - 20 - k * (by - top - 30) / (n * 2), side = fu_cos(th, 32767);
-        int32_t L = (44 - k * 2) * (side > 0 ? 64 + sys.lvl[1] / 2 : 191 - sys.lvl[1] / 2) / 128;
-        int32_t stir = k ? fu_sin(t * 2600000u + (uint32_t)k * 0x30000000u, sys.lvl[3] * lv / 256 / 6) : 0;
-        uint32_t ang = (side > 0 ? 0xF0000000u : 0x90000000u) + (uint32_t)stir * 11930464u;
-        int32_t depth = 20000 + (fu_sin(th, 32767) >> 2);   /* (towards or away from us: wider or narrower) */
-        fu_leaf(120 << 4, y << 4, ang, (L * (16 + (side < 0 ? -side : side) / 2048)) , depth >> 1,
-                fu_sin(th, 32767) > 0 ? T_THEME : T_MID);
+    int32_t n = 2 + sys.lvl[0] * 5 / 127, k, lv = fu_lvl(fu_loudest());
+    int32_t cx = 120 << 4, base = 214 << 4, crown = 34 << 4;
+    uint32_t turn = t * (uint32_t)(70000 + sys.lvl[3] * 1800);
+    /* f49v: a phyllotactic stem grows from a seed, with paired leaves following a
+       golden-angle spiral. Each leaf is a separate living fold, not a radial fan. */
+    fu_wash(120, 122, 18 + lv / 48, 76, fu_green_wash());
+    for (k = 0; k < 7; k++) {
+        int32_t y = 206 - k * 25, r = 5 + k * 5;
+        fu_ellipse(cx + fu_sin(turn + (uint32_t)k * 0x24924924u, r << 4), y << 4,
+                   (r + 3) << 4, (3 + k) << 4, 18, T_DIM);
     }
-    fu_wash(120, top - 8, 5 + lv / 32, 8 + lv / 40, fu_green_wash());
-    fu_ellipse(120 << 4, (top - 8) << 4, (5 + lv / 32) << 4, (8 + lv / 40) << 4, 14, lv ? T_ACCENT : T_MID);
-    
+    fu_line(cx - 8, base, cx - 3, crown, T_THEME);
+    fu_line(cx + 8, base, cx + 3, crown, T_THEME);
+    for (k = 0; k < n * 2; k++) {
+        uint32_t a = turn + (uint32_t)k * 0x9E3779B9u;
+        int32_t y = 196 - k * 154 / (n * 2), side = (k & 1) ? -1 : 1;
+        int32_t reach = 18 + sys.lvl[1] * 30 / 127 + lv / 32;
+        int32_t sway = fu_sin(a * 3u, 3 + sys.lvl[3] / 24);
+        int32_t x0 = 120 + sway, x1 = x0 + side * reach;
+        int32_t tipx = x1 + fu_cos(a, 8 << 4) / 16, tipy = y - 8 - sys.lvl[2] / 32;
+        fu_line(x0 << 4, y << 4, x1 << 4, (y - 5) << 4, T_THEME);
+        fu_line(x1 << 4, (y - 5) << 4, tipx << 4, tipy << 4, T_MID);
+        fu_leaf(x1 << 4, (y - 5) << 4, side > 0 ? 0xF0000000u : 0x90000000u,
+                (reach + 8) << 4, 22000 + sys.lvl[1] * 80, (k & 1) ? T_MID : T_ACCENT);
+        fu_line(tipx << 4, tipy << 4, (x0 + side * 4) << 4, (y - 2) << 4, T_TINT);
+    }
+    fu_wash(120, 30, 7 + lv / 40, 10 + lv / 32, fu_green_wash());
+    fu_ellipse(120 << 4, 30 << 4, (7 + lv / 40) << 4, (10 + lv / 32) << 4, 18, T_ACCENT);
+    fu_voice_dots(120 << 4, 204 << 4, 16 << 4, t);
 }
 
 /* ROOT DISTORTION (f49r): a great tuber; its roots bend with CURVATURE, the upper and lower ones grow with
@@ -171,46 +182,42 @@ static void mo_cheby(uint32_t t)
  * them together, RATIO their twist, FEEDBACK makes them knot, TAME smooths them */
 static void mo_rchaos(uint32_t t)
 {
-    int32_t i, k, ra = 2 + sys.lvl[1] / 40, cp = sys.lvl[0], fb = sys.lvl[2], tame = sys.lvl[3];
-    int32_t lx = 0, ly = 0, rx = 0, ry = 0;
-    /* The paired roots occupy a widening folio: a living taper, not a static cone overlay. */
-    for (i = 0; i <= 64; i++) {
-        uint32_t th = ((uint32_t)i << 25) + t * 180000u;
-        int32_t y = 28 * 16 + i * 174 * 16 / 64;
-        int32_t span = 10 + i * 58 / 64;
-        int32_t x0 = 120 * 16 - span * 16 + fu_sin(th * 2u, 22);
-        int32_t x1 = 120 * 16 + span * 16 + fu_sin(th * 2u + 0x80000000u, 22);
-        if (i) {
-            fu_line(lx, ly, x0, y, T_DIM);
-            fu_line(rx, ry, x1, y, T_DIM);
-        }
-        lx = x0; ly = y; rx = x1; ry = y;
-    }
-    for (k = 0; k < 2; k++) {
-        int32_t px = 0, py = 0;
-        for (i = 0; i <= 64; i++) {
-            uint32_t th = ((uint32_t)i << 25) + t * 400000u;
-            int32_t y = 28 * 16 + i * 174 * 16 / 64;
-            int32_t span = 10 + i * 58 / 64;
-            int32_t x = 120 * 16 + fu_sin(th * (uint32_t)(k ? ra : 1) + (uint32_t)k * 0x40000000u,
-                                          (span - 4) * 16);
-            x += fu_sin(th * 7u + (uint32_t)(fu_sin(th * 3u, fb * 4) * 33554432), (127 - tame) * 12 / 8);
-            x += fu_sin(th * (uint32_t)(k ? 1 : ra), cp * 12 / 6);
-            if (i)
-                fu_line(px, py, x, y, k ? T_ACCENT : T_THEME);
-            if (i > 5 && i < 60 && i % 10 == 0) { /* rootlets branch from each moving strand */
-                int32_t side = ((i / 10 + k) & 1) ? 1 : -1;
-                int32_t ex = 120 * 16 + side * span * 16;
-                int32_t ey = y + (side * 9 << 4);
-                fu_line(x, y, ex, ey, T_TINT);
-                fu_dot(ex >> 4, ey >> 4, 1, T_MID);
+    int32_t i, k, ratio = 1 + sys.lvl[1] / 32, coupling = sys.lvl[0];
+    int32_t feedback = sys.lvl[2], tame = sys.lvl[3], px[2] = {0,0}, py[2] = {0,0};
+    /* f49r: two root systems grow down from a shared crown. Their coupling is
+       the woven bridge; feedback sends smaller roots back toward the source. */
+    fu_wash(120, 48, 24 + feedback / 10, 14, fu_green_wash());
+    fu_ellipse(120 << 4, 48 << 4, (24 + feedback / 10) << 4, 14 << 4, 28, T_THEME);
+    for (i = 0; i <= 56; i++) {
+        uint32_t ph = (uint32_t)i * 0x04924924u + t * 170000u;
+        int32_t y = 64 + i * 160 / 56, span = 8 + i * 70 / 56;
+        for (k = 0; k < 2; k++) {
+            int32_t side = k ? 1 : -1;
+            int32_t wave = fu_sin(ph * (uint32_t)(k ? ratio : 1) + (uint32_t)k * 0x40000000u,
+                                  3 + coupling / 12);
+            int32_t twist = fu_sin(ph * 5u + (uint32_t)k * 0x80000000u,
+                                   (127 - tame) * 10 / 8);
+            int32_t x = 120 + side * span + wave + twist;
+            if (i) fu_line(px[k], py[k], x << 4, y << 4, k ? T_ACCENT : T_THEME);
+            px[k] = x << 4; py[k] = y << 4;
+            if (i > 4 && i < 53 && i % 7 == (uint32_t)k) {
+                int32_t bx = x + side * (8 + feedback / 12);
+                int32_t by = y + 7 + (int32_t)(fu_sin(ph * 3u, 4));
+                fu_line(x << 4, y << 4, bx << 4, by << 4, T_TINT);
+                fu_dot(bx, by, 1 + (feedback > 90), T_MID);
+                if (feedback > 72)
+                    fu_line(bx << 4, by << 4, (120 + side * (span / 2)) << 4, (y + 15) << 4, T_DIM);
             }
-            px = x;
-            py = y;
+        }
+        if (coupling > 24 && i % 4 == 0) {
+            int32_t mid = fu_sin(ph * 2u, coupling / 8);
+            fu_line(px[0], py[0], 120 << 4, (y + mid) << 4, T_TINT);
+            fu_line(120 << 4, (y + mid) << 4, px[1], py[1], T_TINT);
         }
     }
-    fu_ground(210);
-    fu_voice_dots(120 << 4, 205 << 4, 24 << 4, t);
+    /* The lower roots meet in a quiet shared reservoir. */
+    fu_ellipse(120 << 4, 218 << 4, (12 + feedback / 8) << 4, 7 << 4, 22, T_MID);
+    fu_voice_dots(120 << 4, 218 << 4, 12 << 4, t);
 }
 
 /* ASTRA DUAL PHASE (f68r): two orbits, a star on each turning at RATIO to the other; their line the phase crossing.
