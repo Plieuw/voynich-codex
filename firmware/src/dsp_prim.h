@@ -67,6 +67,53 @@ static inline int32_t pf_serge(int32_t x, int32_t g)      /* wave multiplication
 {
     return clamp((x * (pf_sine(x, g) >> 1)) >> 13, -32767, 32767);
 }
+/* Two-input Serge-style multiplication: the modulator is folded independently, then multiplies the carrier.
+ * Unlike pf_serge(), A and B remain distinct signals. Q15 in/out; g is Q8 drive. */
+static inline int32_t pf_serge_cross(int32_t carrier, int32_t modulator, int32_t g)
+{
+    int32_t magnitude = modulator < 0 ? -modulator : modulator;
+    int32_t shaped = pf_sine(magnitude, g);
+    if (modulator < 0)
+        shaped = -shaped;
+    return clamp((carrier * shaped) >> 15, -32767, 32767);
+}
+/* Forward declaration: the cross-ADAA helper is kept beside the non-ADAA form. */
+static inline int32_t pf_sine_adaa(int32_t x1, int32_t *x0p, int32_t g);
+/* First-order ADAA on the independently folded modulator. The caller owns x0p and
+ * must clear it on note start. Drive is block-rate; carrier remains instantaneous. */
+static inline int32_t pf_serge_cross_adaa(int32_t carrier, int32_t modulator, int32_t *x0p, int32_t g)
+{
+    int32_t shaped = pf_sine_adaa(modulator, x0p, g);
+    return clamp((carrier * shaped) >> 15, -32767, 32767);
+}
+/* Pull one phase orbit toward another on the circular phase domain.
+ * amount is Q15: 0 leaves it alone, 32767 almost hard-syncs to target.
+ * Unsigned subtraction intentionally measures the forward modular arc. */
+static inline uint32_t pr_phase_pull(uint32_t phase, uint32_t target, uint32_t amount)
+{
+    uint32_t delta = phase - target;
+    uint32_t hi, lo, pull;
+    if (amount > 32767u)
+        amount = 32767u;
+    /* Exact Q15 multiply using two 15-bit limbs; avoid a 64-bit multiply
+       in the per-sample sync path on the FM1's small MCU. */
+    hi = (delta >> 15) * amount;
+    lo = ((delta & 32767u) * amount) >> 15;
+    pull = hi + lo;
+    return phase - pull;
+}
+
+/* Signed audio-rate FM step. Q15 modulator and depth; keep the phase increment inside Nyquist
+ * instead of allowing an unsigned addition to wrap when the positive excursion is large. */
+static inline uint32_t pr_fm_step(uint32_t base, int32_t modulator, int32_t depth)
+{
+    int64_t step = (int64_t)base + (((int64_t)modulator * depth * base) >> 31);
+    if (step < 1)
+        step = 1;
+    if (step > 0x7FFFFFFFLL)
+        step = 0x7FFFFFFFLL;
+    return (uint32_t)step;
+}
 static inline int32_t pf_wrap(int32_t x, int32_t g)       /* wrap round: past the top it comes in at the bottom */
 {
     return (int16_t)(x * g >> 8);

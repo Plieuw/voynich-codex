@@ -193,11 +193,14 @@ typedef struct {
     /* the new models (osc_models.c): their phases and states; reset when a voice starts from silence */
     uint32_t pa, pb, pc;
     int32_t ms[18];                              /* (each model its own use; [17]: the strike's samples left) */
+    int32_t modal_return;                        /* MODAL: previous-sample return from mode 7 to mode 0 */
+    uint8_t model_id;                             /* OSC_* whose state currently occupies this voice */
     int32_t bloom;                               /* BLOOM / CHEBYSHEV: the bloom, opened at each note, Q15 */
     uint16_t tw[3];                              /* TUBE NETWORK: the three tubes' write places */
     int32_t fold_x0, fold_fb;                    /* the FOLD module: ADAA's last in, the last out */
     int32_t fl[16];                              /* filter.c: the filters' state ([12]: the last out, [13]: the FM) */
     uint32_t fph;                                /* filter.c: FORMANT's wandering */
+    uint32_t serge_phase;                         /* shared Serge cross-multiplier orbit: all oscillator families */
     uint16_t pw;                                 /* filter.c: PIPE's write place */
 } voice_t;
 static voice_t voice[NVOICE];
@@ -548,6 +551,11 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
     int32_t pan, g = 128 - blk.vca_velo * (127 - (int32_t)v->vel) / 127;   /* (VELO 0: every note the same) */
     osc_t o;
     filt_t fi;
+    if (v->model_id != blk.ch->osc) {          /* a live voice may outlast a folio change */
+        model_clear(v);
+        v->model_id = blk.ch->osc;
+        model_strike(v);
+    }
     voice_block(v, &cinc, &pan, &steps);
     osc_setup(v, &o, &cinc, &pan, &steps);
     filter_setup(v, &fi);
@@ -578,6 +586,55 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         }
         c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i);   /* (ORGANISM's
                                                   * feedback in the frequency) */
+        /* Serge cross-multiplication is shared, but its second signal is chosen
+           from each model's own dynamics: a phase partner for dual-oscillator
+           models, the sub/root orbit for recursive models, and resonator memory
+           for physical/modal models. Models without a natural partner get the
+           independent 3:2 orbit. This keeps the common operation, not a common
+           sound. TIMBRE controls drive and parallel depth. */
+        {
+            uint32_t si = cinc + (cinc >> 1);
+            int32_t mod, serge, mix = 1024 + v->dim[D_TIMBRE] * 48;
+            int32_t drive = 256 + v->dim[D_TIMBRE] * 4;
+            switch (blk.ch->osc) {
+            case OSC_COMPLEX: case OSC_PHYLLO: case OSC_BLOOM:
+            case OSC_DUAL: case OSC_ORBFM: case OSC_ZODIAC:
+            case OSC_VECTOR:
+                mod = sine_at(v->pb);
+                break;
+            case OSC_XMOD:
+                /* CROSS-MOD's actual phase-network output is its modulator. Using
+                   pb here (which this model does not advance) would pin the Serge
+                   multiplier at zero and starve neighbouring voices via xbus. */
+                mod = clamp(v->ms[0], -32767, 32767);
+                break;
+            case OSC_ROOTD: case OSC_FRACTAL:
+                mod = sine_at(v->pc);
+                break;
+            case OSC_HYDRO: case OSC_TUBE: case OSC_MODAL:
+                mod = clamp(v->ms[0], -32767, 32767);
+                break;
+            case OSC_MPULSE:
+                mod = sine_at(v->pc);
+                break;
+            case OSC_HFOLD:
+                mod = sine_at(v->pa + 0x40000000u);
+                break;
+            default:                            /* HERBARIUM, ASTRA, ROSETTA, BALNEA, CHEBY, RCHAOS */
+                if (si > 0x7FFFFFFFu)
+                    si = 0x7FFFFFFFu;
+                v->serge_phase += si;
+                mod = sine_at(v->serge_phase);
+                break;
+            }
+            /* Serge VCM principle: keep the carrier and modulator distinct.
+               The modulator is folded, then multiplies the carrier. TIMBRE
+               now opens the complete dry-to-wet range instead of stopping
+               below one quarter wet; drive remains a separate fold control. */
+            serge = pf_serge_cross(c, mod, drive);
+            c += (serge - c) * mix >> 15;
+        }
+        xmod_capture(v, i, c);                 /* every folio can feed the next CROSS-MOD voice */
         if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
             int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
             f = clamp(f, -32767, 32767);
@@ -751,6 +808,7 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
             for (j = 0; j < BODY_AP; j++)
                 v->apx[j] = v->apy[j] = 0;
             model_clear(v);
+            v->model_id = blk.ch->osc;
             filter_clear(v);
         }
         model_strike(v);                         /* (the new models: the bloom opens, the string is struck) */
@@ -802,11 +860,13 @@ static void synth_kill(void)                     /* (tests) silence at once */
         for (j = 0; j < BODY_AP; j++)
             voice[k].apx[j] = voice[k].apy[j] = 0;
         model_clear(&voice[k]);
+        voice[k].model_id = 0xFFu;             /* force a clean model state on the next note */
         filter_clear(&voice[k]);
     }
     filter_reset();
     for (j = 0; j < CTL; j++)
         xbus[j] = 0;
+    xmod_clear();
     herb_n = herb_w = 0;                         /* (HERBARIUM's sequence: empty again) */
     for (j = 0; j < 4u; j++) {                   /* (the LFOs from the start: runs repeat) */
         lfo_ph[j] = 0;
@@ -827,6 +887,7 @@ static void synth_render(int32_t *out, uint32_t n)
     synth_settle();
     for (i = 0; i < n; i++)
         l[i] = r[i] = 0;
+    xmod_prepare(n);                           /* clear this block's per-voice send field */
     {   /* the CPU guard lowered the voices: the oldest over the limit let go, quickly */
         uint32_t busy = 0;
         for (k = 0; k < NVOICE; k++)
@@ -866,8 +927,9 @@ static void synth_render(int32_t *out, uint32_t n)
             r[i] += c1_r[i];
         }
     }
-    for (i = 0; i < n; i++)                      /* (the voices' sum for the next block: CROSS-MOD, CROSS FOLD) */
+    for (i = 0; i < n; i++)                      /* (the voices' sum for the next block: CROSS FOLD) */
         xbus[i] = clamp((l[i] + r[i]) >> 2, -32767, 32767);
+    xmod_advance();                              /* publish this block only after both cores have finished */
     filter_collective(l, r, n);                  /* (COLLECTIVE RESONANCE: the shared field, core 0) */
     fx_block(l, r, n);                           /* the FX (core 0, after both cores' voices) */
     {

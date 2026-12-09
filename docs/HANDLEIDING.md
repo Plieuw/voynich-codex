@@ -161,11 +161,11 @@ staan vanzelf een beetje verspreid in het stereobeeld. Elk model heeft een eigen
 | ROOT DISTORTION: phase distortion + asymmetrische fold, bewogen door een wortel een octaaf lager | f49r | CURVATURE | POS/NEG FOLD | ROOT MOD | ASYM SATURATION |
 | BLOOM MULTIPLIER: golfvermenigvuldiging in trappen, bij elke noot opengebloeid | f9v | STAGES | BLOOM DEPTH | SPREAD | BLOOM TIME |
 | CHEBYSHEV BLOOM: Chebyshev-polynomen T1–T8 gewogen, dan gefold, de drive bloeit open | f53r | HARMONICS | ODD/EVEN | FOLD | BLOOM |
-| ROOT CHAOS: twee oscillatoren die elkaars frequentie sturen via niet-lineaire feedback | f49r | COUPLING | RATIO | FEEDBACK | TAME |
+| ROOT CHAOS: twee oscillatoren die elkaars frequentie sturen via niet-lineaire feedback | f49v | COUPLING | RATIO | FEEDBACK | TAME |
 | **ASTRA-familie** | | | | | |
 | ASTRA DUAL PHASE: twee fasebanen, door hun verschil vervormd; sync; cross-PM | f68r | RATIO | PHASE DISTORTION | SYNC | CROSS-PM |
 | ORBITAL FM: draaggolf en modulator in een driftende ratio, wel of niet vergrendeld op hele getallen | f69r | RATIO | INDEX (lineair, dan exponentieel) | DRIFT | FEEDBACK |
-| ZODIAC RINGMOD: ringmodulatie die op het tempo door de ratio's van een schaal stapt; zijbanden | f70v | SCALE (muzikaal → inharmonisch) | RING → AM | STEP RATE | SIDEBAND (onder → boven) |
+| ZODIAC RINGMOD: ringmodulatie die op het tempo door de ratio's van een schaal stapt; zijbanden | f71r | SCALE (muzikaal → inharmonisch) | RING → AM | STEP RATE | SIDEBAND (onder → boven) |
 | VECTOR PHASE TERRAIN: twee oscillatoren bewegen een punt over een 2D-faseoppervlak | f68v3 | RATIO | TERRAIN | ORBIT | MOTION |
 | **ROSETTA-familie** | | | | | |
 | ROSETTA HARMONIC FOLD: 16 partialen in drie groepen gefold, opgeteld en opnieuw gefold | f85v–86r, midden | FOLD | PHASE OFFSET | SYMMETRY (oneven/even) | REFOLD |
@@ -173,9 +173,9 @@ staan vanzelf een beetje verspreid in het stereobeeld. Elk model heeft een eigen
 | MODAL ARCHITECTURE: acht gekoppelde modi, harmonisch → staaf → klok, aangeslagen | f85v–86r, torens | STRUCTURE | COUPLING | DECAY | EXCITATION |
 | FRACTAL PHASE: phase distortion op zichzelf, niveau na niveau, langzaam veranderend | f86v | DEPTH | AMOUNT | EVOLVE | SCALE (2, gulden, 3) |
 | **BALNEA-familie** | | | | | |
-| HYDROPHONE: druk (adem en toon) in twee gekoppelde resonanties die als water bewegen | f75r | PRESSURE | RESONANCE | FLUID | COUPLING |
+| HYDROPHONE: druk (adem en toon) in twee gekoppelde resonanties die als water bewegen | f76v | PRESSURE | RESONANCE | FLUID | COUPLING |
 | TUBE NETWORK: drie golfgeleiders van verschillende lengte, kruisgekoppeld | f82v | TUBE LENGTHS | COUPLING | REFLECTION | EXCITATION |
-| MERIDIAN PULSE: twee fasecycli op een liggende acht; waar ze kruisen slaat een puls resonatoren aan | f78r | ORBIT RATE (op het tempo) | PULSE | RESONANCE | PHASE |
+| MERIDIAN PULSE: twee fasecycli op een liggende acht; waar ze kruisen slaat een puls resonatoren aan | f68v3 | ORBIT RATE (op het tempo) | PULSE | RESONANCE | PHASE |
 | **VOYNICH COMPLEX** (Buchla 259 / Serge): twee gelijke oscillatoren, A → B FM, B → A PM, elk stuurt de fold van de ander | — | RATIO (B, −2 .. +3 oct.) | MOD | FOLD | MATRIX: A, A+B, A−B, ring, crossfold, phase warp, spectral blend |
 
 **Anti-aliasing en CPU**: de sine fold van de FOLD-module heeft ADAA (minder aliasing bij veel drive). Partialen en
@@ -207,9 +207,9 @@ voor de VCA; COLLECTIVE werkt op de som van alle stemmen.
 | Wereld | Folio | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
 | --- | --- | --- | --- | --- | --- |
 | LIVING FILTER: state-variable filter (low-, band-, high-pass) | f75r | CUTOFF (de stroming) | RESONANCE (de waterdruk; bovenaan gaat het bassin zingen) | MODE (LP → BP → HP) | ENV (de ADSR opent hem, tot 4 octaven) |
-| PIPE RESONATOR: twee buizen (combfilters), een kwint uit elkaar, volgen de noot | f82v | TUNE (−2 .. +2 octaven) | FEEDBACK (64: geen; lager: hol, negatief; hoger: ringend) | COUPLING (buis in buis) | DAMP (hoe donker de reflecties) |
-| CASCADING FILTER: vier reservoirs in serie | f79r | CUTOFF | SPREAD (de trappen uit elkaar, tot een octaaf per trap) | ENV | ORDER (1 .. 4 trappen, glijdend) |
-| ORGANIC FORMANT: drie band-passes op de formanten van een klinker | f76v | VOWEL (A E I O U) | SIZE (de formanten verschoven, 0,6 .. 1,6×) | MOTION (de klinker dwaalt, per stem anders) | Q |
+| PIPE RESONATOR: twee buizen (combfilters), een kwint uit elkaar, volgen de noot | f79r | TUNE (−2 .. +2 octaven) | FEEDBACK (64: geen; lager: hol, negatief; hoger: ringend) | COUPLING (buis in buis) | DAMP (hoe donker de reflecties) |
+| CASCADING FILTER: vier reservoirs in serie | f76v | CUTOFF | SPREAD (de trappen uit elkaar, tot een octaaf per trap) | ENV | ORDER (1 .. 4 trappen, glijdend) |
+| ORGANIC FORMANT: drie band-passes op de formanten van een klinker | f75v | VOWEL (A E I O U) | SIZE (de formanten verschoven, 0,6 .. 1,6×) | MOTION (de klinker dwaalt, per stem anders) | Q |
 | COLLECTIVE RESONANCE: één gedeeld veld; elke stem een resonator op een harmonische van zijn noot, in een ring gekoppeld | f84r | HARMONIC (1 2 3 4 5 6 8) | RESONANCE | COUPLING | MIX |
 
 **ORGANISM** maakt oscillator en filter één lichaam. Naast het filter van de wereld (filter A) is er per stem een
@@ -356,9 +356,9 @@ is ongeveer even luid als het droge signaal.
 | SPACE (f85v–86r) | FRACTAL CHOIR | pitch shifting in een FDN | SIZE | PITCH (-12 .. +12 in de terugkoppeling) | DECAY |
 | SPACE | INFINITE GARDEN | freeze + feedback + shimmer | SIZE | SHIMMER (het octaaf erboven in de staart) | FREEZE (boven ~110: alles blijft hangen, er komt niets nieuws bij) |
 | MATTER (f75r–84v) | LIQUID METAL | resonatoren + filter + FDN | TUNE (de resonatoren op de gespeelde noot, -12 .. +12) | DECAY | TONE |
-| MUTATION (f4r, de planten) | BOTANICAL ECHO | granular + multi-tap | DENSITY | GRAIN (grootte) | ECHO |
+| MUTATION (f86v3; secundair f57v) | BOTANICAL ECHO | granular + multi-tap | DENSITY | GRAIN (grootte) | ECHO |
 | MUTATION | TIME ALCHEMIST | reverse + granular + pitch | REVERSE (hoeveel grains achterstevoren) | PITCH (-12 .. +12) | FREEZE (boven ~110) |
-| TEXTURE (f93r) | ORGANIC SPACE | FDN + formantfilters + drive | VOWEL (U O A E I) | SIZE | DRIVE |
+| TEXTURE (f84v) | ORGANIC SPACE | FDN + formantfilters + drive | VOWEL (U O A E I) | SIZE | DRIVE |
 | RHYTHM (f103r–116v) | FRACTAL ECHO | taps op een sterrenpartituur, elk met zijn eigen halve echo | TIME | FEEDBACK | STARS (hoeveel sterren meedoen) |
 
 **De tekeningen.** Elke wereld heeft zijn eigen beeld en beweging:

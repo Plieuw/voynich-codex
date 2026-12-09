@@ -14,7 +14,7 @@
 #include "ble/ble_util.h"
 #if FELUCCA_BLE_RUNTIME
 #include "ble/ble_scan.h"
-static void ble_app_audio_hold(int hold); /* implemented after audio.c in main.c */
+static void ble_app_audio_hold(int hold); /* implemented in main.c; HAWK CHUA RF-start sequence */
 static void ble_app_service(void);
 #endif
 
@@ -311,7 +311,7 @@ static void ble_app_make_addr(void)
     ba_addr[5] = (uint8_t)(((b >> 24) & 0x3Fu) | 0xC0u);
 }
 
-static void ble_app_radio_start(void)
+static int ble_app_radio_start(void)
 {
     uint32_t icfg;
     ble_app_make_addr();
@@ -330,17 +330,24 @@ static void ble_app_radio_start(void)
     ble_init(ba_addr, 1u);
     fm1_rf_cal_on = 2u;              /* captured 187 fields; do not run the unstable full calibration */
     fm1_wdt_arm(0x0Fu);               /* 32 s while the radio's timed startup runs */
+    /* This is the proven HAWK CHUA/FOMA sequence. RF bring-up temporarily
+       stops ALNK0; clear both DMA halves before resuming to avoid a bad phase. */
     ble_app_audio_hold(1);
-    ble_hw_wl82_start(&ba_trims);
+    if (ble_hw_wl82_start(&ba_trims)) {
+        ble_app_audio_hold(0);
+        fm1_wdt_arm(0x0Du);
+        return -1;
+    }
     ble_app_audio_hold(0);
     fm1_wdt_arm(0x0Du);               /* restore the normal Felucca watchdog */
     ba_up = 1u;
+    return 0;
 }
 
 static int ble_app_set_role(uint8_t mode)
 {
-    if (!ba_up)
-        ble_app_radio_start();
+    if (!ba_up && ble_app_radio_start())
+        return -1;
     if (!ba_up)
         return -1;
 

@@ -218,7 +218,8 @@ int ble_app_sysex_take(uint8_t *b, uint32_t max) { (void)b; (void)max; return 0;
 #endif
 
 #if FELUCCA_BLE_RUNTIME
-/* FOMA's short pause around the RF start: stop ALNK0, clear both halves, resume the DMA */
+/* Match HAWK CHUA's proven FOMA RF-start sequence: briefly hold ALNK0,
+   clear both halves, then resume before BLE IRQs are released. */
 static void ble_app_audio_hold(int hold)
 {
     uint32_t i;

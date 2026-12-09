@@ -335,6 +335,406 @@ static void folio_end(void)
     sys.lvl[3] = 64;
     sys.coupling = 100;
 }
+
+/* A short, repeatable modal render. The voice RNG is seeded from the note on,
+ * so the same setup must produce the same sample hash after reset. */
+static uint64_t modal_probe(uint32_t ch, uint32_t note, uint32_t structure, uint32_t coupling,
+                            uint32_t decay, uint32_t excitation, uint32_t *pk, uint32_t *rails)
+{
+    uint64_t h = 1469598103934665603ull;
+    uint32_t b, i;
+    *pk = *rails = 0;
+    reset();
+    sys.character = (uint8_t)ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[ch].lvl[b];
+    sys.lvl[0] = (uint8_t)structure;
+    sys.lvl[1] = (uint8_t)coupling;
+    sys.lvl[2] = (uint8_t)decay;
+    sys.lvl[3] = (uint8_t)excitation;
+    /* MODAL's COUPLING is its MOTION dimension (sys.lvl[1]); global coupling is neutral here. */
+    synth_note_on(note, 127, ZONE_ALL);
+    for (b = 0; b < 256u; b++) {
+        synth_render(buf, CTL);
+        for (i = 0; i < 2u * CTL; i++) {
+            int32_t x = buf[i], a = x < 0 ? -x : x;
+            if ((uint32_t)a > *pk)
+                *pk = (uint32_t)a;
+            if (x <= -32767 || x >= 32767)
+                (*rails)++;
+            h = (h ^ (uint32_t)x) * 1099511628211ull;
+        }
+    }
+    synth_kill();
+    return h;
+}
+
+/* Exercise the actual delayed return path and record bounded state/output metrics. */
+static uint64_t modal_return_probe(uint32_t ch, uint32_t note, uint32_t coupling,
+                                   uint32_t *return_peak, uint32_t *state_peak,
+                                   uint32_t *output_peak, uint32_t *rails)
+{
+    uint64_t h = 1469598103934665603ull;
+    uint32_t b, i, j;
+    *return_peak = *state_peak = *output_peak = *rails = 0;
+    reset();
+    sys.character = (uint8_t)ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[ch].lvl[b];
+    sys.lvl[0] = 64;
+    sys.lvl[1] = (uint8_t)coupling;
+    sys.lvl[2] = 96;
+    sys.lvl[3] = 110;
+    synth_note_on(note, 127, ZONE_ALL);
+    for (b = 0; b < 256u; b++) {
+        synth_render(buf, CTL);
+        {
+            int32_t r = voice[0].modal_return;
+            uint32_t a = (uint32_t)(r < 0 ? -r : r);
+            if (a > *return_peak) *return_peak = a;
+        }
+        for (j = 0; j < 16u; j++) {
+            int32_t x = voice[0].ms[j];
+            uint32_t a = (uint32_t)(x < 0 ? -x : x);
+            if (a > *state_peak) *state_peak = a;
+        }
+        for (i = 0; i < 2u * CTL; i++) {
+            int32_t x = buf[i], a = x < 0 ? -x : x;
+            if ((uint32_t)a > *output_peak) *output_peak = (uint32_t)a;
+            if (x <= -32767 || x >= 32767) (*rails)++;
+            h = (h ^ (uint32_t)x) * 1099511628211ull;
+        }
+    }
+    synth_kill();
+    return h;
+}
+
+static void small_division_arithmetic_test(void)
+{
+    static const int32_t probes[] = {
+        INT32_MIN, INT32_MIN + 1, -(1 << 30), -(1 << 20), -65535, -32767,
+        -9, -8, -7, -6, -5, -4, -3, -2, -1, 0,
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 32767, 65535, (1 << 20),
+        (1 << 30), INT32_MAX - 1, INT32_MAX
+    };
+    uint32_t d, i, ok = 1;
+    int32_t value;
+    for (d = 1u; d <= 9u; d++) {
+        for (value = -32767; value <= 32767; value++)
+            if (mo_div_small(value, d) != value / (int32_t)d)
+                ok = 0;
+        for (i = 0; i < sizeof probes / sizeof probes[0]; i++)
+            if (mo_div_small(probes[i], d) != probes[i] / (int32_t)d)
+                ok = 0;
+    }
+    check("DSP: small signed divisors 1..9 are exact across audio and 32-bit limits", ok);
+}
+
+static void bounded_product_arithmetic_test(void)
+{
+    static const int32_t audio[] = {-32767, -16384, -1, 0, 1, 16384, 32767};
+    static const int32_t q0s[] = {0, 200, 12700, 25400};
+    static const int32_t q3s[] = {0, 16383, 32766};
+    uint32_t i, j, k, ok = 1;
+    for (i = 0; i < sizeof audio / sizeof audio[0]; i++) {
+        int32_t prev = audio[i];
+        for (j = 0; j < sizeof q3s / sizeof q3s[0]; j++) {
+            int32_t q = q3s[j];
+            if ((int32_t)((int64_t)prev * q >> 23) != (prev * q >> 23))
+                ok = 0;
+        }
+        for (j = 0; j < sizeof q0s / sizeof q0s[0]; j++)
+            for (k = 0; k < sizeof audio / sizeof audio[0]; k++) {
+                int32_t q0 = q0s[j], root = audio[k];
+                int32_t old_term = (int32_t)((int64_t)q0 * root >> 15);
+                int32_t new_term = q0 * root >> 15;
+                if (old_term != new_term)
+                    ok = 0;
+            }
+    }
+    for (i = 0; i < sizeof q0s / sizeof q0s[0]; i++)
+        for (j = 0; j < sizeof audio / sizeof audio[0]; j++)
+            for (k = 0; k < sizeof q3s / sizeof q3s[0]; k++) {
+                int32_t q0 = q0s[i], root = audio[j], q3 = q3s[k];
+                int32_t old_c = q0 + (int32_t)((int64_t)q0 * root >> 15) * q3 / 32767;
+                int32_t new_c = q0 + (q0 * root >> 15) * q3 / 32767;
+                int32_t sine = audio[(i + j + k) % (sizeof audio / sizeof audio[0])];
+                if (old_c != new_c ||
+                    (int32_t)((int64_t)sine * old_c) != sine * new_c)
+                    ok = 0;
+            }
+    for (i = 0; i < sizeof audio / sizeof audio[0]; i++)
+        for (j = 0; j < sizeof q3s / sizeof q3s[0]; j++) {
+            int32_t y = audio[i], q4 = q3s[j];
+            if ((int32_t)((int64_t)y * q4 >> 15) != (y * q4 >> 15))
+                ok = 0;
+        }
+    for (i = 0; i < sizeof audio / sizeof audio[0]; i++)
+        for (j = 0; j < sizeof audio / sizeof audio[0]; j++) {
+            int32_t a = audio[i], b = audio[j];
+            int32_t wide = (int32_t)(((int64_t)a * b) >> 15);
+            int32_t narrow = (a * b) >> 15;
+            if (wide != narrow)
+                ok = 0;
+        }
+    check("DSP: bounded PHYLLO, ROOTD and Serge products remain exact in 32-bit", ok);
+}
+
+static void smooth_q15_arithmetic_test(void)
+{
+    static const int32_t endpoints[] = {-32767, -16384, -1, 0, 1, 16384, 32767};
+    static const int32_t amounts[] = {0, 1, 2000, 16384, 30000, 32767};
+    uint32_t i, j, k, ok = 1;
+    for (i = 0; i < sizeof endpoints / sizeof endpoints[0]; i++)
+        for (j = 0; j < sizeof endpoints / sizeof endpoints[0]; j++)
+            for (k = 0; k < sizeof amounts / sizeof amounts[0]; k++) {
+                int32_t current = endpoints[i], target = endpoints[j], amount = amounts[k];
+                int32_t narrow = mo_smooth_q15(current, target, amount);
+                int32_t wide = current + (int32_t)((int64_t)(target - current) * amount >> 15);
+                if (narrow != wide)
+                    ok = 0;
+            }
+    check("DSP: Q15 one-pole smoothing fits 32-bit and is bit-exact across signed audio extrema", ok);
+}
+
+static void modal_return_control_test(uint32_t ch)
+{
+    uint32_t k, ok = 1, decay_ok = 1, excite_ok = 1, arithmetic_ok = 1;
+    int32_t previous_return = 0, previous_radius = 0;
+    static const int32_t ga_probe[] = {-32767, -16384, -1, 0, 1, 16384, 32767};
+    static const int32_t state_probe[] = {-(1 << 20), -32767, -1, 0, 1, 32767, 1 << 20};
+    uint32_t gi, si;
+    osc_t o;
+    uint32_t cinc, steps;
+    int32_t pan;
+    reset();
+    sys.character = (uint8_t)ch;
+    for (k = 0; k < 4u; k++)
+        sys.lvl[k] = CHARACTERS[ch].lvl[k];
+    synth_note_on(60, 127, ZONE_ALL);
+    for (k = 0; k < 128u; k++) {
+        voice[0].dim[D_MOTION] = (int16_t)k;
+        synth_settle();
+        cinc = voice[0].inc;
+        pan = 16384;
+        steps = 0;
+        memset(&o, 0, sizeof(o));
+        osc_setup(&voice[0], &o, &cinc, &pan, &steps);
+        if (o.q[2] < previous_return || o.q[0] < 0 || o.q[0] + o.q[2] != (int32_t)k * 100 ||
+            (k <= 96u && o.q[2] != 0))
+            ok = 0;
+        previous_return = o.q[2];
+
+        /* The optimized Q30 coefficients must fit 32-bit and remain bit-exact
+         * against the original wide expression over the full state clamp. */
+        for (gi = 0; gi < sizeof ga_probe / sizeof ga_probe[0]; gi++) {
+            int32_t g2 = ga_probe[gi] * ga_probe[gi] >> 15;
+            int64_t fg64 = (int64_t)o.q[0] * g2, bg64 = (int64_t)o.q[2] * g2;
+            int32_t fg, bg;
+            if (fg64 > 0x7FFFFFFFLL || bg64 > 0x7FFFFFFFLL || fg64 < 0 || bg64 < 0) {
+                arithmetic_ok = 0;
+                continue;
+            }
+            fg = (int32_t)fg64;
+            bg = (int32_t)bg64;
+            for (si = 0; si < sizeof state_probe / sizeof state_probe[0]; si++) {
+                int32_t state = state_probe[si];
+                int64_t old_forward = (int64_t)state * o.q[0] * g2 >> 30;
+                int64_t new_forward = (int64_t)state * fg >> 30;
+                int64_t old_back = (int64_t)state * o.q[2] * g2 >> 30;
+                int64_t new_back = (int64_t)state * bg >> 30;
+                if (old_forward != new_forward || old_back != new_back)
+                    arithmetic_ok = 0;
+            }
+        }
+
+        voice[0].dim[D_RHYTHM] = (int16_t)k;
+        voice[0].dim[D_SPACE] = (int16_t)k;
+        synth_settle();
+        cinc = voice[0].inc;
+        pan = 16384;
+        steps = 0;
+        memset(&o, 0, sizeof(o));
+        osc_setup(&voice[0], &o, &cinc, &pan, &steps);
+        if (o.rs[0] < previous_radius || o.rs[7] > o.rs[0])
+            decay_ok = 0;
+        if (o.q[1] != (int32_t)k)
+            excite_ok = 0;
+        previous_radius = o.rs[0];
+    }
+    check("MODAL: return control is monotonic, zero through 96, and trades within the forward-gain budget", ok);
+    check("MODAL: optimized Q30 coefficients fit 32-bit and preserve exact wide-multiply results", arithmetic_ok);
+    check("MODAL: DECAY is monotonic and higher modes remain more damped", decay_ok);
+    check("MODAL: EXCITATION maps independently from the network coupling", excite_ok);
+    synth_kill();
+}
+
+/* A tolerant host-only spectral fingerprint. This is diagnostic, not a golden sound file:
+ * the model may evolve while retaining its musical identity. */
+#define MODAL_SPEC_N 2048u
+#define MODAL_SPEC_BINS 24u
+static void modal_spectrum_probe(uint32_t ch, uint32_t note, uint32_t structure, uint32_t coupling,
+                                 uint32_t decay, uint32_t excitation,
+                                 double profile[MODAL_SPEC_BINS], double *centroid)
+{
+    static double samples[MODAL_SPEC_N];
+    double energy[MODAL_SPEC_BINS], total = 0.0, weighted = 0.0;
+    uint32_t b, i, k;
+    reset();
+    sys.character = (uint8_t)ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[ch].lvl[b];
+    sys.lvl[0] = (uint8_t)structure;
+    sys.lvl[1] = (uint8_t)coupling;
+    sys.lvl[2] = (uint8_t)decay;
+    sys.lvl[3] = (uint8_t)excitation;
+    synth_note_on(note, 127, ZONE_ALL);
+    /* Capture a fixed early-decay window; small spectral changes are expected and allowed. */
+    for (b = 0; b < MODAL_SPEC_N / CTL; b++) {
+        synth_render(buf, CTL);
+        for (i = 0; i < CTL; i++)
+            samples[b * CTL + i] = ((double)buf[2u * i] + buf[2u * i + 1u]) * 0.5;
+    }
+    for (k = 0; k < MODAL_SPEC_BINS; k++) {
+        double f = 70.0 * pow(10000.0 / 70.0, (double)k / (MODAL_SPEC_BINS - 1u));
+        double w = 2.0 * cos(6.283185307179586 * f / FS);
+        double s1 = 0.0, s2 = 0.0;
+        for (i = 0; i < MODAL_SPEC_N; i++) {
+            double window = 0.5 - 0.5 * cos(6.283185307179586 * i / (MODAL_SPEC_N - 1u));
+            double x = samples[i] * window;
+            double s0 = x + w * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        energy[k] = s1 * s1 + s2 * s2 - w * s1 * s2;
+        if (energy[k] < 0.0) energy[k] = 0.0;
+        total += energy[k];
+        weighted += energy[k] * f;
+    }
+    for (k = 0; k < MODAL_SPEC_BINS; k++)
+        profile[k] = total > 0.0 ? energy[k] / total : 0.0;
+    *centroid = total > 0.0 ? weighted / total : 0.0;
+    synth_kill();
+}
+
+static double modal_profile_distance(const double a[MODAL_SPEC_BINS], const double b[MODAL_SPEC_BINS])
+{
+    double d = 0.0;
+    uint32_t k;
+    for (k = 0; k < MODAL_SPEC_BINS; k++)
+        d += fabs(a[k] - b[k]);
+    return d * 0.5;
+}
+
+/* Time-domain diagnostics: report DC and early/late RMS as measurements. */
+static void modal_level_probe(uint32_t ch, uint32_t note, uint32_t structure, uint32_t coupling,
+                              uint32_t decay, uint32_t excitation,
+                              uint32_t *peak, double *dc, double *rms_early, double *rms_late)
+{
+    uint32_t b, i, n = 0;
+    double sum = 0.0, early = 0.0, late = 0.0;
+    *peak = 0;
+    reset();
+    sys.character = (uint8_t)ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[ch].lvl[b];
+    sys.lvl[0] = (uint8_t)structure;
+    sys.lvl[1] = (uint8_t)coupling;
+    sys.lvl[2] = (uint8_t)decay;
+    sys.lvl[3] = (uint8_t)excitation;
+    synth_note_on(note, 127, ZONE_ALL);
+    for (b = 0; b < MODAL_SPEC_N / CTL; b++) {
+        synth_render(buf, CTL);
+        for (i = 0; i < CTL; i++, n++) {
+            int32_t x = ((int32_t)buf[2u * i] + buf[2u * i + 1u]) / 2;
+            uint32_t a = (uint32_t)(x < 0 ? -x : x);
+            double sq = (double)x * x;
+            if (a > *peak) *peak = a;
+            sum += x;
+            if (n < MODAL_SPEC_N / 2u) early += sq;
+            else late += sq;
+        }
+    }
+    *dc = sum / MODAL_SPEC_N;
+    *rms_early = sqrt(early / (MODAL_SPEC_N / 2u));
+    *rms_late = sqrt(late / (MODAL_SPEC_N / 2u));
+    synth_kill();
+}
+
+static void model_switch_tests(uint32_t modal_ch)
+{
+    uint32_t astra, b;
+    for (astra = 0; astra < NCHAR && CHARACTERS[astra].osc != OSC_ASTRA; astra++) {}
+    if (astra == NCHAR) {
+        check("live model switch: ASTRA and MODAL characters exist", 0);
+        return;
+    }
+    reset();
+    sys.character = (uint8_t)astra;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[astra].lvl[b];
+    sys.lvl[3] = 127;                         /* enable ASTRA's SUB so the oscillator itself owns ms[16] */
+    synth_note_on(60, 127, ZONE_ALL);
+    run_ms(100);                              /* allow the divided clock to toggle the SUB state */
+    check("ASTRA SUB state is genuinely active before the page switch", voice[0].ms[16] != 0);
+    sys.character = (uint8_t)modal_ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
+    voice[0].modal_return = 12345;
+    block();
+    check("live page switch ASTRA -> MODAL changes model identity",
+          voice[0].model_id == OSC_MODAL);
+    check("live page switch ASTRA -> MODAL clears ASTRA-owned shared state",
+          voice[0].ms[16] == 0);
+    check("live page switch ASTRA -> MODAL starts a fresh model strike",
+          voice[0].bloom == 32767);
+    /* The first MODAL block may already have written a new return sample.
+     * Test the reset operation itself separately, before another render. */
+    voice[0].modal_return = 12345;
+    model_clear(&voice[0]);
+    check("model state clear resets delayed return before the next render",
+          voice[0].modal_return == 0);
+    sys.character = (uint8_t)astra;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[astra].lvl[b];
+    voice[0].modal_return = 12345;
+    block();
+    check("live page switch MODAL -> ASTRA changes model identity and clears MODAL return state",
+          voice[0].model_id == OSC_ASTRA && voice[0].modal_return == 0);
+    sys.character = (uint8_t)modal_ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
+    block();
+    check("switching back to MODAL resets its strike and resonator memory",
+          voice[0].model_id == OSC_MODAL && voice[0].ms[16] == 0 && voice[0].bloom == 32767);
+    synth_kill();
+}
+
+static void modal_return_lifecycle_tests(uint32_t modal_ch)
+{
+    uint32_t b;
+    reset();
+    sys.character = (uint8_t)modal_ch;
+    for (b = 0; b < 4u; b++)
+        sys.lvl[b] = CHARACTERS[modal_ch].lvl[b];
+    synth_max = 1;
+    synth_note_on(60, 127, ZONE_ALL);
+    run_ms(5);
+    voice[0].modal_return = 12345;
+    synth_note_on(60, 110, ZONE_ALL);
+    check("MODAL: same-note retrigger clears delayed return from the previous strike",
+          voice[0].modal_return == 0);
+    voice[0].modal_return = 23456;
+    synth_note_on(61, 110, ZONE_ALL);
+    check("MODAL: voice stealing clears delayed return before the new strike",
+          voice[0].note == 61u && voice[0].modal_return == 0);
+    voice[0].modal_return = 34567;
+    synth_kill();
+    check("MODAL: synth reset clears every voice's delayed return state",
+          voice[0].modal_return == 0);
+    synth_max = NVOICE;
+}
+
 static void folio_tests(void)
 {
     uint32_t ch, folios = 0, t, ok;
@@ -366,6 +766,102 @@ static void folio_tests(void)
         }
     }
     check("every folio, TIMBRE 0 and 127: a held note sounds for 2 s", ok);
+    for (ch = 0; ch < NCHAR && CHARACTERS[ch].osc != OSC_MODAL; ch++) {}
+    {
+        static const uint8_t V[2] = {0, 127};
+        static const uint8_t S[3] = {0, 64, 127};
+        uint32_t si, ci, di, ei, ni, pk, rails, good = 1;
+        uint64_t reference = 0, repeated;
+        for (si = 0; si < 3u; si++)
+            for (ci = 0; ci < 2u; ci++)
+                for (di = 0; di < 2u; di++)
+                    for (ei = 0; ei < 2u; ei++)
+                        for (ni = 0; ni < 2u; ni++) {
+                            uint32_t note = ni ? 84u : 36u;
+                            uint64_t h = modal_probe(ch, note, S[si], V[ci], V[di], V[ei], &pk, &rails);
+                            if (pk < 100u || rails) {
+                                printf("  (MODAL structure %u coupling %u decay %u excitation %u note %u: peak %u rails %u)\n",
+                                       S[si], V[ci], V[di], V[ei], note, pk, rails);
+                                good = 0;
+                            }
+                            if (si == 1u && ci == 0u && di == 1u && ei == 1u && ni == 0u)
+                                reference = h;
+                        }
+        repeated = modal_probe(ch, 36, 64, 0, 127, 127, &pk, &rails);
+        check("MODAL: structure/coupling/decay/excitation extremes at low and high notes stay audible and off the rails", good);
+        check("MODAL: identical seeded note and controls render bit-for-bit identically",
+              reference != 0u && reference == repeated && rails == 0u);
+        {
+            double p0[MODAL_SPEC_BINS], p1[MODAL_SPEC_BINS], p2[MODAL_SPEC_BINS];
+            double c0, c1, c2, repeat_error = 0.0;
+            uint32_t k;
+            modal_spectrum_probe(ch, 60, 0, 64, 96, 96, p0, &c0);
+            modal_spectrum_probe(ch, 60, 127, 64, 96, 96, p1, &c1);
+            modal_spectrum_probe(ch, 60, 0, 64, 96, 96, p2, &c2);
+            for (k = 0; k < MODAL_SPEC_BINS; k++)
+                if (fabs(p0[k] - p2[k]) > repeat_error) repeat_error = fabs(p0[k] - p2[k]);
+            printf("  (MODAL coarse spectral fingerprint: structure distance %.4f, sampled-bin centroid %.1f -> %.1f Hz, repeat delta %.6f)\n",
+                   modal_profile_distance(p0, p1), c0, c1, repeat_error);
+            check("MODAL: spectral probe produces normalized, repeatable profiles (0.5% bin tolerance)",
+                  c0 > 0.0 && c1 > 0.0 && fabs(c0 - c2) <= c0 * 0.005 && repeat_error <= 0.005);
+        }
+        {
+            static const uint8_t NOTES[3] = {36, 60, 84};
+            static const uint8_t STRUCTURES[3] = {0, 64, 127};
+            static const uint8_t COUPLING[3] = {0, 64, 127};
+            double profiles[3][MODAL_SPEC_BINS], centroids[3];
+            uint32_t ni, ci, si, valid = 1;
+            for (ni = 0; ni < 3u; ni++) {
+                for (ci = 0; ci < 3u; ci++) {
+                    modal_spectrum_probe(ch, NOTES[ni], 64, COUPLING[ci], 96, 96,
+                                         profiles[ci], &centroids[ci]);
+                    if (!(centroids[ci] > 0.0))
+                        valid = 0;
+                }
+                printf("  (MODAL coupling spectrum note %u: d(0,64)=%.4f d(64,127)=%.4f centroid %.1f/%.1f/%.1f Hz)\n",
+                       NOTES[ni], modal_profile_distance(profiles[0], profiles[1]),
+                       modal_profile_distance(profiles[1], profiles[2]),
+                       centroids[0], centroids[1], centroids[2]);
+                for (si = 0; si < 3u; si++) {
+                    double p[MODAL_SPEC_BINS], centroid, total = 0.0;
+                    uint32_t k;
+                    modal_spectrum_probe(ch, NOTES[ni], STRUCTURES[si], 64, 96, 96, p, &centroid);
+                    for (k = 0; k < MODAL_SPEC_BINS; k++) total += p[k];
+                    if (!(centroid > 0.0) || fabs(total - 1.0) > 0.001)
+                        valid = 0;
+                    if (si == 0u || si == 2u) {
+                        uint32_t peak;
+                        double dc, early, late;
+                        modal_level_probe(ch, NOTES[ni], STRUCTURES[si], 64, 96, 96,
+                                          &peak, &dc, &early, &late);
+                        printf("  (MODAL level note %u structure %u: peak %u DC %.2f RMS early/late %.1f/%.1f)\n",
+                               NOTES[ni], STRUCTURES[si], peak, dc, early, late);
+                        if (peak >= 32767u) valid = 0;
+                    }
+                }
+            }
+            check("MODAL: coupling sweep and all three STRUCTURE families produce normalized audible spectra", valid);
+        }
+        model_switch_tests(ch);
+        modal_return_lifecycle_tests(ch);
+        smooth_q15_arithmetic_test();
+        bounded_product_arithmetic_test();
+        modal_return_control_test(ch);
+        {
+            uint32_t r0, s0, p0, z0, r1, s1, p1, z1, r2, s2, p2, z2;
+            uint64_t base = modal_return_probe(ch, 60, 96, &r0, &s0, &p0, &z0);
+            uint64_t linked = modal_return_probe(ch, 60, 127, &r1, &s1, &p1, &z1);
+            uint64_t ceiling = modal_return_probe(ch, 108, 127, &r2, &s2, &p2, &z2);
+            printf("  (MODAL return probe: state %u, return %u, output %u, rails %u; ceiling-note return %u; hashes %016llx/%016llx)\n",
+                   s1, r1, p1, z1, r2, (unsigned long long)base, (unsigned long long)linked);
+            check("MODAL: delayed return is exercised, differs from baseline, and state/output remain bounded",
+                  base != 0u && linked != 0u && base != linked && r1 > 0u &&
+                  s0 <= (1u << 20) && s1 <= (1u << 20) &&
+                  p0 < 32767u && p1 < 32767u && z0 == 0u && z1 == 0u);
+            check("MODAL: return state clears when the eighth mode is above its frequency ceiling",
+                  r2 == 0u && s2 <= (1u << 20) && p2 < 32767u && z2 == 0u);
+        }
+    }
     {   /* HERBARIUM: the sequence grows from what is played and steps on the tempo */
         uint8_t bpm = sys.bpm;
         uint32_t seen[4] = {0}, nd = 0, j, e;
@@ -1221,6 +1717,136 @@ static void fx_tests(void)
     reset();
 }
 
+static void dsp_primitive_tests(void)
+{
+    uint32_t i, g;
+    int32_t a, b, y, pos, neg;
+    int bounded = 1, distinct = 0, odd = 1;
+    check("SERGE CROSS: zero carrier or modulator gives zero",
+          pf_serge_cross(0, 18000, 1024) == 0 && pf_serge_cross(18000, 0, 1024) == 0);
+    for (g = 256; g <= 3072; g += 137) {
+        for (i = 0; i <= 256u; i++) {
+            a = (int32_t)i * 255 - 32767;
+            b = (int32_t)((i * 73u) & 255u) * 255 - 32767;
+            y = pf_serge_cross(a, b, (int32_t)g);
+            if (y < -32767 || y > 32767)
+                bounded = 0;
+            if (y != pf_serge(a, (int32_t)g))
+                distinct = 1;
+            pos = pf_serge_cross(a, b, (int32_t)g);
+            neg = pf_serge_cross(a, -b, (int32_t)g);
+            if (pos != -neg && (pos + neg < -2 || pos + neg > 2))
+                odd = 0;
+        }
+    }
+    check("SERGE CROSS: bounded over carrier, modulator and drive sweeps", bounded);
+    check("SERGE CROSS: independent B changes the result (not self-folding)", distinct);
+    check("SERGE CROSS: modulator polarity is odd-symmetric", odd);
+    {
+        int32_t history = 0, last = 0;
+        int bounded_adaa = 1, history_moves = 0;
+        for (i = 0; i <= 1024u; i++) {
+            int32_t mod = (int32_t)((i * 127u) & 1023u) * 64 - 32767;
+            int32_t carrier = (int32_t)((i * 53u) & 1023u) * 64 - 32767;
+            y = pf_serge_cross_adaa(carrier, mod, &history, 3072);
+            if (y < -32767 || y > 32767)
+                bounded_adaa = 0;
+            if (history != last)
+                history_moves = 1;
+            last = history;
+        }
+        check("SERGE CROSS ADAA: bounded output and advancing per-voice history", bounded_adaa && history_moves);
+        check("SERGE CROSS ADAA: zero carrier remains zero", pf_serge_cross_adaa(0, 12000, &history, 3072) == 0);
+    }
+    {
+        int32_t inter_a = 0, inter_b = 0, ref_a = 0, ref_b = 0;
+        int independent = 1;
+        for (i = 0; i < 256u; i++) {
+            int32_t a = (int32_t)((i * 197u) & 32767u) - 16384;
+            int32_t b = (int32_t)((i * 431u + 7000u) & 32767u) - 16384;
+            int32_t ca = (int32_t)((i * 83u) & 32767u) - 16384;
+            int32_t cb = (int32_t)((i * 149u + 9000u) & 32767u) - 16384;
+            int32_t ya = pf_serge_cross_adaa(ca, a, &inter_a, 3072);
+            int32_t yb = pf_serge_cross_adaa(cb, b, &inter_b, 3072);
+            int32_t ra = pf_serge_cross_adaa(ca, a, &ref_a, 3072);
+            int32_t rb = pf_serge_cross_adaa(cb, b, &ref_b, 3072);
+            independent &= ya == ra && yb == rb;
+        }
+        check("SERGE CROSS ADAA: interleaved Bloom tiers retain independent histories", independent);
+    }
+    {
+        static const uint32_t bases[] = {1u, 0x10000000u, 0x40000000u, 0x7FFFFFFFu};
+        uint32_t j;
+        int fm_bounded = 1, fm_direction = 1;
+        for (j = 0; j < sizeof bases / sizeof bases[0]; j++) {
+            uint32_t lo = pr_fm_step(bases[j], -32767, 32766);
+            uint32_t mid = pr_fm_step(bases[j], 0, 32766);
+            uint32_t hi = pr_fm_step(bases[j], 32767, 32766);
+            fm_bounded &= lo >= 1u && lo <= 0x7FFFFFFFu && mid == bases[j] &&
+                          hi >= 1u && hi <= 0x7FFFFFFFu;
+            fm_direction &= lo <= mid && mid <= hi;
+        }
+        check("OSC FM: signed A-to-B modulation stays inside the phase-increment range", fm_bounded);
+        check("OSC FM: positive and negative modulation move in opposite directions", fm_direction);
+        check("OSC FM: positive extreme clamps instead of wrapping", pr_fm_step(0x7FFFFFFFu, 32767, 32766) == 0x7FFFFFFFu);
+        {
+            uint32_t root_lo = pr_fm_step(0x7FFFFFFFu, -32767, 58420);
+            uint32_t root_hi = pr_fm_step(0x7FFFFFFFu, 32767, 58420);
+            check("ROOT CHAOS: 0.89 mutual FM remains positive and Nyquist-bounded",
+                  root_lo > 0u && root_lo < 0x7FFFFFFFu && root_hi == 0x7FFFFFFFu);
+        }
+        {
+            uint32_t target = 0x12345678u;
+            uint32_t phase = target + 0x40000000u;
+            uint32_t halfway = pr_phase_pull(phase, target, 16384u);
+            uint32_t near = pr_phase_pull(phase, target, 32766u);
+            uint32_t wrap_target = 0xF0000000u;
+            uint32_t wrap_phase = 0x10000000u;
+            check("DUAL PHASE sync: zero amount preserves phase",
+                  pr_phase_pull(phase, target, 0u) == phase);
+            check("DUAL PHASE sync: half amount pulls halfway around the phase circle",
+                  halfway == target + 0x20000000u);
+            check("DUAL PHASE sync: maximum amount nearly aligns B to A",
+                  near == target + 0x00010000u);
+            check("DUAL PHASE sync: pull remains correct across phase wrap",
+                  pr_phase_pull(wrap_phase, wrap_target, 16384u) == 0u);
+        }
+    }
+}
+
+static void xmod_network_test(void)
+{
+    uint32_t b;
+    int32_t solo, linked;
+
+    reset();
+    sys.character = 14u;                         /* ROSETTA CROSS-MOD */
+    sys.lvl[0] = 127u;                            /* strong peer phase coupling */
+    sys.lvl[1] = 0u;                              /* no self feedback */
+    sys.lvl[2] = 0u;                              /* nearest neighbour */
+    sys.lvl[3] = 127u;                            /* fast tone follower */
+    synth_note_on(60u, 127u, ZONE_ALL);
+    for (b = 0; b < 16u; b++)
+        synth_render(buf, CTL);
+    solo = voice[0].ms[0];
+
+    reset();
+    sys.character = 14u;
+    sys.lvl[0] = 127u;
+    sys.lvl[1] = 0u;
+    sys.lvl[2] = 0u;
+    sys.lvl[3] = 127u;
+    synth_note_on(60u, 127u, ZONE_ALL);
+    synth_note_on(67u, 127u, ZONE_ALL);
+    for (b = 0; b < 16u; b++)
+        synth_render(buf, CTL);
+    linked = voice[0].ms[0];
+
+    check("ROSETTA CROSS-MOD: a neighbouring voice changes the phase network",
+          abs(linked - solo) > 100);
+    synth_kill();
+}
+
 int main(int argc, char **argv)
 {
     uint32_t k, hz;
@@ -1368,12 +1994,15 @@ int main(int argc, char **argv)
         reset();
         check("every folio with LFO, ARP, DRIVE and an FX on: two cores bit for bit one core's", same);
     }
+    dsp_primitive_tests();
+    small_division_arithmetic_test();
     morphic_tests();
     keyboard_tests();
     folio_tests();
     module_tests();
     fx_tests();
     osc_model_tests();
+    xmod_network_test();
     filter_tests();
     patch_tests();
     c1_jobs = 0;

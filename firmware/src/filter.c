@@ -1,18 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* VOYNICH CODEX: the filter, five worlds after the bathing pages (the user's design, 8 Dec), and the ORGANISM layer
  * that makes oscillator and filter one body. Included by synth.c before voice_render.
+ * Folio references follow docs/VOYNICH_FOLIO_SELECTION.md (and the schermvergelijking PDF).
  *
  *   1 LIVING (f75r)      a state-variable filter (Simper's, zero-delay feedback): K1 CUTOFF (the flow), K2 RESONANCE
  *                        (the pressure; at the top the basin sings), K3 MODE (low-pass -> band-pass -> high-pass),
  *                        K4 ENV (the ADSR opens it, up to four octaves)
- *   2 PIPE (f82v)        two pipes, comb resonators a fifth apart tracking the note: K1 TUNE (-2 .. +2 octaves),
+ *   2 PIPE (f79r)        two pipes, comb resonators a fifth apart tracking the note: K1 TUNE (-2 .. +2 octaves),
  *                        K2 FEEDBACK (64: none; below: hollow, negative; above: ringing), K3 COUPLING (pipe into pipe),
- *                        K4 DAMP (how dark the reflections)
- *   3 CASCADE (f79r)     four reservoirs in series (one-pole low-passes, a little feedback round them): K1 CUTOFF,
+ *                        K4 DAMP (how dark the reflections)  [was f82v; TUBE NETWORK oscillator keeps f82v]
+ *   3 CASCADE (f76v)     four reservoirs in series (one-pole low-passes, a little feedback round them): K1 CUTOFF,
  *                        K2 SPREAD (the stages' cutoffs apart, an octave each at the top), K3 ENV, K4 ORDER (1 .. 4
- *                        stages, gliding)
- *   4 FORMANT (f76v)     three band-passes at a vowel's formants: K1 VOWEL (A E I O U), K2 SIZE (the formants
- *                        shifted, 0.6 .. 1.6), K3 MOTION (the vowel wanders, each voice its own way), K4 Q
+ *                        stages, gliding)  [was f79r]
+ *   4 FORMANT (f75v)     three band-passes at a vowel's formants: K1 VOWEL (A E I O U), K2 SIZE (the formants
+ *                        shifted, 0.6 .. 1.6), K3 MOTION (the vowel wanders, each voice its own way), K4 Q  [was f76v]
  *   5 COLLECTIVE (f84r)  one shared field on the voices' sum (core 0): a resonator for each voice at a harmonic of its
  *                        note, coupled in a ring: K1 HARMONIC (1 2 3 4 5 6 8), K2 RESONANCE, K3 COUPLING, K4 MIX
  *   ORGANISM (per voice, any world): filter B, a band-pass at a harmonic of the note, beside the world's filter A.
