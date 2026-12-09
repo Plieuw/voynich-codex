@@ -377,7 +377,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             int32_t g = o->q[0] + (int32_t)k * 64;
             int32_t leaf = sine_at(v->pb + k * phase_spread);
             s = pf_serge_cross(s, leaf, g);
-            acc += s * (32767 - (int32_t)k * (32767 - o->q[1]) / 4) >> 15;
+            acc += s;                         /* SPREAD changes phase only, never the tier's loudness */
         }
         y = clamp(mo_div_small(acc, n) + (x >> 2), -32767, 32767);
         v->pa += cinc;
