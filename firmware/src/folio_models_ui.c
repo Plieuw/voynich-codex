@@ -662,11 +662,21 @@ static void mo_complex(uint32_t t)
         fu_line(104 << 4, (y + 80) << 4, 136 << 4, (y + 80) << 4, T_MID);
         fu_line(104 << 4, (y + 80) << 4, 109 << 4, (y + 77) << 4, T_MID);
     }
-    for (k = 0; k < 7; k++) {                    /* the seven outputs */
-        uint32_t th = 0x20000000u + (uint32_t)k * 0x0AAAAAAAu;
+    for (k = 0; k < 7; k++) {                    /* the lens opens into seven tapered, living output leaves */
+        uint32_t th = 0x20000000u + (uint32_t)k * 0x0AAAAAAAu + t * 18000u;
         int32_t x = 120 * 16 + fu_cos(th, 92 << 4), y = 110 * 16 + fu_sin(th, 92 << 4) / 2 + (60 << 4);
-        fu_line(120 << 4, 145 << 4, x, y, T_TINT);  /* the lens fans into seven distinct outputs */
-        fu_ellipse(x, y, 7 << 4, 7 << 4, 16, k == m ? T_ACCENT : T_TINT);
+        int32_t px = 120 << 4, py = 145 << 4, s;
+        for (s = 1; s <= 6; s++) {
+            int32_t u = s * 32767 / 6;
+            int32_t bend = fu_sin(t * 700000u + (uint32_t)k * 0x28000000u, 5 + sys.lvl[1] / 8);
+            int32_t nx = (120 << 4) + (x - (120 << 4)) * u / 32767 + bend * s / 6;
+            int32_t ny = (145 << 4) + (y - (145 << 4)) * u / 32767;
+            fu_line(px, py, nx, ny, k == m ? T_ACCENT : T_TINT);
+            px = nx;
+            py = ny;
+        }
+        fu_leaf(x, y, th, (6 + sys.lvl[2] / 24) << 4, 2400, k == m ? T_ACCENT : T_THEME);
+        fu_ellipse(x, y, 5 << 4, 5 << 4, 16, k == m ? T_ACCENT : T_TINT);
         if (k == m)
             fu_dot(x >> 4, y >> 4, 2, T_ACCENT);
     }
