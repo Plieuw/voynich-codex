@@ -1147,7 +1147,7 @@ static void fu_conic_field(uint32_t t)
     }
     /* Four seals: each knob changes the height and reach of its own living node. */
     for (k = 0; k < 4; k++) {
-        int32_t v = sys.lvl[k] & 127u;
+        int32_t v = (ui_mod == MOD_OSC ? sys.lvl[k] : mod_knobs(ui_mod)[k]) & 127u;
         int32_t y = 62 + v * 132 / 127;
         int32_t spread = 10 + (y - 24) * 7 / 15;
         int32_t side = (k & 1) ? 1 : -1;
