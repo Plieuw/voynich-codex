@@ -383,32 +383,37 @@ static void mo_vector(uint32_t t)
  * (FOLD), turned by its PHASE OFFSET, SYMMETRY the even ones; REFOLD the rim folding round them */
 static void mo_hfold(uint32_t t)
 {
-    int32_t n, k3 = sys.lvl[2], i, ppx = 0, ppy = 0, lv = fu_lvl(fu_loudest());
+    const voice_t *v = fu_loudest();
+    int32_t n, k3 = sys.lvl[2], i, ppx = 0, ppy = 0, lv = fu_lvl(v);
     int32_t g = 256 + sys.lvl[0] * 24;
+    uint32_t phase_a = v ? v->pa : t * 30000u;
+    uint32_t phase_b = v ? v->pb : t * 210000u;
     for (n = 0; n < 16; n++) {
         int32_t a = 32767 / (n + 1) * ((n & 1) ? k3 : 127 - k3 / 2) / 127, f = pf_sine(a, g);
         int32_t L = 18 + ((f < 0 ? -f : f) * 58 >> 15);
-        uint32_t th = (uint32_t)n * 0x10000000u + (uint32_t)(n * n) * (uint32_t)sys.lvl[1] * 8388607u;
-        int32_t depth = 23000 + fu_sin(th, 9000), petal = L * depth / 32767;
+        uint32_t branch = (uint32_t)n * 0x10000000u;
+        uint32_t th = branch + phase_a + phase_b * (uint32_t)(n + 1) / 16u +
+                      (uint32_t)(n * n) * (uint32_t)sys.lvl[1] * 8388607u;
+        int32_t depth = 23000 + fu_sin(th + phase_b, 9000), petal = L * depth / 32767;
         fu_leaf(120 << 4, 120 << 4, th, petal << 4, 3800, f < 0 ? T_MID : T_THEME);
     }
     for (i = 0; i <= 96; i++) {
         uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 96u);
-        int32_t r = (90 << 4) + (pf_sine(fu_sin(th * 16u + t * 300000u, 20000), 256 + sys.lvl[3] * 16) * (6 + lv / 32) >> 11);
-        int32_t x = 120 * 16 + fu_cos(th, r), y = 120 * 16 + fu_sin(th, r);
+        uint32_t fold_phase = th * 16u + phase_a + (phase_b >> 2);
+        int32_t cross = fu_sin(fold_phase, 20000);
+        int32_t r = (90 << 4) + (pf_sine(cross, 256 + sys.lvl[3] * 16) * (6 + lv / 32) >> 11);
+        int32_t x = 120 * 16 + fu_cos(th + phase_a, r), y = 120 * 16 + fu_sin(th + phase_a, r);
         if (i)
             fu_line(ppx, ppy, x, y, T_ACCENT);
         ppx = x;
         ppy = y;
     }
     fu_ellipse(120 << 4, 120 << 4, 10 << 4, 10 << 4, 16, T_ACCENT);
-    
-    /* the central rosette receives tiny rubric strokes between petals */
     for (i = 0; i < 8; i++) {
-        uint32_t th = (uint32_t)i * 0x20000000u + 0x10000000u;
+        uint32_t th = (uint32_t)i * 0x20000000u + 0x10000000u + phase_a + (phase_b >> 1);
         int32_t x = 120 + fu_cos(th, 98 << 4) / 16, y = 120 + fu_sin(th, 98 << 4) / 16;
-        fu_line(x << 4, y << 4, (x + fu_cos(th, 5 << 4) / 16) << 4,
-                (y + fu_sin(th, 5 << 4) / 16) << 4, T_TINT);
+        fu_line(x << 4, y << 4, (x + fu_cos(th + phase_b, 5 << 4) / 16) << 4,
+                (y + fu_sin(th + phase_b, 5 << 4) / 16) << 4, T_TINT);
     }
 }
 
