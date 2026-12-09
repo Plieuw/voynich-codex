@@ -312,6 +312,8 @@ static void mo_orbfm(uint32_t t)
  * as the synth counts); SCALE moves them off the even ring, RING .. AM the centre, SIDEBAND a needle up or down */
 static void mo_zodiac(uint32_t t)
 {
+    const voice_t *v = fu_loudest();
+    uint32_t phase_a = v ? v->pa : t * 120000u, phase_b = v ? v->pb : t * 280000u;
     uint32_t steps8 = RHYTHM_STEPS[(uint32_t)sys.lvl[2] * 6u / 128u], pos, i;
     const voice_t *v = fu_loudest();
     pos = sys.lvl[2] ? beat_count * steps8 + (uint32_t)(((uint64_t)synth_beat * steps8) >> 32) : 0u;
@@ -320,7 +322,7 @@ static void mo_zodiac(uint32_t t)
     fu_ellipse(120 << 4, 120 << 4, 105 << 4, 96 << 4, 72, T_THEME);
     fu_ellipse(120 << 4, 120 << 4, 96 << 4, 88 << 4, 72, T_TINT);
     for (i = 0; i < 12u; i++) {
-        uint32_t th = i * 0x15555555u + 0xC0000000u;
+        uint32_t th = i * 0x15555555u + 0xC0000000u + phase_a / 12u + phase_b / 23u;
         int32_t drift = (int32_t)(fu_hash(i * 97u) % 17u) - 8;
         int32_t r = 76 + drift + (int32_t)sys.lvl[0] * ((int32_t)(i % 3u) - 1) / 10;
         int32_t x = 120 * 16 + fu_cos(th, r << 4);
@@ -338,7 +340,7 @@ static void mo_zodiac(uint32_t t)
     }
     {
         int32_t R = 9 + sys.lvl[1] / 7, depth = 4 + sys.lvl[2] / 10;
-        uint32_t nd = 0x80000000u + (uint32_t)sys.lvl[3] * (0x80000000u / 127u) + 0x40000000u;
+        uint32_t nd = 0x80000000u + (uint32_t)sys.lvl[3] * (0x80000000u / 127u) + 0x40000000u + phase_b + phase_a / 5u;
         int32_t px = 0, py = 0;
         for (i = 0; i <= 48u; i++) {
             uint32_t th = i * 0x05555555u;
