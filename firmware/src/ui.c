@@ -350,14 +350,14 @@ static void draw_splash(void)
         }
         fu_ellipse(121 << 4, 69 << 4, 5 << 4, 5 << 4, 12, T_ACCENT);
 
-        /* The page's text is set in two uneven marginal columns, with a larger opening hand. */
+        /* Manuscript text is part of the opening folio, not a modern title overlay:
+           uneven columns frame the plant and a short rubric occupies the upper field. */
         fu_script_block(7, 28, 42, 6, 0xF1A1u, T_DIM);
         fu_script_block(191, 28, 42, 6, 0xF1B2u, T_DIM);
+        fu_script_block(83, 8, 74, 3, 0xF1E5u, T_THEME);
+        fu_script_block(91, 48, 58, 1, 0xF1E6u, T_DIM);
         fu_script_block(8, 205, 58, 2, 0xF1C3u, T_DIM);
         fu_script_block(174, 205, 58, 2, 0xF1D4u, T_DIM);
-
-        cv_text(120 - text_w(&AF_L, "VOYNICH") / 2, 5, &AF_L, "VOYNICH", T_THEME);
-        cv_text(120 - text_w(&AF_S, "CODEX") / 2, 42, &AF_S, "CODEX", T_MID);
         cv_oy = 0;
         cv_blit(0, half ? 124u : 0u);
     }
