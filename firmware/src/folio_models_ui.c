@@ -749,33 +749,43 @@ static void fu_water(int32_t x0, int32_t x1, int32_t y, int32_t amp, uint32_t sp
  * basins (singing at the top), MODE which of the three outlets runs, ENV the stream's swell with the voices */
 static void fw_living(uint32_t t)
 {
-    int32_t k, lv = fu_lvl(fu_loudest()), flow = fi_k(0), press = fi_k(1), mode = fi_k(2) * 2 / 64, sw = fi_k(3) * lv / 256;
-    fu_line(10 << 4, 40 << 4, 70 << 4, 80 << 4, T_THEME);   /* the stream */
-    fu_line(10 << 4, 52 << 4, 64 << 4, 90 << 4, T_THEME);
-    for (k = 0; k < 6; k++) {                    /* (drops moving down it, as fast as the flow) */
-        uint32_t p = (t * (uint32_t)(4 + flow) / 8u + (uint32_t)k * 40u) % 240u;
-        int32_t u = (int32_t)p / 4;
-        fu_dot(12 + u, 46 + u * 2 / 3 + sw / 16, 2, T_ACCENT);
+    int32_t k, flow = fi_k(0), press = fi_k(1), mode = fi_k(2), env = fi_k(3);
+    int32_t cx = 120, throat = 7 + flow / 12, swell = 24 + press / 5;
+    /* f75r: one living vessel divides into two resonant chambers, then rejoins.
+       Cutoff opens the throat, resonance swells the chambers, ENV moves the tide. */
+    fu_wash(120, 132, 82, 70, fu_water_wash());
+    fu_ellipse(120 << 4, 132 << 4, 82 << 4, 70 << 4, 48, T_THEME);
+    for (k = 0; k <= 18; k++) {
+        int32_t y = 52 + k * 8;
+        int32_t w = throat + (swell * k / 18);
+        int32_t wob = fu_sin(t * (210000u + (uint32_t)flow * 7000u) + (uint32_t)k * 0x15555555u,
+                             2 + env / 24);
+        int32_t x = cx + wob;
+        if (k) {
+            fu_line((cx - w) << 4, (y - 8) << 4, (x - w - 3) << 4, y << 4, T_THEME);
+            fu_line((cx + w) << 4, (y - 8) << 4, (x + w + 3) << 4, y << 4, T_THEME);
+        }
     }
-    fu_wash(90, 110, 50, 26, fu_water_wash());
-    fu_wash(170, 150, 50, 26, fu_water_wash());
-    fu_ellipse(90 << 4, 110 << 4, 50 << 4, 26 << 4, 40, T_THEME);
-    fu_ellipse(170 << 4, 150 << 4, 50 << 4, 26 << 4, 40, T_THEME);
-    fu_line(134 << 4, 118 << 4, 128 << 4, 140 << 4, T_MID);
-    fu_water(48, 132, 106, 1 + flow / 40, 300000u + (uint32_t)flow * 30000u, t, T_ACCENT);
-    fu_water(128, 212, 146, 1 + flow / 40, 330000u + (uint32_t)flow * 30000u, t, T_ACCENT);
-    for (k = 1; k <= press / 26; k++) {          /* the pressure: rings (at the top they sing: they move) */
-        int32_t sing = press > 110 ? fu_sin(t * 4000000u + (uint32_t)k * 0x30000000u, 3 << 4) : 0;
-        fu_ellipse(90 << 4, 112 << 4, (k * 8 << 4) + sing, (k * 4 << 4) + sing / 2, 24, k & 1 ? T_MID : T_TINT);
-        fu_ellipse(170 << 4, 152 << 4, (k * 8 << 4) + sing, (k * 4 << 4) + sing / 2, 24, k & 1 ? T_MID : T_TINT);
+    for (k = 0; k < 2; k++) {
+        int32_t side = k ? 1 : -1;
+        int32_t x = 120 + side * (34 + press / 8);
+        int32_t y = 132 + side * 4;
+        int32_t radius = 23 + press / 7 + (env > 70 ? fu_sin(t * 1900000u + (uint32_t)k * 0x80000000u, 4) : 0);
+        fu_ellipse(x << 4, y << 4, (radius + 8) << 4, (radius / 2 + 8) << 4, 24, T_MID);
+        fu_ellipse(x << 4, y << 4, radius << 4, (radius / 2) << 4, 40, T_THEME);
+        fu_water(x - radius, x + radius, y + (mode > 64 ? 4 : 0), 1 + flow / 48,
+                 260000u + (uint32_t)k * 190000u, t, T_ACCENT);
+        for (int32_t q = 1; q <= press / 30; q++)
+            fu_ellipse(x << 4, y << 4, (radius + q * 5) << 4, (radius / 2 + q * 3) << 4,
+                       18, q & 1 ? T_TINT : T_DIM);
     }
-    for (k = 0; k < 3; k++) {                    /* the three outlets: low, band, high; the one open runs */
-        int32_t x = 150 + k * 30, on = k == (mode > 2 ? 2 : mode);
-        fu_line(x << 4, 174 << 4, (x + 6) << 4, 214 << 4, on ? T_ACCENT : T_DIM);
-        fu_line((x + 8) << 4, 174 << 4, (x + 14) << 4, 214 << 4, on ? T_ACCENT : T_DIM);
-        if (on)
-            fu_water(x + 2, x + 12, 206 - (int32_t)(t / 40u % 30u), 1, 900000u, t, T_ACCENT);
+    /* The two streams meet again below the chambers. */
+    for (k = 0; k < 9; k++) {
+        int32_t x = 74 + k * 11;
+        int32_t y = 192 + fu_sin((uint32_t)k * 0x1C71C71Cu + t * 280000u, 3 + flow / 28);
+        if (k) fu_line((x - 11) << 4, (y - 2) << 4, x << 4, y << 4, mode > 64 ? T_ACCENT : T_TINT);
     }
+    fu_voice_dots(120 << 4, 218 << 4, 12 << 4, t);
 }
 /* PIPE (f79r): two pipes, their lengths the TUNE (a fifth apart), joined at crossings (COUPLING), drops running and
  * coming back (FEEDBACK), darker with DAMP */
@@ -883,19 +893,46 @@ static void fw_formant(uint32_t t)
 }
 static void fw_collective(uint32_t t)
 {
-    int32_t k, lvl = 120 - fi_k(3) / 6, R = 3 + fi_k(1) / 16;
-    fu_wash(120, 130, 108, 64, fu_water_wash());
-    fu_ellipse(120 << 4, 130 << 4, 108 << 4, 64 << 4, 64, T_THEME);
-    fu_water(18, 222, lvl, 1, 400000u, t, T_ACCENT);
-    for (k = 0; k < (int32_t)NVOICE; k++) {
-        int32_t x = 40 + k * 23, y = 136 + (k & 1) * 16, on = voice[k].stage != ST_OFF, r;
-        fu_ellipse(x << 4, (y - 10) << 4, 4 << 4, 4 << 4, 10, on ? T_ACCENT : T_DIM);
-        fu_line(x << 4, (y - 6) << 4, x << 4, (y + 8) << 4, on ? T_ACCENT : T_DIM);
-        if (on)
-            for (r = 1; r <= R / 3 + 1; r++)
-                fu_ellipse(x << 4, y << 4, (r * (6 + fi_k(2) / 12)) << 4, (r * 3) << 4, 16, T_TINT);
+    int32_t i, active = 0, coupling = fi_k(2), resonance = fi_k(1), mix = fi_k(3);
+    int32_t px[NVOICE], py[NVOICE];
+    /* f78v: voices become a single resonant organism. Unequal chambers are
+       joined by capillaries; each active note excites its own moving ring. */
+    fu_wash(120, 126, 104, 70, fu_water_wash());
+    fu_ellipse(120 << 4, 126 << 4, 104 << 4, 70 << 4, 58, T_THEME);
+    for (i = 0; i < (int32_t)NVOICE; i++) {
+        if (voice[i].stage == ST_OFF) { px[i] = -1; py[i] = -1; continue; }
+        {
+            uint32_t a = (uint32_t)voice[i].note * 0x03555555u + t * (uint32_t)(180000u + mix * 9000u);
+            int32_t r = 28 + (voice[i].note % 17) * 3;
+            px[i] = 120 + (fu_cos(a, r << 4) >> 4);
+            py[i] = 126 + (fu_sin(a, (r * 2 / 3) << 4) >> 4);
+            active++;
+        }
     }
-    (void)t;
+    for (i = 0; i < (int32_t)NVOICE; i++) if (px[i] >= 0) {
+        int32_t j;
+        for (j = i + 1; j < (int32_t)NVOICE; j++) if (px[j] >= 0) {
+            int32_t dx = px[j] - px[i], dy = py[j] - py[i];
+            if (dx * dx + dy * dy < (70 + coupling) * (70 + coupling)) {
+                int32_t bend = fu_sin(t * 300000u + (uint32_t)(i * 13 + j) * 0x08000000u, 3 + coupling / 20);
+                fu_line(px[i] << 4, (py[i] + bend) << 4, px[j] << 4, (py[j] - bend) << 4,
+                        coupling > 40 ? T_TINT : T_DIM);
+            }
+        }
+        {
+            int32_t r = 4 + resonance / 18 + (voice[i].env >> 17);
+            fu_ellipse(px[i] << 4, py[i] << 4, (r + 8) << 4, (r / 2 + 5) << 4, 18, T_MID);
+            fu_ellipse(px[i] << 4, py[i] << 4, r << 4, (r / 2 + 1) << 4, 12, T_ACCENT);
+            if (mix > 48)
+                fu_ellipse(px[i] << 4, py[i] << 4, (r + mix / 8) << 4, (r / 2 + mix / 16) << 4, 22, T_TINT);
+        }
+    }
+    if (!active) {
+        for (i = 0; i < 5; i++)
+            fu_ellipse(120 << 4, 126 << 4, (18 + i * (8 + resonance / 32)) << 4,
+                       (10 + i * 4) << 4, 20, i ? T_TINT : T_MID);
+    }
+    fu_ellipse(120 << 4, 126 << 4, (8 + active * 2) << 4, (5 + active) << 4, 18, T_ACCENT);
 }
 static void filt_scene(uint32_t t)
 {
