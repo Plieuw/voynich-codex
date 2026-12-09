@@ -72,16 +72,7 @@ static void mo_phyllo(uint32_t t)
     }
     fu_wash(120, top - 8, 5 + lv / 32, 8 + lv / 40, fu_green_wash());
     fu_ellipse(120 << 4, (top - 8) << 4, (5 + lv / 32) << 4, (8 + lv / 40) << 4, 14, lv ? T_ACCENT : T_MID);
-    /* The f17v margin carries botanical glosses: a tall initial and uneven
-       ink lines, kept outside the living stem so the cone remains legible. */
-    for (k = 0; k < 4; k++) {
-        int32_t yy = 48 + k * 17;
-        int32_t len = 10 + ((sys.lvl[2] + k * 9 + (lv >> 3)) % 13);
-        fu_glyph(12, yy, (uint32_t)(k * 5u + 1u), T_MID);
-        fu_line(21 << 4, yy << 4, (21 + len) << 4, yy << 4, T_DIM);
-        if (k == 1 || k == 3)
-            fu_line(21 << 4, (yy + 5) << 4, (21 + len * 2 / 3) << 4, (yy + 5) << 4, T_DIM);
-    }
+    
 }
 
 /* ROOT DISTORTION (f49r): a great tuber; its roots bend with CURVATURE, the upper and lower ones grow with
@@ -140,16 +131,7 @@ static void mo_bloom(uint32_t t)
         fu_line(120 << 4, (y + 10) << 4, (120 + half) << 4, y << 4, T_MID);
     }
     fu_ellipse(120 << 4, 120 << 4, (6 + sys.lvl[3] / 20) << 4, (6 + sys.lvl[3] / 20) << 4, 16, T_ACCENT);
-    /* Marginalia follows this folio's flower: four short manuscript lines,
-       each with a gallows-like initial; the ink breathes with the bloom. */
-    for (k = 0; k < 4; k++) {
-        int32_t yy = 34 + k * 15;
-        int32_t len = 9 + ((sys.lvl[1] + k * 5 + (b >> 12)) % 10);
-        fu_glyph(11, yy, (uint32_t)(k * 7u + 3u), T_MID);
-        fu_line(20 << 4, yy << 4, (20 + len) << 4, yy << 4, T_DIM);
-        if (k != 3)
-            fu_line(20 << 4, (yy + 5) << 4, (20 + len / 2) << 4, (yy + 5) << 4, T_DIM);
-    }
+    
     fu_voice_dots(120 << 4, 120 << 4, 9 << 4, t);
 }
 
@@ -182,12 +164,7 @@ static void mo_cheby(uint32_t t)
         for (k = 0; k < 8; k++)
             fu_leaf(120 << 4, 40 << 4, (uint32_t)k * 0x20000000u + t * 100000u, (R + 4) << 4, 9000, T_ACCENT);
     }
-    /* f53r: an irregular botanical gloss runs alongside the eight leaf pairs. */
-    for (k = 0; k < 4; k++) {
-        int32_t yy = 34 + k * 14, len = 9 + ((sys.lvl[1] / 5 + k * 7) % 15);
-        fu_glyph(218, yy, (uint32_t)(k * 4u + 17u), T_MID);
-        fu_line((218 - len) << 4, yy << 4, 216 << 4, yy << 4, T_DIM);
-    }
+    
 }
 
 /* ROOT CHAOS (f49v): two roots twisting round each other as the two oscillators drive each other; COUPLING draws
@@ -211,13 +188,7 @@ static void mo_rchaos(uint32_t t)
             py = y;
         }
     }
-    /* f49v: broken marginal glosses follow the paired roots. */
-    for (k = 0; k < 4; k++) {
-        int32_t yy = 34 + k * 13, len = 12 + ((fb + k * 11 + tame / 8) % 17);
-        fu_glyph(218, yy, (uint32_t)(k * 9u + 4u), T_MID);
-        fu_line((218 - len) << 4, yy << 4, 216 << 4, yy << 4, T_DIM);
-        if (k == 0 || k == 2) fu_line((218 - len / 2) << 4, (yy + 4) << 4, 216 << 4, (yy + 4) << 4, T_DIM);
-    }
+    
     fu_ground(200);
     fu_voice_dots(120 << 4, 200 << 4, 20 << 4, t);
 }
@@ -257,13 +228,7 @@ static void mo_dual(uint32_t t)
         fu_dot(bx >> 4, byy >> 4, 3, T_ACCENT);
     }
     fu_ellipse(120 << 4, 120 << 4, 8 << 4, 8 << 4, 14, T_ACCENT);
-    /* f68r: small star-catalogue glosses sit in the upper margin. */
-    for (k = 0; k < 3; k++) {
-        int32_t yy = 22 + k * 12, len = 13 + ((sys.lvl[3] / 5 + k * 7) % 15);
-        fu_glyph(12, yy, (uint32_t)(k * 11u + 2u), T_MID);
-        fu_line(22 << 4, yy << 4, (22 + len) << 4, yy << 4, T_DIM);
-        fu_dot(22 + len, yy + 4, 1, T_TINT);
-    }
+    
     fu_voice_dots(120 << 4, 120 << 4, 104 << 4, t);
 }
 
@@ -296,13 +261,7 @@ static void mo_orbfm(uint32_t t)
         fu_line(120 * 16 + fu_cos((uint32_t)i * 0x15555555u, 17 << 4), 120 * 16 + fu_sin((uint32_t)i * 0x15555555u, 17 << 4),
                 120 * 16 + fu_cos((uint32_t)i * 0x15555555u, 23 << 4), 120 * 16 + fu_sin((uint32_t)i * 0x15555555u, 23 << 4),
                 T_ACCENT);
-    /* f69r: a planetary gloss sits beside, not over, the orbit. */
-    for (i = 0; i < 4; i++) {
-        int32_t yy = 26 + i * 13, len = 9 + ((sys.lvl[2] / 4 + i * 5) % 15);
-        fu_glyph(12, yy, (uint32_t)(i * 3u + 12u), T_MID);
-        fu_line(21 << 4, yy << 4, (21 + len) << 4, yy << 4, T_DIM);
-        if (i & 1) fu_line(21 << 4, (yy + 4) << 4, (21 + len / 2) << 4, (yy + 4) << 4, T_DIM);
-    }
+    
     fu_voice_dots(120 << 4, 120 << 4, 100 << 4, t);
 }
 
@@ -342,13 +301,7 @@ static void mo_zodiac(uint32_t t)
         int32_t x = 120 + fu_cos(th, 108 << 4) / 16, y = 120 + fu_sin(th, 108 << 4) / 16;
         fu_line(x << 4, y << 4, (x + (i & 1u ? 5 : -5)) << 4, (y - 3) << 4, T_TINT);
     }
-    /* f71r: the wheel's marginal list is arranged in six short entries. */
-    for (i = 0; i < 3u; i++) {
-        int32_t yy = 26 + (int32_t)i * 15, len = 10 + ((sys.lvl[0] / 5 + i * 7) % 14);
-        fu_glyph(12, yy, i * 9u + 16u, T_MID);
-        fu_line(22 << 4, yy << 4, (22 + len) << 4, yy << 4, T_DIM);
-        fu_line(22 << 4, (yy + 5) << 4, (22 + len / 2) << 4, (yy + 5) << 4, T_DIM);
-    }
+    
     (void)t;
 }
 
@@ -377,12 +330,7 @@ static void mo_vector(uint32_t t)
         fu_ellipse(x, y, 7 << 4, 7 << 4, 14, T_ACCENT);
         fu_dot(x >> 4, y >> 4, 2 + fu_lvl(fu_loudest()) / 80, T_ACCENT);
     }
-    /* f68v3: a stepped marginal hand echoes the wave terrain. */
-    for (row = 0; row < 4; row++) {
-        int32_t yy = 24 + row * 12, len = 10 + ((sys.lvl[1] + row * 8) % 16);
-        fu_glyph(218, yy, (uint32_t)(row * 4u + 6u), T_MID);
-        fu_line((218 - len) << 4, yy << 4, 216 << 4, yy << 4, T_DIM);
-    }
+    
 }
 
 /* ROSETTA HARMONIC FOLD (the middle rosette): sixteen petals, the partials, their length each one's amplitude folded
@@ -408,12 +356,7 @@ static void mo_hfold(uint32_t t)
         ppy = y;
     }
     fu_ellipse(120 << 4, 120 << 4, 10 << 4, 10 << 4, 16, T_ACCENT);
-    /* f57v: the harmonic petals carry a small indexed manuscript gloss. */
-    for (n = 0; n < 3; n++) {
-        int32_t yy = 24 + n * 14, len = 10 + ((sys.lvl[1] / 5 + n * 8) % 15);
-        fu_glyph(218, yy, (uint32_t)(n * 7u + 13u), T_MID);
-        fu_line((218 - len) << 4, yy << 4, 216 << 4, yy << 4, T_DIM);
-    }
+    
     /* the central rosette receives tiny rubric strokes between petals */
     for (i = 0; i < 8; i++) {
         uint32_t th = (uint32_t)i * 0x20000000u + 0x10000000u;
@@ -440,12 +383,7 @@ static void mo_xmod(uint32_t t)
                 fu_line(X[k], Y[k], X[j], Y[j], sys.lvl[0] > 64 ? T_ACCENT : T_MID);
             else if (j == k + 1 || (k == 0 && j == 7))
                 fu_line(X[k], Y[k], X[j], Y[j], T_TINT);
-    /* f68v2: rubric strokes sit between the medallion ring and the page edge. */
-    for (k = 0; k < 4; k++) {
-        int32_t yy = 24 + k * 13, len = 9 + ((sys.lvl[2] / 5 + k * 6) % 15);
-        fu_glyph(12, yy, (uint32_t)(k * 8u + 3u), T_MID);
-        fu_line(21 << 4, yy << 4, (21 + len) << 4, yy << 4, T_DIM);
-    }
+    
     for (k = 0; k < 8; k++) {
         int32_t on = voice[k].stage != ST_OFF, i, ppx = X[k], ppy = Y[k];
         fu_ellipse(X[k], Y[k], 18 << 4, 18 << 4, 20, on ? T_THEME : T_DIM);
@@ -461,12 +399,7 @@ static void mo_xmod(uint32_t t)
             }
     }
     fu_ellipse(120 << 4, 120 << 4, 22 << 4, 22 << 4, 24, T_ACCENT);
-    /* f68v2: four glosses index the linked voice medallions. */
-    for (k = 0; k < 4; k++) {
-        int32_t yy = 22 + k * 13, len = 10 + ((sys.lvl[0] / 6 + k * 7) % 14);
-        fu_glyph(12, yy, (uint32_t)(k * 6u + 5u), T_MID);
-        fu_line(22 << 4, yy << 4, (22 + len) << 4, yy << 4, T_DIM);
-    }
+    
 }
 
 /* MODAL ARCHITECTURE (the towers): eight towers, their heights the modes as the synth sets them (STRUCTURE: harmonic,
@@ -521,12 +454,7 @@ static void mo_modal(uint32_t t)
         else
             fu_ellipse(px, py, 2 << 4, 2 << 4, 10, T_MID);
     }
-    /* f72r: a small line of notation floats above the resonator towers. */
-    for (n = 0; n < 3; n++) {
-        int32_t yy = 20 + n * 12, len = 12 + ((sys.lvl[1] / 6 + n * 9) % 17);
-        fu_glyph(12, yy, (uint32_t)(n * 7u + 10u), T_MID);
-        fu_line(22 << 4, yy << 4, (22 + len) << 4, yy << 4, T_DIM);
-    }
+    
     for (n = 0; n < 240; n += 6)                 /* the ground: struck harder, jagged */
         fu_line(n << 4, (by << 4) + fu_sin((uint32_t)n * 0x09000000u + t * 3000u, sys.lvl[3] / 8 << 4), (n + 6) << 4,
                 (by << 4) + fu_sin((uint32_t)(n + 6) * 0x09000000u + t * 3000u, sys.lvl[3] / 8 << 4), T_MID);
@@ -551,14 +479,7 @@ static void mo_fractal(uint32_t t)
     int32_t depth = 1 + sys.lvl[0] * 2 / 127;
     fu_fractal(120 << 4, 120 << 4, 96 << 4, depth, t * (uint32_t)(20000 + sys.lvl[2] * 3000), t);
     fu_voice_dots(120 << 4, 120 << 4, 104 << 4, t);
-    /* f86v: recursive circles are indexed by a short vertical gloss. */
-    {
-        int32_t k;
-        for (k = 0; k < 4; k++) {
-            int32_t yy = 28 + k * 14, len = 8 + ((sys.lvl[0] + k * 9) % 15);
-            fu_glyph(12, yy, (uint32_t)(k * 7u + 8u), T_MID);
-            fu_line(21 << 4, yy << 4, (21 + len) << 4, yy << 4, T_DIM);
-        }
+    
     }
 }
 
@@ -569,16 +490,7 @@ static void mo_hydro(uint32_t t)
     int32_t i, k, R = 30 + sys.lvl[1] / 6, ppx = 0, ppy = 0, w = 1 + sys.lvl[3] / 24;
     fu_wash(96, 130, 76, 40, fu_water_wash());
     fu_wash(206, 66, 26, 14, fu_water_wash());
-    /* The quiet margin keeps the folio's own manuscript notation: a narrow
-       marginal column, not a control overlay. Its ink breathes with pressure. */
-    for (k = 0; k < 5; k++) {
-        int32_t yy = 26 + k * 17;
-        int32_t len = 8 + ((k * 7 + sys.lvl[0] / 9) % 8);
-        fu_line(12 << 4, yy << 4, (12 + len) << 4, yy << 4, T_DIM);
-        fu_glyph(13, yy + 2, (uint32_t)(k * 5 + 9), T_MID);
-        if ((k & 1) == 0)
-            fu_line(12 << 4, (yy + 11) << 4, (12 + len / 2) << 4, (yy + 11) << 4, T_DIM);
-    }
+    
     fu_ellipse(96 << 4, 130 << 4, 76 << 4, 40 << 4, 40, T_THEME);
     fu_ellipse(206 << 4, 66 << 4, 26 << 4, 14 << 4, 20, T_THEME);
     {
@@ -655,13 +567,7 @@ static void mo_tube(uint32_t t)
         int32_t x = 52 + i * 138 / 6;
         fu_line(x << 4, 100 << 4, x << 4, 140 << 4, T_MID);
     }
-    /* f82v: three uneven glosses correspond to the three winding tubes. */
-    for (i = 0; i < 3; i++) {
-        int32_t yy = 48 + i * 22, len = 11 + ((sys.lvl[0] / 5 + i * 8) % 17);
-        fu_glyph(12, yy, (uint32_t)(i * 9u + 3u), T_MID);
-        fu_line(22 << 4, yy << 4, (22 + len) << 4, yy << 4, T_DIM);
-        fu_line(22 << 4, (yy + 5) << 4, (22 + len / 2) << 4, (yy + 5) << 4, T_DIM);
-    }
+    
     fu_voice_dots(30 << 4, 120 << 4, 12 << 4, t);
 }
 
@@ -688,11 +594,6 @@ static void mo_mpulse(uint32_t t)
     for (i = 1; i <= 1 + sys.lvl[2] / 32; i++)
         fu_ellipse(120 << 4, 120 << 4, (i * 8 + (ring ? sys.lvl[1] / 16 : 0)) << 4, (i * 8) << 4, 20,
                    ring ? T_ACCENT : T_TINT);
-    /* f68v3: the figure-eight's crossing receives a two-line phase gloss. */
-    fu_glyph(12, 24, 19u, T_MID);
-    fu_line(22 << 4, 24 << 4, (34 + sys.lvl[3] / 8) << 4, 24 << 4, T_DIM);
-    fu_glyph(12, 38, 27u, T_MID);
-    fu_line(22 << 4, 38 << 4, (30 + sys.lvl[0] / 6) << 4, 38 << 4, T_DIM);
     fu_voice_dots(120 << 4, 120 << 4, 108 << 4, t);
 }
 
@@ -726,14 +627,6 @@ static void mo_complex(uint32_t t)
         fu_ellipse(x, y, 6 << 4, 6 << 4, 12, k == m ? T_ACCENT : T_TINT);
         if (k == m)
             fu_dot(x >> 4, y >> 4, 2, T_ACCENT);
-    }
-    /* f113r: twin marginal columns echo the two interacting oscillators. */
-    for (k = 0; k < 3; k++) {
-        int32_t yy = 28 + k * 15, len = 9 + ((sys.lvl[1] / 4 + k * 7) % 14);
-        fu_glyph(12, yy, (uint32_t)(k * 5u + 14u), T_MID);
-        fu_line(21 << 4, yy << 4, (21 + len) << 4, yy << 4, T_DIM);
-        fu_glyph(218, yy + 3, (uint32_t)(k * 7u + 22u), T_MID);
-        fu_line((218 - len) << 4, (yy + 3) << 4, 216 << 4, (yy + 3) << 4, T_DIM);
     }
     fu_voice_dots(120 << 4, 104 << 4, 20 << 4, t);
 }
