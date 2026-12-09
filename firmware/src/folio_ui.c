@@ -1108,6 +1108,46 @@ static void folio_scene(uint32_t t)
     }
 }
 
+/* CONIC INSTRUMENT SPACE
+ * The cone is the page's depth and flow, not a row of controls: two living boundaries
+ * converge into a single source. The folio drawing sits inside this field and remains
+ * the identity of each instrument. No nodes, labels, rings or fixed control overlay. */
+static void fu_conic_space(uint32_t t)
+{
+    volatile uint8_t *p = ui_mod == MOD_OSC ? sys.lvl : mod_knobs(ui_mod);
+    int32_t open = 74 + (int32_t)p[0] * 38 / 127;
+    int32_t lean = ((int32_t)p[1] - 64) / 5;
+    int32_t breathe = 2 + (int32_t)p[2] * 5 / 127;
+    int32_t prev_lx = 0, prev_ly = 0, prev_rx = 0, prev_ry = 0;
+    int32_t prev_fx = 0, prev_fy = 0;
+    uint32_t i;
+    for (i = 0; i <= 24u; i++) {
+        int32_t u = (int32_t)i;
+        int32_t f = u * 256 / 24;
+        int32_t width = 12 + open * (256 - f) / 256;
+        int32_t y = 18 + u * 8;
+        int32_t sway = fu_sin(t * 700000u + i * 0x08000000u, breathe);
+        int32_t cx = 120 + lean * u / 24 + sway;
+        int32_t lx = (cx - width) << 4, rx = (cx + width) << 4, yy = y << 4;
+        if (i) {
+            fu_line(prev_lx, prev_ly, lx, yy, T_DIM);
+            fu_line(prev_rx, prev_ry, rx, yy, T_DIM);
+        }
+        prev_lx = lx; prev_rx = rx; prev_ly = yy; prev_ry = yy;
+        /* One travelling inner current gives the cone motion and depth. */
+        {
+            uint32_t phase = t * (uint32_t)(180000u + (uint32_t)p[3] * 9000u) +
+                             i * 0x0B000000u;
+            int32_t x = cx + fu_sin(phase, width * 3 / 5);
+            int32_t fx = x << 4;
+            if (i)
+                fu_line(prev_fx, prev_fy, fx, yy, T_TINT);
+            prev_fx = fx;
+            prev_fy = yy;
+        }
+    }
+}
+
 static void draw_folio(const char *say)
 {
     uint32_t half, t = fm1_ms;
@@ -1119,6 +1159,7 @@ static void draw_folio(const char *say)
         cv_begin(240, half ? 116u : 124u, T_BG);
         cv_oy = half ? -124 : 0;
         fu_vellum();
+        fu_conic_space(t);                    /* shared conic depth; the folio itself remains foreground */
         folio_scene(t);
         fu_page_script(half, seed);              /* Voynichese margin script on every page, like the original */
         cv_oy = 0;
