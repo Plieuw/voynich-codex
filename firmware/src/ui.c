@@ -38,6 +38,15 @@ static void ui_cat(char *d, uint32_t n, const char *s)
         d[i++] = *s++;
     d[i] = 0;
 }
+static void ui_say_value(const char *name, uint32_t value)
+{
+    char b[24], n[8];
+    str_cpy(b, name, sizeof b);
+    ui_cat(b, sizeof b, " ");
+    fmt_int(n, (int32_t)value);
+    ui_cat(b, sizeof b, n);
+    ui_say(b);
+}
 
 static void style_apply(void)
 {
@@ -517,6 +526,8 @@ static void ui_input(void)
                 ui_mod = ui_mod == BTN[j][1] ? MOD_OSC : BTN[j][1];
         if (pressed & btn_bit(B_SCL))            /* SCL: FILTER, again ORGANISM, again back to the folio */
             ui_mod = ui_mod == MOD_FILTER ? MOD_ORGAN : ui_mod == MOD_ORGAN ? MOD_OSC : MOD_FILTER;
+        if (pressed & btn_bit(B_HOME))             /* HOME is always a direct return to the living folio */
+            ui_mod = MOD_OSC;
         if (ui_mod != was)
             ui_say(ui_mod == MOD_OSC ? CHARACTERS[sys.character % NCHAR].name :
                    ui_mod == MOD_FX ? FX_NAME[sys.fx_algo % NFX] :
@@ -525,13 +536,13 @@ static void ui_input(void)
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them; the name a moment) */
         if ((d = ui_enc(EN_K1 + j)) != 0) {
             volatile uint8_t *kn = mod_knobs(ui_mod);
-            uint32_t was = kn[j] * 11u / 128u;
             kn[j] = (uint8_t)clamp(kn[j] + d * 2, 0, 127);
-            if (ui_mod == MOD_FOLD && j == 0u)   /* (the fold's type: its name) */
-                ui_say(FOLD_NAME[kn[0] * 11u / 128u]);
-            else
-                ui_say(knob_name(ui_mod, j));    /* the knob's name, a moment (no number: the drawing shows it) */
-            (void)was;
+            if (ui_mod == MOD_FOLD && j == 0u) { /* the type and its exact setting */
+                char b[24];
+                str_cpy(b, FOLD_NAME[kn[0] * 11u / 128u], sizeof b);
+                ui_say_value(b, kn[j]);
+            } else
+                ui_say_value(knob_name(ui_mod, j), kn[j]); /* name + exact value, in the folio's lower rubric */
         }
     if ((d = ui_enc(EN_ALGO)) != 0) {         /* ALGORITHM: the model; on the FX page the hybrid, on the FILTER
                                                   * page the world; HOME + ALGORITHM: the tempo (v0.1.8) */
