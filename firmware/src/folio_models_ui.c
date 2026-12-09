@@ -17,6 +17,7 @@ static void fu_leaf(int32_t x, int32_t y, uint32_t ang, int32_t L, int32_t w, ui
             int32_t cx = x + dx * u / 6 + (int32_t)((int64_t)nx * sn >> 15), cy = y + dy * u / 6 + (int32_t)((int64_t)ny * sn >> 15);
             cv_aline(px, py, cx, cy, wash);
             px = cx;
+            py = cy;
         }
     }
     for (u = 1; u <= 6; u++) {
