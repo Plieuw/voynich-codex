@@ -1107,7 +1107,6 @@ static void fx_mutation(uint32_t t)
         int32_t x0 = 120 + sway * k / 9, x1 = 120 + sway * (k + 1) / 9;
         fu_line(x0 << 4, y0 << 4, x1 << 4, y1 << 4, T_THEME);
         if (k < 7) {
-            uint32_t a = (k & 1) ? 0xA0000000u : 0xE0000000u;
             int32_t side = (k & 1) ? -1 : 1;
             int32_t ex = x1 + side * (22 + k * 2), ey = y1 - 8;
             fu_line(x1 << 4, y1 << 4, ex << 4, ey << 4, T_MID);
