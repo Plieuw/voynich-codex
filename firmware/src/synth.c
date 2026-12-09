@@ -594,13 +594,19 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
            sound. TIMBRE controls drive and parallel depth. */
         {
             uint32_t si = cinc + (cinc >> 1);
-            int32_t mod, serge, mix = v->dim[D_TIMBRE] * 258;
+            int32_t mod, serge, mix = 1024 + v->dim[D_TIMBRE] * 48;
             int32_t drive = 256 + v->dim[D_TIMBRE] * 4;
             switch (blk.ch->osc) {
             case OSC_COMPLEX: case OSC_PHYLLO: case OSC_BLOOM:
             case OSC_DUAL: case OSC_ORBFM: case OSC_ZODIAC:
-            case OSC_VECTOR: case OSC_XMOD:
+            case OSC_VECTOR:
                 mod = sine_at(v->pb);
+                break;
+            case OSC_XMOD:
+                /* CROSS-MOD's actual phase-network output is its modulator. Using
+                   pb here (which this model does not advance) would pin the Serge
+                   multiplier at zero and starve neighbouring voices via xbus. */
+                mod = clamp(v->ms[0], -32767, 32767);
                 break;
             case OSC_ROOTD: case OSC_FRACTAL:
                 mod = sine_at(v->pc);
