@@ -17,7 +17,6 @@ static void fu_leaf(int32_t x, int32_t y, uint32_t ang, int32_t L, int32_t w, ui
             int32_t cx = x + dx * u / 6 + (int32_t)((int64_t)nx * sn >> 15), cy = y + dy * u / 6 + (int32_t)((int64_t)ny * sn >> 15);
             cv_aline(px, py, cx, cy, wash);
             px = cx;
-            py = cy;
         }
     }
     for (u = 1; u <= 6; u++) {
@@ -467,7 +466,7 @@ static void mo_hydro(uint32_t t)
     fu_ellipse(96 << 4, 130 << 4, 76 << 4, 40 << 4, 40, T_THEME);
     fu_ellipse(206 << 4, 66 << 4, 26 << 4, 14 << 4, 20, T_THEME);
     {
-        int32_t px = 150 << 4, py = 104 << 4, pu = 0, pl = 0;
+        int32_t px = 150 << 4, pu = 0, pl = 0;
         for (i = 0; i <= 12; i++) {             /* the connecting channel bends with the water, then narrows into its pool */
             int32_t x = 150 + i * 3, y = 104 - i * 28 / 12;
             int32_t swell = fu_sin((uint32_t)i * 0x15555555u + t * (uint32_t)(90000 + sys.lvl[2] * 18000), 2 + sys.lvl[2] / 24);
@@ -483,7 +482,6 @@ static void mo_hydro(uint32_t t)
             pu = up;
             pl = lo;
         }
-        (void)py;
     }
     for (i = 0; i <= 40; i++) {                  /* the surface */
         int32_t x = 24 + i * 144 / 40;
