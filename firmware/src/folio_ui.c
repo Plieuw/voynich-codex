@@ -1097,57 +1097,74 @@ static void fx_matter(uint32_t t)                /* MATTER (f75r - f84v): basins
     }
 }
 
-static void fx_mutation(uint32_t t)              /* MUTATION (f86v3; secondary visual reference f57v): a plant; its leaves the grains, its
-                                                  * roots the memory; reversed grains grow down, FREEZE stills it */
+static void fx_mutation(uint32_t t)
 {
-    int32_t k, bx = 120 << 4, by = 150 << 4, sway = fx.freeze ? 0 : fu_sin(t * 1500000u, 24);
-    fu_line(bx, by, bx + sway, by - (110 << 4), T_THEME);
-    for (k = 0; k < 6; k++) {                    /* the branches */
-        int32_t y = by - ((20 + k * 16) << 4), side = k & 1 ? -1 : 1;
-        fu_line(bx + sway * (k + 1) / 7, y, bx + sway * (k + 1) / 7 + side * (50 << 4), y - (20 << 4), T_THEME);
+    int32_t k, bx = 120 << 4, by = 150 << 4;
+    int32_t sway = fx.freeze ? 0 : fu_sin(t * 1100000u, 24);
+    /* f86v3: grain memory as a living plant. Branches carry leaves; reversed grains descend as roots. */
+    for (k = 0; k < 9; k++) {
+        int32_t y0 = 150 - k * 13, y1 = y0 - 13;
+        int32_t x0 = 120 + sway * k / 9, x1 = 120 + sway * (k + 1) / 9;
+        fu_line(x0 << 4, y0 << 4, x1 << 4, y1 << 4, T_THEME);
+        if (k < 7) {
+            uint32_t a = (k & 1) ? 0xA0000000u : 0xE0000000u;
+            int32_t side = (k & 1) ? -1 : 1;
+            int32_t ex = x1 + side * (22 + k * 2), ey = y1 - 8;
+            fu_line(x1 << 4, y1 << 4, ex << 4, ey << 4, T_MID);
+            fu_leaf(x1 << 4, y1 << 4, a, (18 + fx_e((uint32_t)k) / 5) << 4, 5200, T_THEME);
+        }
     }
-    for (k = 0; k < 5; k++)                      /* the roots: the memory the grains are read from */
-        fu_line(bx, by, bx + (k - 2) * (24 << 4), by + ((40 + (k & 1) * 20) << 4), T_MID);
-    for (k = 0; k < (int32_t)NGRAIN; k++) {      /* the grains: leaves, where they read, as big as they are long */
+    for (k = 0; k < 5; k++) {
+        int32_t endx = 120 + (k - 2) * (18 + k * 2);
+        int32_t endy = 190 + (k & 1) * 13;
+        fu_line(bx, by, endx << 4, endy << 4, T_MID);
+        fu_line((endx - 3) << 4, endy << 4, (endx + 2) << 4, (endy + 7) << 4, T_TINT);
+    }
+    for (k = 0; k < (int32_t)NGRAIN; k++) {
         const fxgrain_t *g = &fx.gr[k];
         int32_t f, side = k & 1 ? -1 : 1, L, x, y, dir;
-        if (!g->on)
-            continue;
+        if (!g->on) continue;
         f = (int32_t)((g->pos >> 8) * 100u / (g->side ? fx.b.len : fx.a.len));
-        L = 6 + (int32_t)(g->len / 400u);
-        dir = g->speed < 0 ? 1 : -1;             /* (reversed: hanging down, a root) */
-        x = bx + side * ((10 + f / 3) << 4);
-        y = (g->speed < 0 ? by + (20 << 4) : by - ((20 + (k % 6) * 16) << 4)) - (side * f / 8 << 4);
-        fu_ellipse(x, y + dir * (L << 3), (L / 2) << 4, L << 3, 12, T_ACCENT);
+        L = 5 + (int32_t)(g->len / 460u);
+        dir = g->speed < 0 ? 1 : -1;
+        x = 120 + side * (8 + f / 3);
+        y = g->speed < 0 ? 158 + f / 5 : 145 - (k % 6) * 13;
+        fu_leaf(x << 4, y << 4, dir > 0 ? 0x40000000u : 0xC0000000u, L << 4, 4200, T_ACCENT);
     }
 }
-
-static void fx_texture(uint32_t t)               /* TEXTURE (f84v): vessels, each a filter; their fill its band, the
-                                                  * neck the vowel, DRIVE cracks them */
+static void fx_texture(uint32_t t)
 {
     int32_t k, vowel = sys.fx[0], drive = sys.fx[2];
+    /* f84v: four resonant vessels share one root channel, each with its own throat and belly. */
     for (k = 0; k < 4; k++) {
-        int32_t cx = 36 + k * 56, top = 70, bot = 190, neck = 6 + (vowel * (k + 1)) / 40, belly = 24, y, wl[2] = {0, 0};
-        for (y = top; y <= bot; y += 6) {
-            int32_t f = (y - top) * 1024 / (bot - top), b = sine_at((uint32_t)f * 0x00200000u) >> 5, w = neck + b * (belly - neck) / 1024, sd;
-            for (sd = 0; sd < 2; sd++) {
-                int32_t x = cx + (sd ? w : -w);
-                if (y > top)
-                    fu_line(wl[sd] << 4, (y - 6) << 4, x << 4, y << 4, T_THEME);
-                wl[sd] = x;
+        int32_t cx = 34 + k * 57, top = 56 + (k & 1) * 7, bot = 184, neck = 5 + vowel * (k + 1) / 42;
+        int32_t belly = 20 + fx_e((uint32_t)k) / 5, y, left = 0, right = 0;
+        for (y = top; y <= bot; y += 4) {
+            int32_t f = (y - top) * 1024 / (bot - top);
+            int32_t bulge = (int32_t)(sine_at((uint32_t)f * 0x00200000u) >> 5);
+            int32_t w = neck + bulge * (belly - neck) / 1024;
+            int32_t lx = cx - w - (drive > 72 && (y / 12) % 3 == 0 ? 2 : 0);
+            int32_t rx = cx + w + (drive > 72 && (y / 12) % 3 == 0 ? 2 : 0);
+            if (y > top) {
+                fu_line(left << 4, (y - 4) << 4, lx << 4, y << 4, T_THEME);
+                fu_line(right << 4, (y - 4) << 4, rx << 4, y << 4, T_THEME);
             }
+            left = lx; right = rx;
         }
         {
-            int32_t fill = clamp(fx_e((uint32_t)k) * 3, 0, bot - top - 10), yy = bot - fill;
-            fu_line((cx - 16) << 4, (yy << 4) + fu_sin(t * 1000000u + (uint32_t)k * 0x40000000u, 16), (cx + 16) << 4, yy << 4, T_ACCENT);
+            int32_t fill = clamp(fx_e((uint32_t)k) * 2 + 8, 8, bot - top - 8), yy = bot - fill;
+            fu_water(cx - belly + 2, cx + belly - 2, yy, 1 + drive / 50, 350000u + (uint32_t)k * 90000u, t, T_ACCENT);
+            fu_ellipse(cx << 4, bot << 4, belly << 4, 5 << 4, 18, T_MID);
         }
-        if (drive > 20)                          /* DRIVE: cracks */
-            for (y = 0; y < drive / 40; y++)
-                fu_line((cx - 8 + y * 5) << 4, (top + 30 + y * 20) << 4, (cx - 3 + y * 5) << 4, (top + 42 + y * 20) << 4, T_MID);
+        if (k) {
+            fu_line((cx - 29) << 4, 194 << 4, (cx - 29) << 4, (top + 8) << 4, T_TINT);
+            fu_line((cx - 25) << 4, 194 << 4, (cx - 25) << 4, (top + 8) << 4, T_TINT);
+        }
     }
     fu_line(10 << 4, 196 << 4, 230 << 4, 196 << 4, T_DIM);
+    fu_line(120 << 4, 196 << 4, 120 << 4, 215 << 4, T_THEME);
+    fu_ellipse(120 << 4, 216 << 4, (6 + drive / 24) << 4, 4 << 4, 12, T_ACCENT);
 }
-
 static void fx_rhythm(uint32_t t)                /* RHYTHM (f103r - f116v): a recipe's score: a star a tap, lit as it
                                                   * echoes; the signs move with the echoes */
 {
