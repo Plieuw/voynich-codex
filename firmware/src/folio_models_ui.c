@@ -770,49 +770,69 @@ static void fw_living(uint32_t t)
  * coming back (FEEDBACK), darker with DAMP */
 static void fw_pipe(uint32_t t)
 {
-    int32_t k, len = 60 + fi_k(0) * 120 / 127, fb = fi_k(1) - 64, cp = fi_k(2) / 26;
+    int32_t k, len = 60 + fi_k(0) * 120 / 127, fb = (int32_t)fi_k(1) - 64, cp = fi_k(2) / 26;
+    int32_t left = 120 - len / 2;
+    /* f79r: paired living ducts, their mouths turned toward one another. */
     for (k = 0; k < 2; k++) {
-        int32_t L = k ? len * 2 / 3 : len, y = 80 + k * 70, x0 = 120 - L / 2;
-        fu_line(x0 << 4, (y - 8) << 4, (x0 + L) << 4, (y - 8) << 4, T_THEME);
-        fu_line(x0 << 4, (y + 8) << 4, (x0 + L) << 4, (y + 8) << 4, T_THEME);
-        fu_ellipse(x0 << 4, y << 4, 5 << 4, 9 << 4, 12, T_MID);
-        fu_ellipse((x0 + L) << 4, y << 4, 5 << 4, 9 << 4, 12, T_MID);
-        {   /* a drop going back and forth: further the more FEEDBACK (below 64: it turns over) */
-            int32_t u = fu_sin(t * (uint32_t)(700000 + k * 300000), L / 2 * (fb < 0 ? -fb : fb) / 64);
-            fu_dot(120 + u, y + (fb < 0 ? fu_sin(t * 3000000u, 4 << 4) >> 4 : 0), 3, fi_k(3) > 64 ? T_MID : T_ACCENT);
+        int32_t L = k ? len * 2 / 3 : len, y = 76 + k * 72, x0 = 120 - L / 2;
+        int32_t bend = 5 + fi_k(3) / 12, i, px = x0, py = y - 8;
+        for (i = 1; i <= 20; i++) {
+            int32_t x = x0 + L * i / 20;
+            int32_t yy = y - 8 + fu_sin((uint32_t)i * 0x08000000u + t * 170000u + (uint32_t)k * 0x80000000u, bend);
+            fu_line(px << 4, py << 4, x << 4, yy << 4, T_THEME);
+            fu_line(px << 4, (py + 16) << 4, x << 4, (yy + 16) << 4, T_THEME);
+            px = x; py = yy;
+        }
+        fu_ellipse(x0 << 4, y << 4, 6 << 4, 10 << 4, 14, T_MID);
+        fu_ellipse((x0 + L) << 4, y << 4, 6 << 4, 10 << 4, 14, T_MID);
+        {
+            int32_t travel = fu_sin(t * (uint32_t)(550000 + k * 210000), L / 2 * (fb < 0 ? -fb : fb) / 64);
+            int32_t yy = y + (fb < 0 ? fu_sin(t * 2100000u, 5 << 4) >> 4 : 0);
+            fu_dot(120 + travel, yy, 2 + fi_k(3) / 48, fi_k(3) > 64 ? T_MID : T_ACCENT);
         }
     }
-    for (k = 1; k <= cp; k++) {                  /* the crossings */
-        int32_t x = 120 - len / 3 + k * len * 2 / 3 / (cp + 1);
-        fu_line(x << 4, 88 << 4, x << 4, 142 << 4, T_MID);
-        fu_line((x + 6) << 4, 88 << 4, (x + 6) << 4, 142 << 4, T_MID);
+    for (k = 1; k <= cp; k++) {
+        int32_t x = left + k * len / (cp + 1);
+        int32_t sway = fu_sin(t * 800000u + (uint32_t)k * 0x40000000u, 5 << 4) >> 4;
+        fu_line(x << 4, (84 + sway) << 4, (x + 5) << 4, (140 - sway) << 4, T_TINT);
+        fu_dot(x + 2, 112 + sway, 1, T_ACCENT);
     }
-    fu_voice_dots(120 << 4, 200 << 4, 16 << 4, t);
+    /* A lower return current closes the resonant path. */
+    for (k = 0; k < 12; k++) {
+        int32_t x = 86 + k * 68 / 11;
+        int32_t y = 166 + fu_sin((uint32_t)k * 0x0AAAAAAAu + t * 260000u, 4 << 4) / 16;
+        fu_line(x << 4, (y - 5) << 4, (x + 4) << 4, (y + 5) << 4, fb > 0 ? T_ACCENT : T_MID);
+    }
+    fu_voice_dots(120 << 4, 205 << 4, 16 << 4, t);
 }
-/* CASCADE (f76v): four reservoirs stepping down; how many run the ORDER, each one's water level its cutoff
- * (SPREAD sets them apart), ENV raises the water with the voices */
 static void fw_cascade(uint32_t t)
 {
     int32_t k, ord = 1 + fi_k(3) * 3 / 127, lv = fu_lvl(fu_loudest()) * fi_k(2) / 127;
+    /* f76v: four descending reservoirs form one connected cascade. */
     for (k = 0; k < 4; k++) {
-        int32_t x = 20 + k * 52, y = 50 + k * 40, on = k < ord;
-        int32_t lvl = clamp(4 + fi_k(0) / 6 + k * fi_k(1) / 32 + lv / 20, 2, 28);
-        fu_line(x << 4, y << 4, x << 4, (y + 30) << 4, on ? T_THEME : T_DIM);
-        fu_line(x << 4, (y + 30) << 4, (x + 44) << 4, (y + 30) << 4, on ? T_THEME : T_DIM);
-        fu_line((x + 44) << 4, (y + 30) << 4, (x + 44) << 4, y << 4, on ? T_THEME : T_DIM);
+        int32_t x = 14 + k * 56, y = 44 + k * 39, on = k < ord;
+        int32_t lvl = clamp(4 + fi_k(0) / 7 + k * fi_k(1) / 34 + lv / 22, 2, 27);
+        int32_t i, px = x, py = y;
+        for (i = 1; i <= 8; i++) {
+            int32_t xx = x + 43 * i / 8;
+            int32_t yy = y + 28 + fu_sin((uint32_t)i * 0x10000000u + t * 170000u + (uint32_t)k * 0x40000000u, 2 << 4) / 16;
+            fu_line(px << 4, py << 4, xx << 4, yy << 4, on ? T_THEME : T_DIM);
+            fu_line(px << 4, (py - 5) << 4, xx << 4, (yy - 5) << 4, on ? T_TINT : T_DIM);
+            px = xx; py = yy;
+        }
+        fu_ellipse((x + 21) << 4, (y + 28) << 4, 23 << 4, 5 << 4, 18, on ? T_MID : T_DIM);
         if (on) {
-            cv_rect(x + 1, y + 30 - lvl, 43, lvl, fu_water_wash());
-            fu_water(x + 2, x + 42, y + 30 - lvl, 1, 500000u + (uint32_t)k * 100000u, t, T_ACCENT);
-            if (k + 1 < ord) {                   /* the fall into the next */
-                int32_t yy = y + 30 - lvl;
-                fu_line((x + 44) << 4, yy << 4, (x + 52) << 4, (yy + 20) << 4, T_MID);
-                fu_dot(x + 46 + (int32_t)(t / 30u % 6u), yy + (int32_t)(t / 30u % 6u) * 3, 1, T_ACCENT);
+            cv_rect(x + 2, y + 28 - lvl, 40, lvl, fu_water_wash());
+            fu_water(x + 3, x + 40, y + 28 - lvl, 1 + fi_k(1) / 48, 420000u + (uint32_t)k * 80000u, t, T_ACCENT);
+            if (k + 1 < ord) {
+                int32_t ex = x + 48, ey = y + 24 - lvl;
+                fu_line(ex << 4, ey << 4, (x + 53) << 4, (y + 43) << 4, T_THEME);
+                fu_line((ex + 4) << 4, ey << 4, (x + 57) << 4, (y + 43) << 4, T_TINT);
+                fu_dot(x + 54 + (int32_t)(t / 34u % 4u), y + 36 + (int32_t)(t / 34u % 5u), 1, T_ACCENT);
             }
         }
     }
 }
-/* FORMANT (f75v): a curved organic shape, its three bulges the formants (where VOWEL and SIZE put them), MOTION
- * makes them wander, Q how sharp; a figure in it */
 static void fw_formant(uint32_t t)
 {
     int32_t x, j, ppx = 0, ppy = 0, pos = fi_k(0) * 4 * 256 / 127 + fu_sin(t * (uint32_t)(20000 + fi_k(2) * 6000), fi_k(2) * 2);
