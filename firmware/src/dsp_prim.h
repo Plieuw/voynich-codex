@@ -92,9 +92,15 @@ static inline int32_t pf_serge_cross_adaa(int32_t carrier, int32_t modulator, in
 static inline uint32_t pr_phase_pull(uint32_t phase, uint32_t target, uint32_t amount)
 {
     uint32_t delta = phase - target;
+    uint32_t hi, lo, pull;
     if (amount > 32767u)
         amount = 32767u;
-    return phase - (uint32_t)(((uint64_t)delta * amount) >> 15);
+    /* Exact Q15 multiply using two 15-bit limbs; avoid a 64-bit multiply
+       in the per-sample sync path on the FM1's small MCU. */
+    hi = (delta >> 15) * amount;
+    lo = ((delta & 32767u) * amount) >> 15;
+    pull = hi + lo;
+    return phase - pull;
 }
 
 /* Signed audio-rate FM step. Q15 modulator and depth; keep the phase increment inside Nyquist
