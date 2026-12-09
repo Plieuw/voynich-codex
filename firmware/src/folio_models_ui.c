@@ -182,6 +182,12 @@ static void mo_cheby(uint32_t t)
         for (k = 0; k < 8; k++)
             fu_leaf(120 << 4, 40 << 4, (uint32_t)k * 0x20000000u + t * 100000u, (R + 4) << 4, 9000, T_ACCENT);
     }
+    /* f53r: an irregular botanical gloss runs alongside the eight leaf pairs. */
+    for (k = 0; k < 4; k++) {
+        int32_t yy = 34 + k * 14, len = 9 + ((sys.lvl[1] / 5 + k * 7) % 15);
+        fu_glyph(218, yy, (uint32_t)(k * 4u + 17u), T_MID);
+        fu_line((218 - len) << 4, yy << 4, 216 << 4, yy << 4, T_DIM);
+    }
 }
 
 /* ROOT CHAOS (f49v): two roots twisting round each other as the two oscillators drive each other; COUPLING draws
@@ -421,6 +427,12 @@ static void mo_xmod(uint32_t t)
                 fu_line(X[k], Y[k], X[j], Y[j], sys.lvl[0] > 64 ? T_ACCENT : T_MID);
             else if (j == k + 1 || (k == 0 && j == 7))
                 fu_line(X[k], Y[k], X[j], Y[j], T_TINT);
+    /* f68v2: rubric strokes sit between the medallion ring and the page edge. */
+    for (k = 0; k < 4; k++) {
+        int32_t yy = 24 + k * 13, len = 9 + ((sys.lvl[2] / 5 + k * 6) % 15);
+        fu_glyph(12, yy, (uint32_t)(k * 8u + 3u), T_MID);
+        fu_line(21 << 4, yy << 4, (21 + len) << 4, yy << 4, T_DIM);
+    }
     for (k = 0; k < 8; k++) {
         int32_t on = voice[k].stage != ST_OFF, i, ppx = X[k], ppy = Y[k];
         fu_ellipse(X[k], Y[k], 18 << 4, 18 << 4, 20, on ? T_THEME : T_DIM);
@@ -495,6 +507,12 @@ static void mo_modal(uint32_t t)
             fu_ellipse(px, py, (2 + energy) << 4, (2 + energy) << 4, 14, T_ACCENT);
         else
             fu_ellipse(px, py, 2 << 4, 2 << 4, 10, T_MID);
+    }
+    /* f72r: a small line of notation floats above the resonator towers. */
+    for (n = 0; n < 3; n++) {
+        int32_t yy = 20 + n * 12, len = 12 + ((sys.lvl[1] / 6 + n * 9) % 17);
+        fu_glyph(12, yy, (uint32_t)(n * 7u + 10u), T_MID);
+        fu_line(22 << 4, yy << 4, (22 + len) << 4, yy << 4, T_DIM);
     }
     for (n = 0; n < 240; n += 6)                 /* the ground: struck harder, jagged */
         fu_line(n << 4, (by << 4) + fu_sin((uint32_t)n * 0x09000000u + t * 3000u, sys.lvl[3] / 8 << 4), (n + 6) << 4,
@@ -624,6 +642,13 @@ static void mo_tube(uint32_t t)
         int32_t x = 52 + i * 138 / 6;
         fu_line(x << 4, 100 << 4, x << 4, 140 << 4, T_MID);
     }
+    /* f82v: three uneven glosses correspond to the three winding tubes. */
+    for (i = 0; i < 3; i++) {
+        int32_t yy = 48 + i * 22, len = 11 + ((sys.lvl[0] / 5 + i * 8) % 17);
+        fu_glyph(12, yy, (uint32_t)(i * 9u + 3u), T_MID);
+        fu_line(22 << 4, yy << 4, (22 + len) << 4, yy << 4, T_DIM);
+        fu_line(22 << 4, (yy + 5) << 4, (22 + len / 2) << 4, (yy + 5) << 4, T_DIM);
+    }
     fu_voice_dots(30 << 4, 120 << 4, 12 << 4, t);
 }
 
@@ -650,6 +675,11 @@ static void mo_mpulse(uint32_t t)
     for (i = 1; i <= 1 + sys.lvl[2] / 32; i++)
         fu_ellipse(120 << 4, 120 << 4, (i * 8 + (ring ? sys.lvl[1] / 16 : 0)) << 4, (i * 8) << 4, 20,
                    ring ? T_ACCENT : T_TINT);
+    /* f68v3: the figure-eight's crossing receives a two-line phase gloss. */
+    fu_glyph(12, 24, 19u, T_MID);
+    fu_line(22 << 4, 24 << 4, (34 + sys.lvl[3] / 8) << 4, 24 << 4, T_DIM);
+    fu_glyph(12, 38, 27u, T_MID);
+    fu_line(22 << 4, 38 << 4, (30 + sys.lvl[0] / 6) << 4, 38 << 4, T_DIM);
     fu_voice_dots(120 << 4, 120 << 4, 108 << 4, t);
 }
 
@@ -683,6 +713,14 @@ static void mo_complex(uint32_t t)
         fu_ellipse(x, y, 6 << 4, 6 << 4, 12, k == m ? T_ACCENT : T_TINT);
         if (k == m)
             fu_dot(x >> 4, y >> 4, 2, T_ACCENT);
+    }
+    /* f113r: twin marginal columns echo the two interacting oscillators. */
+    for (k = 0; k < 3; k++) {
+        int32_t yy = 28 + k * 15, len = 9 + ((sys.lvl[1] / 4 + k * 7) % 14);
+        fu_glyph(12, yy, (uint32_t)(k * 5u + 14u), T_MID);
+        fu_line(21 << 4, yy << 4, (21 + len) << 4, yy << 4, T_DIM);
+        fu_glyph(218, yy + 3, (uint32_t)(k * 7u + 22u), T_MID);
+        fu_line((218 - len) << 4, (yy + 3) << 4, 216 << 4, (yy + 3) << 4, T_DIM);
     }
     fu_voice_dots(120 << 4, 104 << 4, 20 << 4, t);
 }
