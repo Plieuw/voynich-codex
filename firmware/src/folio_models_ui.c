@@ -94,6 +94,8 @@ static void mo_phyllo(uint32_t t)
  * POS / NEG FOLD, ROOT MOD lets them writhe, SATURATION swells the tuber */
 static void mo_rootd(uint32_t t)
 {
+    const voice_t *v = fu_loudest();
+    uint32_t phase_a = v ? v->pa : t * 70000u, phase_b = v ? v->pb : t * 230000u;
     int32_t k, cx = 120 << 4, cy = 104 << 4, sw = 22 + sys.lvl[3] / 6, lv = fu_lvl(fu_loudest());
     fu_wash(120, 104, sw + lv / 40, sw * 3 / 4, fu_green_wash());
     fu_ellipse(cx, cy, (sw + lv / 40) << 4, (sw * 3 / 4) << 4, 24, T_ACCENT);
@@ -104,7 +106,7 @@ static void mo_rootd(uint32_t t)
         int32_t px = cx + fu_cos(a, sw << 4), py = cy + fu_sin(a, (sw * 3 / 4) << 4);
         for (s = 1; s <= 8; s++) {
             int32_t taper = len * (9 - s) / 8;
-            int32_t bend = sys.lvl[0] * s / 3 + fu_sin(t * 900000u + (uint32_t)k * 0x2C000000u + (uint32_t)s * 0x10000000u,
+            int32_t bend = sys.lvl[0] * s / 3 + fu_sin(phase_a + (uint32_t)k * 0x2C000000u + phase_b * (uint32_t)s / 8u + (uint32_t)s * 0x10000000u,
                                                        sys.lvl[2] / 3);
             uint32_t b = a + (uint32_t)(bend * (k & 1 ? 1 : -1)) * 11930464u;
             int32_t x = px + fu_cos(b, taper * 3), y = py + fu_sin(b, taper * 3);
@@ -124,12 +126,13 @@ static void mo_rootd(uint32_t t)
 static void mo_bloom(uint32_t t)
 {
     const voice_t *v = fu_loudest();
+    uint32_t phase_a = v ? v->pa : t * 60000u, phase_b = v ? v->pb : t * 190000u;
     int32_t rings = 1 + sys.lvl[0] * 3 / 127, b = v ? v->bloom : 0, r, k;
     for (r = rings; r >= 1; r--) {
         int32_t np = 5 + r * 2, L = (24 + r * 20) * (10 + (b >> 10) * sys.lvl[1] / 127 + 22) / 48;
-        int32_t cone = 21000 + r * 1800 + fu_sin(t * 250000u + (uint32_t)r * 0x18000000u, 1200);
+        int32_t cone = 21000 + r * 1800 + fu_sin(phase_b + (uint32_t)r * 0x18000000u + phase_a / 9u, 1200);
         for (k = 0; k < np; k++) {
-            uint32_t a = (uint32_t)k * (0xFFFFFFFFu / (uint32_t)np) + (uint32_t)r * 0x0C000000u + t * 60000u * (uint32_t)r;
+            uint32_t a = (uint32_t)k * (0xFFFFFFFFu / (uint32_t)np) + (uint32_t)r * 0x0C000000u + phase_a * (uint32_t)r / 8u + phase_b / (uint32_t)(r + 1);
             int32_t facing = fu_sin(a, 32767);
             int32_t depth = 22000 + facing * 10000 / 32767;
             int32_t petal = L * depth / 32767;
@@ -155,6 +158,7 @@ static void mo_bloom(uint32_t t)
 static void mo_cheby(uint32_t t)
 {
     const voice_t *v = fu_loudest();
+    uint32_t phase_a = v ? v->pa : t * 100000u, phase_b = v ? v->pb : t * 270000u;
     int32_t w = 32767, tilt = 9000 + sys.lvl[0] * 180, n, by = 216, fold = sys.lvl[2] / 16, k;
     fu_ground(by);
     fu_line(120 << 4, by << 4, 120 << 4, 44 << 4, T_THEME);
@@ -162,10 +166,10 @@ static void mo_cheby(uint32_t t)
         int32_t a = (n & 1) ? w * sys.lvl[1] / 127 : w, L = 8 + (a * 46 >> 15), y = by - 18 - n * 19, side;
         w = w * tilt >> 15;
         for (side = 0; side < 2; side++) {
-            uint32_t ang = side ? 0x98000000u : 0xE8000000u;
+            uint32_t ang = (side ? 0x98000000u : 0xE8000000u) + phase_a + phase_b / (uint32_t)(n + 2);
             int32_t dx = fu_cos(ang, L << 4), dy = fu_sin(ang, L << 4), u, px = 120 << 4, py = y << 4;
             for (u = 1; u <= 8; u++) {           /* (a serrated edge: FOLD) */
-                int32_t s = fu_sin((uint32_t)u * 0x10000000u, 6 << 4) + ((u & 1) ? fold << 4 : 0);
+                int32_t s = fu_sin((uint32_t)u * 0x10000000u + phase_b * (uint32_t)(u + n + 1) / 8u, 6 << 4) + ((u & 1) ? fold << 4 : 0);
                 int32_t x = (120 << 4) + dx * u / 8 + (side ? s : -s) / 3, yy = (y << 4) + dy * u / 8 - s;
                 fu_line(px, py, x, yy, n & 1 ? T_MID : T_THEME);
                 px = x;
@@ -177,7 +181,7 @@ static void mo_cheby(uint32_t t)
     {
         int32_t b = v ? v->bloom : 0, R = 5 + (b >> 12) * sys.lvl[3] / 127 + fu_lvl(v) / 64;
         for (k = 0; k < 8; k++)
-            fu_leaf(120 << 4, 40 << 4, (uint32_t)k * 0x20000000u + t * 100000u, (R + 4) << 4, 9000, T_ACCENT);
+            fu_leaf(120 << 4, 40 << 4, (uint32_t)k * 0x20000000u + phase_a + phase_b / 5u, (R + 4) << 4, 9000, T_ACCENT);
     }
     
 }
@@ -186,6 +190,8 @@ static void mo_cheby(uint32_t t)
  * them together, RATIO their twist, FEEDBACK makes them knot, TAME smooths them */
 static void mo_rchaos(uint32_t t)
 {
+    const voice_t *v = fu_loudest();
+    uint32_t phase_a = v ? v->pa : t * 170000u, phase_b = v ? v->pb : t * 290000u;
     int32_t i, k, ratio = 1 + sys.lvl[1] / 32, coupling = sys.lvl[0];
     int32_t feedback = sys.lvl[2], tame = sys.lvl[3], px[2] = {0,0}, py[2] = {0,0};
     /* f49r: two root systems grow down from a shared crown. Their coupling is
@@ -193,13 +199,13 @@ static void mo_rchaos(uint32_t t)
     fu_wash(120, 48, 24 + feedback / 10, 14, fu_green_wash());
     fu_ellipse(120 << 4, 48 << 4, (24 + feedback / 10) << 4, 14 << 4, 28, T_THEME);
     for (i = 0; i <= 56; i++) {
-        uint32_t ph = (uint32_t)i * 0x04924924u + t * 170000u;
+        uint32_t ph = (uint32_t)i * 0x04924924u + phase_a + phase_b / 5u;
         int32_t y = 64 + i * 160 / 56, span = 8 + i * 70 / 56;
         for (k = 0; k < 2; k++) {
             int32_t side = k ? 1 : -1;
-            int32_t wave = fu_sin(ph * (uint32_t)(k ? ratio : 1) + (uint32_t)k * 0x40000000u,
+            int32_t wave = fu_sin(ph * (uint32_t)(k ? ratio : 1) + (uint32_t)k * 0x40000000u + (k ? phase_b : phase_a),
                                   3 + coupling / 12);
-            int32_t twist = fu_sin(ph * 5u + (uint32_t)k * 0x80000000u,
+            int32_t twist = fu_sin(ph * 5u + (uint32_t)k * 0x80000000u + (k ? phase_a : phase_b),
                                    (127 - tame) * 10 / 8);
             int32_t x = 120 + side * span + wave + twist;
             if (i) fu_line(px[k], py[k], x << 4, y << 4, k ? T_ACCENT : T_THEME);
@@ -228,13 +234,15 @@ static void mo_rchaos(uint32_t t)
  * PHASE DISTORTION bends the orbits by their difference, SYNC ticks the outer one, CROSS-PM spins rays off them */
 static void mo_dual(uint32_t t)
 {
+    const voice_t *v = fu_loudest();
     int32_t k, ppx = 0, ppy = 0, pd = sys.lvl[1] / 8;
-    uint32_t a = t * 700000u, b = (uint32_t)((uint64_t)a * (4096u + (uint32_t)sys.lvl[0] * 32u) >> 12), i;
+    uint32_t a = v ? v->pa : t * 700000u;
+    uint32_t b = v ? v->pb : t * (uint32_t)(700000u + sys.lvl[0] * 5000u), i;
     for (k = 0; k < 2; k++) {
         ppx = ppy = 0;                         /* each orbit starts independently; never bridge their endpoints */
         for (i = 0; i <= 64u; i++) {
             uint32_t th = i * 0x04000000u;
-            int32_t r = ((k ? 80 : 48) << 4) + fu_sin(th * 2u + (b - a), pd << 4);
+            int32_t r = ((k ? 80 : 48) << 4) + fu_sin(th * 2u + (b - a) + a / 7u, pd << 4);
             int32_t x = 120 * 16 + fu_cos(th, r), y = 120 * 16 + (fu_sin(th, r) * (k ? 11 : 13) / 16);
             if (i)
                 fu_line(ppx, ppy, x, y, k ? T_THEME : T_MID);
@@ -269,8 +277,10 @@ static void mo_dual(uint32_t t)
  * the INDEX, DRIFT turns the loops, FEEDBACK roughens the path */
 static void mo_orbfm(uint32_t t)
 {
+    const voice_t *v = fu_loudest();
+    uint32_t phase_a = v ? v->pa : t * 500000u, phase_b = v ? v->pb : t * 310000u;
     int32_t i, ppx = 0, ppy = 0, idx = 6 + sys.lvl[1] * 30 / 127, ratio = 2 + sys.lvl[0] * 10 / 127;
-    uint32_t drift = t * (uint32_t)sys.lvl[2] * 4000u;
+    uint32_t drift = phase_b + phase_a * (uint32_t)(sys.lvl[2] + 1) / 16u;
     for (i = 0; i <= 160; i++) {
         uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 160u);
         int32_t r = (62 << 4) + fu_sin(th * 13u, sys.lvl[3] / 8 << 4);
@@ -282,7 +292,7 @@ static void mo_orbfm(uint32_t t)
         ppy = y;
     }
     {
-        uint32_t p = t * 500000u;
+        uint32_t p = phase_a;
         int32_t x = 120 * 16 + fu_cos(p, 62 << 4), y = 120 * 16 + fu_sin(p, 62 << 4);
         fu_ellipse(x, y, idx << 4, idx << 4, 20, T_TINT);
         fu_dot(x >> 4, y >> 4, 4, T_MID);
@@ -483,6 +493,7 @@ static void mo_xmod(uint32_t t)
 static void mo_modal(uint32_t t)
 {
     const voice_t *v = fu_loudest();
+    uint32_t phase_a = v ? v->pa : t * 150000u, phase_b = v ? v->pb : t * 260000u;
     int32_t st = sys.lvl[0] * 2, from = st < 128 ? 0 : 1, f = st < 128 ? st * 2 : (st - 128) * 2, n, by = 210;
     int32_t tx[8], ty[8];
     for (n = 0; n < 8; n++) {
@@ -490,7 +501,7 @@ static void mo_modal(uint32_t t)
         int32_t h = 20 + r * 150 / 8159 + (r < 2048 ? r / 40 : 0);
         int32_t x = 120 + (22 + n * 28 - 120) * (by - h / 3) / by, e = 0;
         if (v) {
-            e = v->ms[2 * n] >> 14;
+            e = (v->ms[2 * n] >> 14) + (fu_sin(phase_a + (uint32_t)n * 0x20000000u + phase_b, 3) >> 1);
             e = clamp(e < 0 ? -e : e, 0, 12);
         }
         tx[n] = x;
@@ -515,7 +526,7 @@ static void mo_modal(uint32_t t)
         }
         for (n = 0; n <= 8; n++) {
             int32_t x = (22 + n * 28) << 4;
-            int32_t y = (24 << 4) + fu_sin((uint32_t)n * 0x20000000u + t * 1500000u, 8 << 4);
+            int32_t y = (24 << 4) + fu_sin((uint32_t)n * 0x20000000u + phase_a + phase_b / 5u, 8 << 4);
             if (n)
                 fu_line(px, py, x, y, T_ACCENT);
             px = x;
@@ -570,6 +581,8 @@ static void mo_fractal(uint32_t t)
  * moves, COUPLING the tube to a second pool; the figures in it the voices */
 static void mo_hydro(uint32_t t)
 {
+    const voice_t *v = fu_loudest();
+    uint32_t phase_a = v ? v->pa : t * 80000u, phase_b = v ? v->pb : t * 240000u;
     int32_t i, k, R = 28 + sys.lvl[1] / 7, ppx = 0, ppy = 0;
     /* f18: a deep spring and its smaller satellite basin, joined by a living neck. */
     fu_wash(91, 137, 74, 42, fu_water_wash());
@@ -578,7 +591,7 @@ static void mo_hydro(uint32_t t)
     fu_ellipse(202 << 4, 72 << 4, 28 << 4, 17 << 4, 24, T_THEME);
     for (i = 0; i <= 20; i++) {
         int32_t x = 145 + i * 2, y = 111 - i * 2;
-        int32_t swell = fu_sin((uint32_t)i * 0x0CCCCCCCu + t * (uint32_t)(80000 + sys.lvl[2] * 12000), 3 + sys.lvl[2] / 20);
+        int32_t swell = fu_sin((uint32_t)i * 0x0CCCCCCCu + phase_a + phase_b / 9u, 3 + sys.lvl[2] / 20);
         int32_t half = 2 + (20 - i) * (2 + sys.lvl[3] / 30) / 20;
         int32_t cy = (y + swell) << 4;
         if (i) {
@@ -589,7 +602,7 @@ static void mo_hydro(uint32_t t)
     }
     for (i = 0; i <= 48; i++) {
         int32_t x = 24 + i * 134 / 48, edge = i < 24 ? i : 48 - i;
-        int32_t y = 125 * 16 + fu_sin((uint32_t)i * 0x08888888u + t * (uint32_t)(180000 + sys.lvl[2] * 26000), (2 + edge / 8 + sys.lvl[2] / 36) << 4);
+        int32_t y = 125 * 16 + fu_sin((uint32_t)i * 0x08888888u + phase_b + phase_a / 7u, (2 + edge / 8 + sys.lvl[2] / 36) << 4);
         if (i) fu_line(ppx, ppy, x << 4, y, T_ACCENT);
         ppx = x << 4; ppy = y;
     }
@@ -603,13 +616,15 @@ static void mo_hydro(uint32_t t)
         fu_ellipse(x << 4, y << 4, (1 + (k & 1)) << 4, (2 + (k & 1)) << 4, 10, T_MID);
     }
     for (k = 0; k < (int32_t)NVOICE; k++) if (voice[k].stage != ST_OFF) {
-        int32_t a = t * 170000u + (uint32_t)k * 0x28000000u;
+        uint32_t a = (voice[k].stage != ST_OFF ? voice[k].pa : phase_a) + phase_b / 4u + (uint32_t)k * 0x28000000u;
         int32_t x = 91 + fu_cos(a, 34), y = 137 + fu_sin(a, 17);
         fu_dot(x, y, 2 + (voice[k].env >> 22), T_ACCENT);
     }
 }
 static void mo_tube(uint32_t t)
 {
+    const voice_t *v = fu_loudest();
+    uint32_t phase_a = v ? v->pa : t * 70000u, phase_b = v ? v->pb : t * 210000u;
     int32_t k, i, joins = sys.lvl[1] / 22;
     /* f19: three independent winding vessels, braided but never collapsed into a single mesh. */
     fu_wash(27, 120, 23, 33 + sys.lvl[3] / 12, fu_water_wash());
@@ -622,7 +637,7 @@ static void mo_tube(uint32_t t)
         for (i = 1; i <= 48; i++) {
             int32_t u = i * 138 / 48;
             int32_t x = (52 + u) << 4;
-            int32_t centre = ((101 + k * 25) << 4) + fu_sin((uint32_t)i * (uint32_t)wind * 0x05555555u + t * 70000u, (8 + k * 3) << 4);
+            int32_t centre = ((101 + k * 25) << 4) + fu_sin((uint32_t)i * (uint32_t)wind * 0x05555555u + phase_a + phase_b / (uint32_t)(k + 2), (8 + k * 3) << 4);
             int32_t half = 3 + (sys.lvl[3] * i * (48 - i) / (127 * 24)) + 2 * k;
             int32_t y0 = centre - (half << 4), y1 = centre + (half << 4);
             fu_line(px[0], py[0], x, y0, k == 1 ? T_MID : T_THEME);
@@ -630,7 +645,7 @@ static void mo_tube(uint32_t t)
             px[0] = x; py[0] = y0; px[1] = x; py[1] = y1;
         }
         {
-            uint32_t p = t * (uint32_t)(310000 + k * 170000);
+            uint32_t p = phase_b + phase_a * (uint32_t)(k + 1) / 3u;
             int32_t u = 24 + fu_sin(p, 24 * (64 + sys.lvl[2] / 2) / 128);
             int32_t x = (52 + u * 138 / 48) << 4;
             int32_t y = ((101 + k * 25) << 4) + fu_sin((uint32_t)u * (uint32_t)wind * 0x05555555u + t * 70000u, (8 + k * 3) << 4);
@@ -651,9 +666,10 @@ static void mo_mpulse(uint32_t t)
     const voice_t *v = fu_loudest();
     int32_t i, ppx = 0, ppy = 0, ring = v && v->ms[6] > 0;
     uint32_t pc = v ? v->pc : t * 400000u;
+    uint32_t phase_a = v ? v->pa : t * 190000u, phase_b = v ? v->pb : t * 330000u;
     /* f20: two unequal orbital chambers, pinched at a shared pulse well. */
     for (i = 0; i <= 112; i++) {
-        uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 112u);
+        uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 112u) + phase_a + phase_b / 4u;
         int32_t sn = fu_sin(th, 1 << 4);
         int32_t x = 120 * 16 + fu_sin(th, 90 << 4);
         int32_t y = 120 * 16 + fu_sin(th * 2u, 43 << 4) * 3 / 4 + fu_sin(th, 9 << 4);
@@ -663,14 +679,14 @@ static void mo_mpulse(uint32_t t)
     /* A second, offset current gives the orbit a living double contour. */
     ppx = ppy = 0;
     for (i = 0; i <= 112; i++) {
-        uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 112u) + 0x18000000u;
+        uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 112u) + 0x18000000u + phase_b + phase_a / 3u;
         int32_t x = 120 * 16 + fu_sin(th, 82 << 4);
         int32_t y = 120 * 16 + fu_sin(th * 2u, 37 << 4) * 3 / 4;
         if (i) fu_line(ppx, ppy, x, y, T_TINT);
         ppx = x; ppy = y;
     }
     {
-        uint32_t p2 = pc + (uint32_t)sys.lvl[3] * (0x80000000u / 127u);
+        uint32_t p2 = phase_b + (uint32_t)sys.lvl[3] * (0x80000000u / 127u) + pc / 5u;
         int32_t x1 = 120 * 16 + fu_sin(pc, 90 << 4), y1 = 120 * 16 + fu_sin(pc * 2u, 43 << 4) * 3 / 4;
         int32_t x2 = 120 * 16 + fu_sin(p2, 82 << 4), y2 = 120 * 16 + fu_sin(p2 * 2u, 37 << 4) * 3 / 4;
         fu_dot(x1 >> 4, y1 >> 4, 4, T_ACCENT);
@@ -684,12 +700,14 @@ static void mo_mpulse(uint32_t t)
 }
 static void mo_complex(uint32_t t)
 {
+    const voice_t *v = fu_loudest();
+    uint32_t phase_a = v ? v->pa : t * 400000u, phase_b = v ? v->pb : t * 290000u;
     int32_t k, i, g = 256 + sys.lvl[2] * 20, ratio = 1 + sys.lvl[0] / 24, m = sys.lvl[3] * 6 / 127;
     for (k = 0; k < 2; k++) {
         int32_t cx = k ? 158 : 82, ppx = 0, ppy = 0;
         fu_ellipse(cx << 4, 104 << 4, 68 << 4, 68 << 4, 48, T_THEME);
         for (i = 0; i <= 32; i++) {
-            uint32_t ph = (uint32_t)i * 0x08000000u * (uint32_t)(k ? ratio : 1) + t * 400000u;
+            uint32_t ph = (uint32_t)i * 0x08000000u * (uint32_t)(k ? ratio : 1) + (k ? phase_b : phase_a) + (k ? phase_a / 5u : phase_b / 7u);
             int32_t x = (cx - 48 + i * 96 / 32) << 4, y = (104 << 4) + (pf_sine(sine_at(ph), g) * (22 << 4) >> 15);
             if (i)
                 fu_line(ppx, ppy, x, y, k ? T_MID : T_ACCENT);
@@ -705,12 +723,12 @@ static void mo_complex(uint32_t t)
         fu_line(104 << 4, (y + 80) << 4, 109 << 4, (y + 77) << 4, T_MID);
     }
     for (k = 0; k < 7; k++) {                    /* the lens opens into seven tapered, living output leaves */
-        uint32_t th = 0x20000000u + (uint32_t)k * 0x0AAAAAAAu + t * 18000u;
+        uint32_t th = 0x20000000u + (uint32_t)k * 0x0AAAAAAAu + phase_a / 8u + phase_b / 11u;
         int32_t x = 120 * 16 + fu_cos(th, 92 << 4), y = 110 * 16 + fu_sin(th, 92 << 4) / 2 + (60 << 4);
         int32_t px = 120 << 4, py = 145 << 4, s;
         for (s = 1; s <= 6; s++) {
             int32_t u = s * 32767 / 6;
-            int32_t bend = fu_sin(t * 700000u + (uint32_t)k * 0x28000000u, 5 + sys.lvl[1] / 8);
+            int32_t bend = fu_sin(phase_b + (uint32_t)k * 0x28000000u + phase_a / 9u, 5 + sys.lvl[1] / 8);
             int32_t nx = (120 << 4) + (x - (120 << 4)) * u / 32767 + bend * s / 6;
             int32_t ny = (145 << 4) + (y - (145 << 4)) * u / 32767;
             fu_line(px, py, nx, ny, k == m ? T_ACCENT : T_TINT);
