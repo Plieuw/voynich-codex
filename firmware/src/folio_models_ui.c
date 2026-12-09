@@ -72,6 +72,16 @@ static void mo_phyllo(uint32_t t)
     }
     fu_wash(120, top - 8, 5 + lv / 32, 8 + lv / 40, fu_green_wash());
     fu_ellipse(120 << 4, (top - 8) << 4, (5 + lv / 32) << 4, (8 + lv / 40) << 4, 14, lv ? T_ACCENT : T_MID);
+    /* The f17v margin carries botanical glosses: a tall initial and uneven
+       ink lines, kept outside the living stem so the cone remains legible. */
+    for (k = 0; k < 4; k++) {
+        int32_t yy = 48 + k * 17;
+        int32_t len = 10 + ((sys.lvl[2] + k * 9 + (lv >> 3)) % 13);
+        fu_glyph(12, yy, (uint32_t)(k * 5u + 1u), T_MID);
+        fu_line(21 << 4, yy << 4, (21 + len) << 4, yy << 4, T_DIM);
+        if (k == 1 || k == 3)
+            fu_line(21 << 4, (yy + 5) << 4, (21 + len * 2 / 3) << 4, (yy + 5) << 4, T_DIM);
+    }
 }
 
 /* ROOT DISTORTION (f49r): a great tuber; its roots bend with CURVATURE, the upper and lower ones grow with
