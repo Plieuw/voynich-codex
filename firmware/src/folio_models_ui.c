@@ -839,7 +839,7 @@ static void fw_cascade(uint32_t t)
 }
 static void fw_formant(uint32_t t)
 {
-    int32_t x, j, ppx = 0, ppy = 0, pos = fi_k(0) * 4 * 256 / 127 + fu_sin(t * (uint32_t)(20000 + fi_k(2) * 6000), fi_k(2) * 2);
+    int32_t x, j, ppx = 0, ppy = 0, ppxb = 0, ppyb = 0, pos = fi_k(0) * 4 * 256 / 127 + fu_sin(t * (uint32_t)(20000 + fi_k(2) * 6000), fi_k(2) * 2);
     int32_t i0, fr, sz = 154 + fi_k(1) * 256 / 127, w = 40 - fi_k(3) / 4, hx[3];
     pos = clamp(pos, 0, 4 * 256 - 1);
     i0 = pos >> 8; fr = pos & 255;
@@ -859,9 +859,9 @@ static void fw_formant(uint32_t t)
         ytop += fu_sin(t * (180000u + (uint32_t)fi_k(2) * 9000u) + (uint32_t)x * 0x02000000u, 2 + fi_k(3) / 40);
         if (x > 20) {
             fu_line(ppx, ppy, x << 4, ytop << 4, T_THEME);
-            fu_line(ppx, (ppy + 92 * 16), x << 4, ybot << 4, T_THEME);
+            fu_line(ppxb, ppyb, x << 4, ybot << 4, T_THEME);
         }
-        ppx = x << 4; ppy = ytop << 4;
+        ppx = x << 4; ppy = ytop << 4; ppxb = x << 4; ppyb = ybot << 4;
     }
     for (j = 0; j < 3; j++) {
         int32_t rx = 8 + fi_k(3) / 18, ry = 10 + fi_k(1) / 24;
