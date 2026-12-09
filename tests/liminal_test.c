@@ -1795,6 +1795,22 @@ static void dsp_primitive_tests(void)
             check("ROOT CHAOS: 0.89 mutual FM remains positive and Nyquist-bounded",
                   root_lo > 0u && root_lo < 0x7FFFFFFFu && root_hi == 0x7FFFFFFFu);
         }
+        {
+            uint32_t target = 0x12345678u;
+            uint32_t phase = target + 0x40000000u;
+            uint32_t halfway = pr_phase_pull(phase, target, 16384u);
+            uint32_t near = pr_phase_pull(phase, target, 32766u);
+            uint32_t wrap_target = 0xF0000000u;
+            uint32_t wrap_phase = 0x10000000u;
+            check("DUAL PHASE sync: zero amount preserves phase",
+                  pr_phase_pull(phase, target, 0u) == phase);
+            check("DUAL PHASE sync: half amount pulls halfway around the phase circle",
+                  halfway == target + 0x20000000u);
+            check("DUAL PHASE sync: maximum amount nearly aligns B to A",
+                  near == target + 0x00010000u);
+            check("DUAL PHASE sync: pull remains correct across phase wrap",
+                  pr_phase_pull(wrap_phase, wrap_target, 16384u) == 0u);
+        }
     }
 }
 
