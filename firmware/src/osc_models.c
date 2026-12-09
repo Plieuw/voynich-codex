@@ -533,9 +533,18 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             cp = cn;
             cn = clamp(t, -32767, 32767);
         }
-        y = (pf_sine(clamp(g[0], -32767, 32767), o->q[0]) + pf_sine(clamp(g[1] * 2, -32767, 32767), o->q[0]) +
-             pf_sine(clamp(g[2] * 3, -32767, 32767), o->q[0])) / 3;
-        y = pf_sine(y, o->q[1]);                 /* and the sum folded again */
+        {
+            int32_t a = pf_sine(clamp(g[0], -32767, 32767), o->q[0]);
+            int32_t b = pf_sine(clamp(g[1] * 2, -32767, 32767), o->q[0]);
+            int32_t c = pf_sine(clamp(g[2] * 3, -32767, 32767), o->q[0]);
+            int32_t additive = (a + b + c) / 3;
+            int32_t ab = pf_serge_cross(a, b, o->q[0]);
+            int32_t bc = pf_serge_cross(b, c, o->q[0]);
+            int32_t linked = (ab + bc) >> 1;
+            int32_t matrix = (o->q[0] - 256) * 10;
+            y = additive + ((linked - additive) * matrix >> 15);
+        }
+        y = pf_sine(y, o->q[1]);                 /* K4 refolds the additive-to-multiplicative group matrix */
         v->pa += cinc;
         break;
     }
