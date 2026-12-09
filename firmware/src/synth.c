@@ -585,6 +585,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         }
         c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i);   /* (ORGANISM's
                                                   * feedback in the frequency) */
+        xmod_capture(v, i, c);                 /* every folio can feed the next CROSS-MOD voice */
         if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
             int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
             f = clamp(f, -32767, 32767);
@@ -816,6 +817,7 @@ static void synth_kill(void)                     /* (tests) silence at once */
     filter_reset();
     for (j = 0; j < CTL; j++)
         xbus[j] = 0;
+    xmod_clear();
     herb_n = herb_w = 0;                         /* (HERBARIUM's sequence: empty again) */
     for (j = 0; j < 4u; j++) {                   /* (the LFOs from the start: runs repeat) */
         lfo_ph[j] = 0;
@@ -836,6 +838,7 @@ static void synth_render(int32_t *out, uint32_t n)
     synth_settle();
     for (i = 0; i < n; i++)
         l[i] = r[i] = 0;
+    xmod_prepare(n);                           /* clear this block's per-voice send field */
     {   /* the CPU guard lowered the voices: the oldest over the limit let go, quickly */
         uint32_t busy = 0;
         for (k = 0; k < NVOICE; k++)
@@ -875,8 +878,9 @@ static void synth_render(int32_t *out, uint32_t n)
             r[i] += c1_r[i];
         }
     }
-    for (i = 0; i < n; i++)                      /* (the voices' sum for the next block: CROSS-MOD, CROSS FOLD) */
+    for (i = 0; i < n; i++)                      /* (the voices' sum for the next block: CROSS FOLD) */
         xbus[i] = clamp((l[i] + r[i]) >> 2, -32767, 32767);
+    xmod_advance();                              /* publish this block only after both cores have finished */
     filter_collective(l, r, n);                  /* (COLLECTIVE RESONANCE: the shared field, core 0) */
     fx_block(l, r, n);                           /* the FX (core 0, after both cores' voices) */
     {
