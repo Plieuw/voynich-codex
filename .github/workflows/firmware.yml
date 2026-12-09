@@ -102,24 +102,18 @@ jobs:
           grep -E "^  (ok|FAIL) |^package" ble-runtime-log.txt | sed 's/^/::notice title=BLE runtime build::/' || true
           cp build/voynich-codex.fwsc build/voynich-codex-ble.fwsc     # (the ordinary build below writes voynich-codex.fwsc again)
 
-      - name: Build
+      - name: Prepare BLE package for tests
         shell: bash
         run: |
-          set -o pipefail
-          report() {   # a failed build's last lines as an annotation on the run's page
-            tail -n 25 build-log.txt | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' > build-tail.txt
-            echo "::error title=build failed::$(cat build-tail.txt)"
-            exit 1
-          }
+          set -e
+          # The runtime BLE build above is the only firmware image we produce.
+          # Tests expect this canonical package path; it is an alias of the BLE .fwsc.
+          cp build/voynich-codex-ble.fwsc build/voynich-codex.fwsc
           if [ -n "${{ steps.ver.outputs.release }}" ]; then
-            ./build.sh --release "${{ steps.ver.outputs.release }}" 2>&1 | tee build-log.txt || report
-            cp "build/voynich-codex-${{ steps.ver.outputs.release }}.fwsc" build/voynich-codex.fwsc
-            cp build/voynich-codex-ble.fwsc "build/release-${{ steps.ver.outputs.release }}/voynich-codex-ble.fwsc"   # (the BLE build too)
-            (cd "build/release-${{ steps.ver.outputs.release }}" && sha256sum voynich-codex-ble.fwsc >> SHA256SUMS)
-          else
-            FELUCCA_VERSION="${{ steps.ver.outputs.label }}" ./build.sh 2>&1 | tee build-log.txt || report
+            mkdir -p "build/release-${{ steps.ver.outputs.release }}"
+            cp build/voynich-codex-ble.fwsc "build/release-${{ steps.ver.outputs.release }}/voynich-codex-ble.fwsc"
+            (cd "build/release-${{ steps.ver.outputs.release }}" && sha256sum voynich-codex-ble.fwsc > SHA256SUMS)
           fi
-          grep -E "^  (ok|FAIL) " build-log.txt | sed 's/^/::notice title=build check::/' || true
 
       - name: Tests
         run: sh tests/run_tests.sh
@@ -166,23 +160,20 @@ jobs:
           path: build/ui-gallery/
           if-no-files-found: error
 
-      - name: Installer site
+      - name: BLE installer site
         env:
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        # the latest full release (pre-releases are skipped by releases/latest); none yet: own files only
         run: |
           set -e
           if [ -n "${{ steps.ver.outputs.release }}" ] && [ "${{ github.event.inputs.tested }}" = "true" ]; then
-            python3 web/make_site.py build/voynich-codex.fwsc "${{ steps.ver.outputs.label }}" site
+            python3 web/make_site.py build/voynich-codex-ble.fwsc "${{ steps.ver.outputs.label }}-BLE" site
           else
             api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/latest"
             tag=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$api" 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin).get('tag_name',''))" 2>/dev/null || true)
-            if [ -n "$tag" ] && curl -fsSL -o build/latest-release.fwsc "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/voynich-codex.fwsc"; then
-              echo "install page: the latest release, $tag"
-              python3 web/make_site.py build/latest-release.fwsc "$tag" site
+            if [ -n "$tag" ] && curl -fsSL -o build/latest-release-ble.fwsc "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/voynich-codex-ble.fwsc"; then
+              python3 web/make_site.py build/latest-release-ble.fwsc "$tag-BLE" site
             else
-              echo "install page: no full release yet (own files only)"
               python3 web/make_site.py - none site
             fi
           fi
@@ -193,18 +184,7 @@ jobs:
         with:
           path: site
 
-      - name: Firmware file
-        uses: actions/upload-artifact@v4
-        with:
-          name: voynich-codex-${{ steps.ver.outputs.label }}
-          path: |
-            build/voynich-codex.fwsc
-            build/felucca.bin
-            build/felucca.sym
-            build/felucca.dis
-            build/felucca.elf
-
-      - name: "BLE firmware file (experimental: the radio is unproven on an FM-1)"
+      - name: BLE firmware file
         uses: actions/upload-artifact@v4
         with:
           name: voynich-codex-ble-${{ steps.ver.outputs.label }}
@@ -246,16 +226,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tar -czf release/LICENSES.tar.gz -C release LICENSES
           TAG="${GITHUB_REF_NAME}"
           [ -n "${{ github.event.inputs.release }}" ] && TAG="v${{ github.event.inputs.release }}"
-          if [ "${{ github.event.inputs.tested }}" = "true" ]; then
-            PRE=""
-            NOTES="Install: open https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/ in Chrome or Edge, connect the FM-1 by USB and press Install. Or: python3 tools/fm1_install.py voynich-codex.fwsc"
-          else
-            PRE="--prerelease"
-            NOTES="Not yet run on an FM-1. Try it on one FM-1 with an FM-1 Transporter at hand (install page: A VOYNICH CODEX file of your own). Or: python3 tools/fm1_install.py voynich-codex.fwsc"
-          fi
+          PRE="--prerelease"
+          NOTES="BLE-only experimental firmware. Not yet confirmed on FM-1 hardware. File: voynich-codex-ble.fwsc"
           gh release create "$TAG" $(find release -maxdepth 1 -type f) --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            $PRE --title "VOYNICH CODEX $TAG" \
+            $PRE --title "VOYNICH CODEX BLE $TAG" \
             --notes "$NOTES"
