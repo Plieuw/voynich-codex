@@ -342,8 +342,11 @@ static void mo_zodiac(uint32_t t)
 
 static void mo_vector(uint32_t t)
 {
+    const voice_t *v = fu_loudest();
     int32_t row, i, g = 2 + sys.lvl[1] / 24, ratio = 1 + sys.lvl[0] / 32;
-    uint32_t mot = t * (uint32_t)(50000 + sys.lvl[3] * 6000);
+    uint32_t phase_a = v ? v->pa : t * 50000u;
+    uint32_t phase_b = v ? v->pb : t * 310000u;
+    uint32_t mot = phase_a + (phase_b >> 2) + t * (uint32_t)(50000 + sys.lvl[3] * 6000);
     for (row = 0; row < 11; row++) {
         int32_t ppx = 0, ppy = 0, y0 = 30 + row * 18;
         int32_t span = 34 + row * 17;
@@ -357,9 +360,9 @@ static void mo_vector(uint32_t t)
         }
     }
     {
-        uint32_t p = t * 600000u;
+        uint32_t p = phase_a + (phase_b >> 1) + t * 600000u;
         int32_t w = 30 + sys.lvl[2] * 70 / 127;
-        int32_t x = 120 * 16 + fu_sin(p, w << 4), y = 120 * 16 + fu_sin(p * (uint32_t)ratio + 0x40000000u, w << 4);
+        int32_t x = 120 * 16 + fu_sin(p, w << 4), y = 120 * 16 + fu_sin((p * (uint32_t)ratio) + phase_b + 0x40000000u, w << 4);
         fu_ellipse(x, y, 7 << 4, 7 << 4, 14, T_ACCENT);
         fu_dot(x >> 4, y >> 4, 2 + fu_lvl(fu_loudest()) / 80, T_ACCENT);
     }
@@ -519,22 +522,28 @@ static void mo_modal(uint32_t t)
 
 /* FRACTAL PHASE (f86v): circles in circles, DEPTH the levels, SCALE the step between them, AMOUNT how far each
  * pushes its children out of round, EVOLVE their slow turning */
-static void fu_fractal(int32_t cx, int32_t cy, int32_t r, int32_t lvl, uint32_t rot, uint32_t t)
+static void fu_fractal(int32_t cx, int32_t cy, int32_t r, int32_t lvl, uint32_t rot, uint32_t bend, uint32_t t)
 {
     int32_t k, sc = sys.lvl[3] < 43 ? 128 : sys.lvl[3] < 86 ? 158 : 85;   /* (the children's radius x 1/256) */
-    fu_ellipse(cx, cy, r + fu_sin(rot * 3u, r * sys.lvl[1] / 512), r, r > 160 ? 28 : 14, lvl ? T_THEME : T_MID);
+    uint32_t local = rot + (bend >> 2);
+    fu_ellipse(cx, cy, r + fu_sin(local * 3u, r * sys.lvl[1] / 512), r, r > 160 ? 28 : 14, lvl ? T_THEME : T_MID);
     if (lvl <= 0 || r < 48)
         return;
     for (k = 0; k < 6; k++) {
-        uint32_t a = (uint32_t)k * 0x2AAAAAAAu + rot;
+        uint32_t a = (uint32_t)k * 0x2AAAAAAAu + local;
         int32_t rr = r * sc >> 8;
-        fu_fractal(cx + fu_cos(a, r - rr / 2), cy + fu_sin(a, r - rr / 2), rr / 2, lvl - 1, rot * 2u + t * 1000u, t);
+        uint32_t next_bend = bend * 3u + (uint32_t)k * 0x071C71C7u;
+        fu_fractal(cx + fu_cos(a, r - rr / 2), cy + fu_sin(a, r - rr / 2),
+                   rr / 2, lvl - 1, rot * 2u + (bend >> 3) + t * 1000u, next_bend, t);
     }
 }
 static void mo_fractal(uint32_t t)
 {
+    const voice_t *v = fu_loudest();
     int32_t depth = 1 + sys.lvl[0] * 2 / 127;
-    fu_fractal(120 << 4, 120 << 4, 96 << 4, depth, t * (uint32_t)(20000 + sys.lvl[2] * 3000), t);
+    uint32_t phase_a = v ? v->pa : t * (uint32_t)(20000 + sys.lvl[2] * 3000);
+    uint32_t phase_b = v ? v->pb : t * 170000u;
+    fu_fractal(120 << 4, 120 << 4, 96 << 4, depth, phase_a, phase_b, t);
     fu_voice_dots(120 << 4, 120 << 4, 104 << 4, t);
 }
 
