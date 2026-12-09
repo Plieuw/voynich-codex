@@ -86,6 +86,17 @@ static inline int32_t pf_serge_cross_adaa(int32_t carrier, int32_t modulator, in
     int32_t shaped = pf_sine_adaa(modulator, x0p, g);
     return clamp((carrier * shaped) >> 15, -32767, 32767);
 }
+/* Pull one phase orbit toward another on the circular phase domain.
+ * amount is Q15: 0 leaves it alone, 32767 almost hard-syncs to target.
+ * Unsigned subtraction intentionally measures the forward modular arc. */
+static inline uint32_t pr_phase_pull(uint32_t phase, uint32_t target, uint32_t amount)
+{
+    uint32_t delta = phase - target;
+    if (amount > 32767u)
+        amount = 32767u;
+    return phase - (uint32_t)(((uint64_t)delta * amount) >> 15);
+}
+
 /* Signed audio-rate FM step. Q15 modulator and depth; keep the phase increment inside Nyquist
  * instead of allowing an unsigned addition to wrap when the positive excursion is large. */
 static inline uint32_t pr_fm_step(uint32_t base, int32_t modulator, int32_t depth)
