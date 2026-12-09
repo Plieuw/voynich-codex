@@ -842,33 +842,38 @@ static void fw_formant(uint32_t t)
     int32_t x, j, ppx = 0, ppy = 0, pos = fi_k(0) * 4 * 256 / 127 + fu_sin(t * (uint32_t)(20000 + fi_k(2) * 6000), fi_k(2) * 2);
     int32_t i0, fr, sz = 154 + fi_k(1) * 256 / 127, w = 40 - fi_k(3) / 4, hx[3];
     pos = clamp(pos, 0, 4 * 256 - 1);
-    i0 = pos >> 8;
-    fr = pos & 255;
+    i0 = pos >> 8; fr = pos & 255;
     for (j = 0; j < 3; j++) {
         int32_t hz = VOWEL[i0][j] + ((VOWEL[i0 + 1 < 5 ? i0 + 1 : 4][j] - VOWEL[i0][j]) * fr >> 8);
-        hx[j] = 20 + clamp(hz * sz / 256, 100, 4800) * 200 / 4800;   /* (where along the shape) */
+        hx[j] = 28 + clamp(hz * sz / 256, 100, 4800) * 184 / 4800;
     }
-    for (x = 20; x <= 220; x += 4) {             /* the shape: three bulges */
-        int32_t y = 170, d;
+    /* f76r: a single vocal vessel with three resonant chambers, not a plotted spectrum. */
+    for (x = 20; x <= 220; x += 4) {
+        int32_t ytop = 78, ybot = 170, d, swell = 0;
         for (j = 0; j < 3; j++) {
-            d = x - hx[j];
-            if (d < 0)
-                d = -d;
-            if (d < w)
-                y -= (110 - j * 30) * (w - d) * (w - d) / (w * w);
+            d = x - hx[j]; if (d < 0) d = -d;
+            if (d < w) swell += (24 - j * 5) * (w - d) * (w - d) / (w * w);
         }
-        if (x > 20)
-            fu_line(ppx, ppy, x << 4, y << 4, T_ACCENT);
-        ppx = x << 4;
-        ppy = y << 4;
+        ytop += swell;
+        ybot -= swell / 3;
+        ytop += fu_sin(t * (180000u + (uint32_t)fi_k(2) * 9000u) + (uint32_t)x * 0x02000000u, 2 + fi_k(3) / 40);
+        if (x > 20) {
+            fu_line(ppx, ppy, x << 4, ytop << 4, T_THEME);
+            fu_line(ppx, (ppy + 92 * 16), x << 4, ybot << 4, T_THEME);
+        }
+        ppx = x << 4; ppy = ytop << 4;
     }
-    fu_line(20 << 4, 170 << 4, 220 << 4, 170 << 4, T_THEME);
-    for (j = 0; j < 3; j++)
-        fu_ellipse(hx[j] << 4, (176 + 8) << 4, 4 << 4, 4 << 4, 10, T_MID);
-    fu_voice_dots(120 << 4, 200 << 4, 20 << 4, t);
+    for (j = 0; j < 3; j++) {
+        int32_t rx = 8 + fi_k(3) / 18, ry = 10 + fi_k(1) / 24;
+        fu_ellipse(hx[j] << 4, (124 + j * 4) << 4, rx << 4, ry << 4, 20, T_MID);
+        fu_ellipse(hx[j] << 4, (124 + j * 4) << 4, (rx / 2 + 1) << 4, (ry / 2 + 1) << 4, 14, T_ACCENT);
+        fu_line(hx[j] << 4, 146 << 4, hx[j] << 4, 164 << 4, T_TINT);
+    }
+    /* The throat narrows toward the mouth; its opening follows the selected vowel. */
+    fu_ellipse(120 << 4, 70 << 4, (10 + fi_k(0) / 9) << 4, 7 << 4, 20, T_ACCENT);
+    fu_line(120 << 4, 77 << 4, 120 << 4, 96 << 4, T_MID);
+    fu_voice_dots(120 << 4, 202 << 4, 18 << 4, t);
 }
-/* COLLECTIVE (f84r): one great pool, a figure for each voice, each with the rings of its resonance; the rings reach
- * each other with COUPLING, MIX the water's level */
 static void fw_collective(uint32_t t)
 {
     int32_t k, lvl = 120 - fi_k(3) / 6, R = 3 + fi_k(1) / 16;
