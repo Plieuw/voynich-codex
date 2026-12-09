@@ -342,6 +342,13 @@ static void mo_zodiac(uint32_t t)
         int32_t x = 120 + fu_cos(th, 108 << 4) / 16, y = 120 + fu_sin(th, 108 << 4) / 16;
         fu_line(x << 4, y << 4, (x + (i & 1u ? 5 : -5)) << 4, (y - 3) << 4, T_TINT);
     }
+    /* f71r: the wheel's marginal list is arranged in six short entries. */
+    for (i = 0; i < 3u; i++) {
+        int32_t yy = 26 + (int32_t)i * 15, len = 10 + ((sys.lvl[0] / 5 + i * 7) % 14);
+        fu_glyph(12, yy, i * 9u + 16u, T_MID);
+        fu_line(22 << 4, yy << 4, (22 + len) << 4, yy << 4, T_DIM);
+        fu_line(22 << 4, (yy + 5) << 4, (22 + len / 2) << 4, (yy + 5) << 4, T_DIM);
+    }
     (void)t;
 }
 
@@ -401,6 +408,12 @@ static void mo_hfold(uint32_t t)
         ppy = y;
     }
     fu_ellipse(120 << 4, 120 << 4, 10 << 4, 10 << 4, 16, T_ACCENT);
+    /* f57v: the harmonic petals carry a small indexed manuscript gloss. */
+    for (n = 0; n < 3; n++) {
+        int32_t yy = 24 + n * 14, len = 10 + ((sys.lvl[1] / 5 + n * 8) % 15);
+        fu_glyph(218, yy, (uint32_t)(n * 7u + 13u), T_MID);
+        fu_line((218 - len) << 4, yy << 4, 216 << 4, yy << 4, T_DIM);
+    }
     /* the central rosette receives tiny rubric strokes between petals */
     for (i = 0; i < 8; i++) {
         uint32_t th = (uint32_t)i * 0x20000000u + 0x10000000u;
