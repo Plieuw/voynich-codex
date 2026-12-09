@@ -47,7 +47,51 @@
 
 #define TUBE_LEN 1024u
 static int16_t tube_mem[NVOICE][3][TUBE_LEN] __attribute__((section(".pool"), aligned(4)));
-static int32_t xbus[CTL];                        /* the last block's sound, mono (ROSETTA CROSS-MOD's modulator) */
+static int32_t xbus[CTL];                        /* the last block's sound, mono (CROSS FOLD) */
+
+/* A two-buffer, one-block-delayed voice field. Each voice publishes its raw
+ * oscillator output; CROSS-MOD reads a neighbouring voice from the immutable
+ * previous block. Unique voice slots make writes safe across the two cores. */
+static int16_t xmod_history[2][NVOICE][CTL];
+static uint8_t xmod_read;
+
+static void xmod_prepare(uint32_t n)
+{
+    uint32_t v, i;
+    uint8_t write = (uint8_t)(xmod_read ^ 1u);
+    for (v = 0; v < NVOICE; v++)
+        for (i = 0; i < n; i++)
+            xmod_history[write][v][i] = 0;
+}
+
+static void xmod_capture(const voice_t *v, uint32_t i, int32_t sample)
+{
+    uint32_t index = (uint32_t)(v - voice);
+    if (index < NVOICE && i < CTL)
+        xmod_history[xmod_read ^ 1u][index][i] = (int16_t)clamp(sample, -32767, 32767);
+}
+
+static inline int32_t xmod_neighbour(const voice_t *v, uint32_t i, uint32_t offset)
+{
+    uint32_t index = (uint32_t)(v - voice);
+    uint32_t peer = (index + offset) % NVOICE;
+    return i < CTL ? xmod_history[xmod_read][peer][i] : 0;
+}
+
+static void xmod_advance(void)
+{
+    xmod_read ^= 1u;
+}
+
+static void xmod_clear(void)
+{
+    uint32_t b, v, i;
+    for (b = 0; b < 2u; b++)
+        for (v = 0; v < NVOICE; v++)
+            for (i = 0; i < CTL; i++)
+                xmod_history[b][v][i] = 0;
+    xmod_read = 0;
+}
 
 /* ratio for semitones -24 .. +36, Q12 (from the note table: exact equal temperament) */
 static inline uint32_t mo_ratio(int32_t semi)
@@ -205,10 +249,11 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         break;
     }
     case OSC_XMOD:
-        o->q[0] = k1 * 200;
-        o->q[1] = k2 * 160;
-        *pan = 16384 + ((int32_t)(v - voice) * 2 % 5 - 2) * k3 * 60;   /* SPREAD: the voices across the field */
-        o->q[2] = 3000 + k4 * 230;
+        o->q[0] = k1 * 200;                    /* CROSS-PM: peer oscillator into this voice's phase */
+        o->q[1] = k2 * 160;                    /* FEEDBACK: this voice's own previous output */
+        o->u[0] = 1u + (uint32_t)k3 * (NVOICE - 1u) / 127u; /* SPREAD: which neighbour in the voice ring */
+        o->q[2] = 3000 + k4 * 230;             /* TONE: smooth the resulting phase network */
+        *pan = mo_pan(v);
         break;
     case OSC_MODAL: {
         uint32_t n;
@@ -485,7 +530,8 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         break;
     }
     case OSC_XMOD: {
-        int32_t pm = (xbus[i] * o->q[0] >> 15) + (v->ms[0] * o->q[1] >> 15);
+        int32_t peer = xmod_neighbour(v, i, o->u[0]);
+        int32_t pm = (peer * o->q[0] >> 15) + (v->ms[0] * o->q[1] >> 15);
         y = sine_at(v->pa + (uint32_t)pm * 0x4000u);
         v->ms[0] = y;
         v->ms[1] = mo_smooth_q15(v->ms[1], y, o->q[2]);
