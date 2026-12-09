@@ -600,11 +600,25 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     }
     case OSC_FRACTAL: {
         uint32_t ph = v->pa, k, sc = 256;
-        for (k = 0; k < o->u[0]; k++) {          /* each level bends the phase by a sine of itself, scaled */
-            ph += (uint32_t)(sine_at((uint32_t)(((uint64_t)ph * sc) >> 8)) * o->q[0]) * 2u;
+        int32_t previous = sine_at(v->pa), sum = 0;
+        for (k = 0; k < o->u[0]; k++) {
+            /* Exact Q8 phase scaling without a 64-bit multiply; phase wraps naturally. */
+            uint32_t scaled = ph * (sc >> 8) +
+                             (ph >> 8) * (sc & 255u) +
+                             (((ph & 255u) * (sc & 255u)) >> 8);
+            int32_t orbit = sine_at(scaled);
+            int32_t folded = pf_sine(orbit + (previous >> 2), 256 + (o->q[0] >> 3));
+            int32_t partner = sine_at(ph + (uint32_t)(previous * 0x4000));
+            int32_t linked = pf_serge_cross(folded, partner, 256 + (o->q[0] >> 2));
+            int32_t mix = clamp(o->q[0] * 2, 0, 32767);
+            int32_t level = folded + ((linked - folded) * mix >> 15);
+            sum += level;
+            /* Each level feeds both the next phase bend and its wave multiplication. */
+            ph += (uint32_t)(level * o->q[0]) * 2u;
+            previous = level;
             sc = sc * (uint32_t)o->q[1] >> 8;
         }
-        y = sine_at(ph);
+        y = mo_div_small(sum, o->u[0]);
         v->pa += cinc;
         break;
     }
