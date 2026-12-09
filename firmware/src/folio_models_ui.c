@@ -601,11 +601,11 @@ static void mo_complex(uint32_t t)
 {
     int32_t k, i, g = 256 + sys.lvl[2] * 20, ratio = 1 + sys.lvl[0] / 24, m = sys.lvl[3] * 6 / 127;
     for (k = 0; k < 2; k++) {
-        int32_t cx = k ? 150 : 90, ppx = 0, ppy = 0;
-        fu_ellipse(cx << 4, 104 << 4, 54 << 4, 54 << 4, 40, T_THEME);
+        int32_t cx = k ? 158 : 82, ppx = 0, ppy = 0;
+        fu_ellipse(cx << 4, 104 << 4, 68 << 4, 68 << 4, 48, T_THEME);
         for (i = 0; i <= 32; i++) {
             uint32_t ph = (uint32_t)i * 0x08000000u * (uint32_t)(k ? ratio : 1) + t * 400000u;
-            int32_t x = (cx - 36 + i * 72 / 32) << 4, y = (104 << 4) + (pf_sine(sine_at(ph), g) * (16 << 4) >> 15);
+            int32_t x = (cx - 48 + i * 96 / 32) << 4, y = (104 << 4) + (pf_sine(sine_at(ph), g) * (22 << 4) >> 15);
             if (i)
                 fu_line(ppx, ppy, x, y, k ? T_MID : T_ACCENT);
             ppx = x;
@@ -622,7 +622,8 @@ static void mo_complex(uint32_t t)
     for (k = 0; k < 7; k++) {                    /* the seven outputs */
         uint32_t th = 0x20000000u + (uint32_t)k * 0x0AAAAAAAu;
         int32_t x = 120 * 16 + fu_cos(th, 92 << 4), y = 110 * 16 + fu_sin(th, 92 << 4) / 2 + (60 << 4);
-        fu_ellipse(x, y, 6 << 4, 6 << 4, 12, k == m ? T_ACCENT : T_TINT);
+        fu_line(120 << 4, 145 << 4, x, y, T_TINT);  /* the lens fans into seven distinct outputs */
+        fu_ellipse(x, y, 7 << 4, 7 << 4, 16, k == m ? T_ACCENT : T_TINT);
         if (k == m)
             fu_dot(x >> 4, y >> 4, 2, T_ACCENT);
     }
