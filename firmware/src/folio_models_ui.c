@@ -145,7 +145,7 @@ static void mo_cheby(uint32_t t)
     }
 }
 
-/* ROOT CHAOS (f49r): two roots twisting round each other as the two oscillators drive each other; COUPLING draws
+/* ROOT CHAOS (f49v): two roots twisting round each other as the two oscillators drive each other; COUPLING draws
  * them together, RATIO their twist, FEEDBACK makes them knot, TAME smooths them */
 static void mo_rchaos(uint32_t t)
 {
@@ -238,7 +238,7 @@ static void mo_orbfm(uint32_t t)
     fu_voice_dots(120 << 4, 120 << 4, 100 << 4, t);
 }
 
-/* ZODIAC RINGMOD (f70v): the wheel of twelve, its eight figures the ratios stepped through (the one sounding lit,
+/* ZODIAC RINGMOD (f71r): the wheel of twelve, its eight figures the ratios stepped through (the one sounding lit,
  * as the synth counts); SCALE moves them off the even ring, RING .. AM the centre, SIDEBAND a needle up or down */
 static void mo_zodiac(uint32_t t)
 {
@@ -432,7 +432,7 @@ static void mo_fractal(uint32_t t)
     fu_voice_dots(120 << 4, 120 << 4, 104 << 4, t);
 }
 
-/* HYDROPHONE (f75r): a pool, its water: PRESSURE the bubbles rising, RESONANCE the rings on the surface, FLUID how it
+/* HYDROPHONE (f76v): a pool, its water: PRESSURE the bubbles rising, RESONANCE the rings on the surface, FLUID how it
  * moves, COUPLING the tube to a second pool; the figures in it the voices */
 static void mo_hydro(uint32_t t)
 {
@@ -499,7 +499,7 @@ static void mo_tube(uint32_t t)
     fu_voice_dots(30 << 4, 120 << 4, 12 << 4, t);
 }
 
-/* MERIDIAN PULSE (f78r): a figure of eight; two lights travel its loops (the orbit as the synth runs it); where they
+/* MERIDIAN PULSE (f68v3): a figure of eight; two lights travel its loops (the orbit as the synth runs it); where they
  * cross the middle a pulse flashes and rings out (RESONANCE: the rings), PULSE its strength, PHASE the second light */
 static void mo_mpulse(uint32_t t)
 {
@@ -642,7 +642,7 @@ static void fw_living(uint32_t t)
             fu_water(x + 2, x + 12, 206 - (int32_t)(t / 40u % 30u), 1, 900000u, t, T_ACCENT);
     }
 }
-/* PIPE (f82v): two pipes, their lengths the TUNE (a fifth apart), joined at crossings (COUPLING), drops running and
+/* PIPE (f79r): two pipes, their lengths the TUNE (a fifth apart), joined at crossings (COUPLING), drops running and
  * coming back (FEEDBACK), darker with DAMP */
 static void fw_pipe(uint32_t t)
 {
@@ -665,7 +665,7 @@ static void fw_pipe(uint32_t t)
     }
     fu_voice_dots(120 << 4, 200 << 4, 16 << 4, t);
 }
-/* CASCADE (f79r): four reservoirs stepping down; how many run the ORDER, each one's water level its cutoff
+/* CASCADE (f76v): four reservoirs stepping down; how many run the ORDER, each one's water level its cutoff
  * (SPREAD sets them apart), ENV raises the water with the voices */
 static void fw_cascade(uint32_t t)
 {
@@ -687,7 +687,7 @@ static void fw_cascade(uint32_t t)
         }
     }
 }
-/* FORMANT (f76v): a curved organic shape, its three bulges the formants (where VOWEL and SIZE put them), MOTION
+/* FORMANT (f75v): a curved organic shape, its three bulges the formants (where VOWEL and SIZE put them), MOTION
  * makes them wander, Q how sharp; a figure in it */
 static void fw_formant(uint32_t t)
 {
@@ -757,7 +757,7 @@ static void filt_scene(uint32_t t)
     }
     }
 }
-/* ORGANISM: a body; two hearts (the oscillators), two basins (filters A and B) joined to them; the vessel back from
+/* ORGANISM (f84r): a body; two hearts (the oscillators), two basins (filters A and B) joined to them; the vessel back from
  * the basins to the hearts is FEEDBACK, the hearts' pulse reaching into basin B is VCM, the bridge between the basins
  * CROSS, B's ripples its HARMONIC */
 static void mod_organ(uint32_t t)
