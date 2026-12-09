@@ -348,12 +348,9 @@ static inline int32_t mo_div_small(int32_t value, uint32_t divisor)
 static inline int32_t mo_svf(int32_t *lo, int32_t *bp, int32_t x, int32_t f, int32_t q)
 {
     int32_t hp;
-    /* The resonator states may reach +/- 2^20. At the upper f settings,
-       f * (bp >> 2) can exceed signed 32-bit even though the Q-scaled
-       result is safely bounded. Keep both integrator products wide. */
-    *lo = clamp(*lo + (int32_t)(((int64_t)f * (*bp >> 2)) >> 13), -(1 << 20), 1 << 20);
+    *lo = clamp(*lo + (f * (*bp >> 2) >> 13), -(1 << 20), 1 << 20);
     hp = x - *lo - (int32_t)((int64_t)q * *bp >> 15);
-    *bp = clamp(*bp + (int32_t)(((int64_t)f * hp) >> 15), -(1 << 20), 1 << 20);
+    *bp = clamp(*bp + (int32_t)((int64_t)f * hp >> 15), -(1 << 20), 1 << 20);
     return *bp;
 }
 static inline int32_t tube_rd(const int16_t *m, uint32_t w, uint32_t dq8)
@@ -597,12 +594,8 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t noise = (int32_t)(lcg(&v->rnd) >> 17) - 16384, src, r1, r2;
         v->ms[4] += (noise - v->ms[4]) >> 3;     /* (breath: a soft noise) */
         src = ((v->ms[4] * 2 + (sine_at(v->pa) >> 2)) * o->q[2]) >> 15;
-        r1 = mo_svf(&v->ms[0], &v->ms[1],
-                     (int32_t)(((int64_t)(src + (int32_t)((int64_t)v->ms[3] * o->q[4] >> 15)) * o->q[3]) >> 14),
-                     o->q[0], o->q[3]);
-        r2 = mo_svf(&v->ms[2], &v->ms[3],
-                     (int32_t)(((int64_t)(src + (int32_t)((int64_t)v->ms[1] * o->q[4] >> 15)) * o->q[3]) >> 14),
-                     o->q[1], o->q[3]);
+        r1 = mo_svf(&v->ms[0], &v->ms[1], (src + (v->ms[3] * o->q[4] >> 15)) * o->q[3] >> 14, o->q[0], o->q[3]);
+        r2 = mo_svf(&v->ms[2], &v->ms[3], (src + (v->ms[1] * o->q[4] >> 15)) * o->q[3] >> 14, o->q[1], o->q[3]);
         y = clamp((r1 + r2) * 3 / 2, -32767, 32767);
         v->pa += cinc;
         break;
