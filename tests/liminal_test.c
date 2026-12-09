@@ -1789,6 +1789,12 @@ static void dsp_primitive_tests(void)
         check("OSC FM: signed A-to-B modulation stays inside the phase-increment range", fm_bounded);
         check("OSC FM: positive and negative modulation move in opposite directions", fm_direction);
         check("OSC FM: positive extreme clamps instead of wrapping", pr_fm_step(0x7FFFFFFFu, 32767, 32766) == 0x7FFFFFFFu);
+        {
+            uint32_t root_lo = pr_fm_step(0x7FFFFFFFu, -32767, 58420);
+            uint32_t root_hi = pr_fm_step(0x7FFFFFFFu, 32767, 58420);
+            check("ROOT CHAOS: 0.89 mutual FM remains positive and Nyquist-bounded",
+                  root_lo > 0u && root_lo < 0x7FFFFFFFu && root_hi == 0x7FFFFFFFu);
+        }
     }
 }
 
