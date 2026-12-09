@@ -456,9 +456,6 @@ static void folio_herbarium(uint32_t t)
             n++;
         }
     }
-    /* quiet margin script (top strip, away from the plant) */
-    fu_script_line(8, 12, 100, 0xA11u + (uint32_t)sys.character * 13u, T_DIM);
-    fu_script_line(140, 12, 90, 0xB22u + (uint32_t)sys.character * 17u, T_DIM);
 }
 
 /* ---------------------------------------------------------------- ASTRA --- */
@@ -519,9 +516,6 @@ static void folio_astra(uint32_t t)
         sz = 2 + (vo->env >> 16) * 3 / 256 + (vo->gate_g * 2 >> 15);
         fu_dot(x >> 4, y >> 4, sz, T_ACCENT);
     }
-    /* faint script in the outer sky, away from the orbits */
-    fu_script_line(6, 18, 70, 0xC33u + (uint32_t)sys.character * 11u, T_DIM);
-    fu_script_line(170, 220, 60, 0xD44u + (uint32_t)sys.character * 19u, T_DIM);
 }
 
 /* -------------------------------------------------------------- ROSETTA --- */
@@ -603,9 +597,6 @@ static void folio_rosetta(uint32_t t)
         if (m)                                                             /* and its mirror */
             fu_dot((x0 + L * (24 - (int32_t)pos) / 24) >> 4, cy >> 4, 1 + (m < 0 ? -m : m) / 16384, T_MID);
     }
-    /* short labels in the corners, clear of the medallions */
-    fu_script_line(6, 10, 55, 0x177u + (uint32_t)sys.character * 29u, T_DIM);
-    fu_script_line(180, 10, 50, 0x288u + (uint32_t)sys.character * 31u, T_DIM);
 }
 
 /* --------------------------------------------------------------- BALNEA --- */
@@ -712,9 +703,6 @@ static void folio_balnea(uint32_t t)
             fu_dot(x >> 4, y >> 4, j ? 1 : 3, j ? T_MID : T_ACCENT);
         }
     }
-    /* margin script, clear of the pools and tubes */
-    fu_script_line(8, 14, 80, 0xE55u + (uint32_t)sys.character * 7u, T_DIM);
-    fu_script_line(150, 14, 80, 0xF66u + (uint32_t)sys.character * 23u, T_DIM);
 }
 
 
@@ -786,8 +774,6 @@ static void mod_adsr(uint32_t t)
         }
         fu_figure(fx << 4, (fy - 2) << 4, 8, vo->stage == ST_REL ? 0 : 48, vo->stage == ST_REL ? T_MID : T_TEXT);
     }
-    /* faint recipe-like script above the envelope shape */
-    fu_script_line(20, 16, 200, 0x399u + (uint32_t)(sys.adsr[0] + sys.adsr[3]), T_DIM);
 }
 
 /* VCA, after the pharmacy pages (f88r - f102v): a jar. Its mouth the LEVEL, its body's shape the CURVE (log: full at
