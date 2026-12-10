@@ -403,6 +403,7 @@ static void ui_leds(void)
     if (fm1_led_anim_on())                               /* the power-on sweep still runs (hal/fm1_led_anim.h) */
         return;
     memset(nl, 0, sizeof nl);
+    memset(fm1_led_mid, 0, FM1_NCOL);
     for (i = 0; i < NKEYS; i++)
         if ((notes >> i) & 1u)
             led_on(nl, 14u + i);
@@ -413,10 +414,10 @@ static void ui_leds(void)
         uint32_t age = fm1_ms - ui_value_led_ms;
         if (age < 900u) {                         /* while turning: the whole keyboard softly wakes */
             for (i = 0; i < NKEYS; i++)
-                led_mid_on(nl, 14u + i);
+                led_mid_on(fm1_led_mid, 14u + i);
             led_on(nl, ui_value_led_id);          /* exact value: the brightest point */
         } else if (age < 1700u)
-            led_mid_on(nl, ui_value_led_id);      /* then the value itself gently settles */
+            led_mid_on(fm1_led_mid, ui_value_led_id);      /* then the value itself gently settles */
         else
             ui_value_led_id = 0xFFu;
     }
@@ -447,7 +448,6 @@ static void ui_leds(void)
 #endif
     for (i = 0; i < FM1_NCOL; i++) {
         fm1_led[i] = nl[i];
-        fm1_led_mid[i] = 0;
     }
 }
 
