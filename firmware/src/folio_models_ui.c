@@ -87,7 +87,7 @@ static void mo_phyllo(uint32_t t)
     }
     fu_wash(120, 30, 7 + lv / 40, 10 + lv / 32, fu_green_wash());
     fu_ellipse(120 << 4, 30 << 4, (7 + lv / 40) << 4, (10 + lv / 32) << 4, 18, T_ACCENT);
-    fu_voice_dots(120 << 4, 204 << 4, 16 << 4, t);
+    fu_voice_dots(120 << 4, 198 << 4, 16 << 4, t);
 }
 
 /* ROOT DISTORTION (f49r): a great tuber; its roots bend with CURVATURE, the upper and lower ones grow with
@@ -1134,7 +1134,7 @@ static void mo_medicine(uint32_t t)
     int32_t potency = sys.lvl[0], dose = sys.lvl[1], blend = sys.lvl[2], ratio = sys.lvl[3];
     for (k = 0; k < 3; k++) {
         int32_t x = centres[k], h = 42 + (k == 1 ? ratio / 4 : ratio / 8);
-        int32_t fill = 8 + dose * (k + 1) / 5 + (level * (blend + 1) >> 10);
+        int32_t fill = clamp(8 + dose * (k + 1) / 5 + (level * (blend + 1) >> 10), 8, 2 * h - 8);
         int32_t neck = 5 + potency / 18 + (k == 2 ? ratio / 24 : 0);
         fu_wash(x, 133, 18 + k * 2, h, fu_water_wash());
         fu_line((x - neck) << 4, (76 - k * 2) << 4, (x - neck) << 4, 91 << 4, T_THEME);
@@ -1143,13 +1143,13 @@ static void mo_medicine(uint32_t t)
         fu_line((x - 13) << 4, 91 << 4, (x - 19) << 4, 111 << 4, T_THEME);
         fu_line((x + 13) << 4, 91 << 4, (x + 19) << 4, 111 << 4, T_THEME);
         fu_ellipse(x << 4, 133 << 4, (19 + k * 2) << 4, h << 4, 32, k == 1 ? T_ACCENT : T_THEME);
-        fu_ellipse(x << 4, (143 - fill) << 4, (12 + k * 2) << 4, (3 + fill / 5) << 4, 18, T_MID);
+        fu_ellipse(x << 4, (175 - fill) << 4, (12 + k * 2) << 4, (3 + fill / 5) << 4, 18, T_MID);
         if (blend) {
             int32_t j;
             for (j = 0; j < 1 + blend / 32; j++)
                 fu_ellipse(x << 4, (132 - j * 7) << 4, (8 + j * 3) << 4, (3 + j) << 4, 14, T_TINT);
         }
-        fu_dot(x, 133 - fill / 2, 1 + potency / 50, T_ACCENT);
+        fu_dot(x, 175 - fill / 2, 1 + potency / 50, T_ACCENT);
     }
     for (k = 0; k < 2; k++) {
         int32_t x0 = centres[k] + 20, x1 = centres[k + 1] - 20, j, px = 0, py = 0;
