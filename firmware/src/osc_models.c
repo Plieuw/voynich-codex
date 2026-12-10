@@ -475,7 +475,11 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         v->pb += o->u[0];
         if (v->pa < was && o->q[1])              /* SYNC: when A comes round, pull B toward A's phase */
             v->pb = pr_phase_pull(v->pb, v->pa, (uint32_t)o->q[1]);
-        y = (a + b) >> 1;
+        {
+            int32_t carrier = (a + b) >> 1;
+            int32_t linked = pf_serge_cross(a, b, 384 + (o->q[1] >> 2));
+            y = carrier + ((linked - carrier) * o->q[2] >> 15);
+        }
         break;
     }
     case OSC_ORBFM: {
@@ -485,6 +489,10 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
            instead of letting a negative excursion wrap the unsigned phase step. */
         y = sine_at(v->pa + (uint32_t)(m * (idx < 16384 ? idx : 16384) >> 13) * 32768u);
         v->ms[0] = y;
+        {
+            int32_t linked = pf_serge_cross(y, m, 384 + (o->q[1] >> 2));
+            y += (linked - y) * clamp(o->q[1], 0, 32767) >> 15;
+        }
         v->pa += ci;
         v->pb += o->u[0];
         break;
