@@ -454,6 +454,11 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         v->pa += pr_fm_step(cinc, b, o->q[0]);   /* signed mutual FM, bounded at Nyquist */
         v->pb += pr_fm_step(o->u[0], a, o->q[0]);
         y = (a + b) >> 1;
+        {
+            int32_t linked = pf_serge_cross(a, b, 256 + (o->q[0] >> 5));
+            int32_t mix = clamp(o->q[0], 0, 32767);
+            y += (linked - y) * mix >> 15;       /* mutual FM plus a true Serge product */
+        }
         v->ms[2] = mo_smooth_q15(v->ms[2], y, clamp(o->q[2], 2000, 32767));
         y = v->ms[2];
         break;
@@ -573,7 +578,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     }
     case OSC_MODAL: {
         uint32_t n;
-        int32_t exc = 0, s = 0, prev = 0;
+        int32_t exc = 0, s = 0, prev = 0, products = 0;
         if (v->ms[17] > 0) {                     /* the pluck: a short burst, harder (brighter) with EXCITATION */
             exc = (int32_t)(lcg(&v->rnd) >> 17) - 16384;
             exc = (exc * (16 + o->q[1]) >> 7) + (v->ms[17] == 64 ? 20000 : 0);
@@ -598,11 +603,13 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             yn = clamp(yn, -(1 << 20), 1 << 20);
             *y2 = *y1;
             *y1 = yn;
+            if (n)
+                products += pf_serge_cross(prev >> 5, yn >> 5, 384);
             prev = yn;
             s += mo_div_small(yn, n + 2u);
         }
         v->modal_return = (o->rc[7] || o->rs[7]) ? prev : 0; /* mode 7 only; clear the return above its frequency ceiling */
-        y = clamp(s, -32767, 32767);
+        y = clamp(s + (products >> 3), -32767, 32767);
         v->pa += cinc;
         break;
     }
@@ -636,7 +643,11 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         src = ((v->ms[4] * 2 + (sine_at(v->pa) >> 2)) * o->q[2]) >> 15;
         r1 = mo_svf(&v->ms[0], &v->ms[1], (src + (v->ms[3] * o->q[4] >> 15)) * o->q[3] >> 14, o->q[0], o->q[3]);
         r2 = mo_svf(&v->ms[2], &v->ms[3], (src + (v->ms[1] * o->q[4] >> 15)) * o->q[3] >> 14, o->q[1], o->q[3]);
-        y = clamp((r1 + r2) * 3 / 2, -32767, 32767);
+        {
+            int32_t body = (r1 + r2) * 3 / 2;
+            int32_t linked = pf_serge_cross(r1, r2, 384 + (o->q[4] >> 2));
+            y = clamp(body + ((linked - body) * clamp(o->q[4], 0, 32767) >> 15), -32767, 32767);
+        }
         v->pa += cinc;
         break;
     }
@@ -656,7 +667,12 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             m[k][v->tw[k]] = (int16_t)clamp(in, -32767, 32767);
             v->tw[k] = (uint16_t)((v->tw[k] + 1u) % TUBE_LEN);
         }
-        y = clamp((t[0] + t[1] + t[2]) * 2, -32767, 32767);
+        {
+            int32_t body = (t[0] + t[1] + t[2]) * 2;
+            int32_t linked = (pf_serge_cross(t[0], t[1], 384) +
+                              pf_serge_cross(t[1], t[2], 384)) >> 1;
+            y = clamp(body + ((linked - body) * clamp(o->q[0], 0, 32767) >> 15), -32767, 32767);
+        }
         v->pa += cinc;
         break;
     }
@@ -676,9 +692,13 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             ex = ((int32_t)(lcg(&v->rnd) >> 17) - 16384) * o->q[2] >> 15;
             v->ms[6]--;
         }
-        y = mo_svf(&v->ms[0], &v->ms[1], (ex + (sine_at(v->pa) * (x1 > 0 ? x1 : 0) >> 16)) * o->q[3] >> 14, o->q[0], o->q[3]) +
-            mo_svf(&v->ms[2], &v->ms[3], ((x2 > 0 ? ex : 0) + (sine_at(v->pb) * (x2 > 0 ? x2 : 0) >> 16)) * o->q[3] >> 14, o->q[1], o->q[3]);
-        y = clamp(y >> 1, -32767, 32767);
+        {
+            int32_t a = mo_svf(&v->ms[0], &v->ms[1], (ex + (sine_at(v->pa) * (x1 > 0 ? x1 : 0) >> 16)) * o->q[3] >> 14, o->q[0], o->q[3]);
+            int32_t b = mo_svf(&v->ms[2], &v->ms[3], ((x2 > 0 ? ex : 0) + (sine_at(v->pb) * (x2 > 0 ? x2 : 0) >> 16)) * o->q[3] >> 14, o->q[1], o->q[3]);
+            int32_t body = (a + b) >> 1;
+            int32_t linked = pf_serge_cross(a, b, 384);
+            y = clamp(body + ((linked - body) * o->q[2] >> 15), -32767, 32767);
+        }
         v->pa += cinc;
         v->pb += mo_mul(cinc, 6144u);
         break;
