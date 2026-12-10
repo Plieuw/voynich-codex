@@ -310,7 +310,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         f1 += (int32_t)((int64_t)f1 * (sine_at(v->pc) * k3 / 127) >> 18);
         o->q[0] = clamp(f1, 50, 20000);
         o->q[1] = clamp(f1 * 3 / 2, 50, 24000);
-        o->q[2] = 6000 + k1 * 210;               /* pressure */
+        o->q[2] = clamp(8000 + k1 * 240, 8000, 30000); /* pressure: a real floor at a closed inlet */
         o->q[3] = 16000 - k2 * 120;              /* damping: the resonance up as it goes down */
         o->q[4] = k4 * 100;
         break;
@@ -322,9 +322,9 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->u[0] = L < mx ? L : mx;
         o->u[1] = L2 < mx ? L2 : mx;
         o->u[2] = L3 < mx ? L3 : mx;
-        o->q[1] = 22000 + k3 * 80;               /* reflection: the loss each way round */
-        o->q[0] = k2 * (32440 - o->q[1]) / 127;  /* coupling: reflection and coupling together under 1 */
-        o->q[2] = (3000 + k4 * 100) * (32767 - o->q[1] - o->q[0]) >> 13;   /* (the tone in: as much as the loop loses) */
+        o->q[1] = 15000 + k3 * 45;               /* reflection: retain a bounded loop budget */
+        o->q[0] = k2 * (30000 - o->q[1]) / 127;  /* coupling shares that budget; the loop stays below unity */
+        o->q[2] = (7000 + k4 * 40) * (32767 - o->q[1] - o->q[0]) >> 14; /* excitation uses the remaining energy */
         break;
     }
     case OSC_ANIMISTIC:
@@ -683,7 +683,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     case OSC_HYDRO: {
         int32_t noise = (int32_t)(lcg(&v->rnd) >> 17) - 16384, src, r1, r2;
         v->ms[4] += (noise - v->ms[4]) >> 3;     /* (breath: a soft noise) */
-        src = ((v->ms[4] * 2 + (sine_at(v->pa) >> 2)) * o->q[2]) >> 15;
+        src = ((v->ms[4] * 2 + (sine_at(v->pa) >> 2)) * o->q[2]) >> 14;
         r1 = mo_svf(&v->ms[0], &v->ms[1], (src + (v->ms[3] * o->q[4] >> 15)) * o->q[3] >> 14, o->q[0], o->q[3]);
         r2 = mo_svf(&v->ms[2], &v->ms[3], (src + (v->ms[1] * o->q[4] >> 15)) * o->q[3] >> 14, o->q[1], o->q[3]);
         {
@@ -785,6 +785,17 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     }
     default:
         break;
+    }
+    /* Bring the quieter physical/relational folios up without hard clipping. */
+    switch (blk.ch->osc) {
+    case OSC_ZODIAC:  y = pr_sat(y * 282 / 256); break;
+    case OSC_HYDRO:   y = pr_sat(y * 300 / 256); break;
+    case OSC_TUBE:    y = pr_sat(y * 320 / 256); break;
+    case OSC_MPULSE:  y = pr_sat(y * 360 / 256); break;
+    case OSC_ANIMISTIC:y = pr_sat(y * 384 / 256); break;
+    case OSC_TRIPTYCH:y = pr_sat(y * 400 / 256); break;
+    case OSC_CASCADE: y = pr_sat(y * 270 / 256); break;
+    default: break;
     }
     return y;
 }
