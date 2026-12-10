@@ -1418,9 +1418,9 @@ static void osc_model_tests(void)
         mt_play(CHAR_BOOT, kn, 60, 100);
         dry_hash = mt_hash;
         sys.fold[1] = 80;
-        sys.fold[3] = 127;
+        sys.fold[0] = 127;
         for (t = 0; t < NFOLD; t++) {
-            sys.fold[0] = (uint8_t)((t * 128u + 64u) / 10u);
+            sys.fold[3] = (uint8_t)((t * 128u + 64u) / 10u);
             peak = 0;
             mt_play(CHAR_BOOT, kn, 60, 100);
             if (blk.fold_type != t || mt_hash == dry_hash) {
@@ -2061,14 +2061,14 @@ int main(int argc, char **argv)
         for (ch = 0; ch < NCHAR; ch++) {
             uint64_t one, two, thr;
             sys.fx_algo = (uint8_t)(1u + ch * 2u % (NFX - 1u));   /* (and an FX each) */
-            sys.fold[0] = (uint8_t)(12u + ch * 12u % 120u);   /* (and a FOLD each, from v0.1.4) */
+            sys.fold[3] = (uint8_t)(12u + ch * 12u % 120u);   /* (and a FOLD each, from v0.1.4) */
             sys.fold[1] = 70;
             sys.filt_world = (uint8_t)(ch % NFW);       /* (and a filter world, the ORGANISM on half of them, v0.1.5) */
             sys.org[0] = sys.org[1] = sys.org[2] = (uint8_t)(ch & 1u ? 90u : 0u);
             one = passage(0, ch); two = passage(1, ch); thr = passage(2, ch);
             same &= one == two && one == thr;
         }
-        sys.lfo[1] = 0; sys.arp[0] = 0; sys.vca[3] = 0; sys.fx_algo = 0; sys.fold[0] = 0; sys.fold[1] = 30; sys.filt_world = 0; sys.org[0] = sys.org[1] = sys.org[2] = 0;
+        sys.lfo[1] = 0; sys.arp[0] = 0; sys.vca[3] = 0; sys.fx_algo = 0; sys.fold[0] = 0; sys.fold[1] = 30; sys.fold[3] = 0; sys.filt_world = 0; sys.org[0] = sys.org[1] = sys.org[2] = 0;
         reset();
         check("every folio with LFO, ARP, DRIVE and an FX on: two cores bit for bit one core's", same);
     }
