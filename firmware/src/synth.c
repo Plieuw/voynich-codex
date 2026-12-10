@@ -80,7 +80,7 @@ typedef struct {
 /* (the seventeen models added on 7 Dec, each its own algorithm: osc_models.c) */
 enum { OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA,
        OSC_COMPLEX, OSC_PHYLLO, OSC_ROOTD, OSC_BLOOM, OSC_CHEBY, OSC_RCHAOS, OSC_DUAL, OSC_ORBFM, OSC_ZODIAC,
-       OSC_VECTOR, OSC_HFOLD, OSC_XMOD, OSC_MODAL, OSC_FRACTAL, OSC_HYDRO, OSC_TUBE, OSC_MPULSE, NOSC };
+       OSC_VECTOR, OSC_HFOLD, OSC_XMOD, OSC_MODAL, OSC_FRACTAL, OSC_HYDRO, OSC_TUBE, OSC_MPULSE, OSC_ANIMISTIC, OSC_TRIPTYCH, OSC_CASCADE, NOSC };
 
 /* every model owns its four knobs (v0.1.6: no vibrato, RHYTHM gate, SPACE pan or couplings any more); kn: their
  * names, shown while a knob turns */
@@ -114,6 +114,9 @@ static const character_t CHARACTERS[] = {
     {"TUBE NETWORK", 10, 90, {40, 40, 80, 40}, {{0}}, OSC_TUBE, {"TUBE LENGTHS", "COUPLING", "REFLECTION", "EXCITATION"}},
     {"MERIDIAN PULSE", 10, 100, {40, 80, 90, 30}, {{0}}, OSC_MPULSE, {"ORBIT RATE", "PULSE", "RESONANCE", "PHASE"}},
     {"VOYNICH COMPLEX", 10, 80, {70, 40, 30, 40}, {{0}}, OSC_COMPLEX, {"RATIO", "MOD", "FOLD", "MATRIX"}},
+    {"ANIMISTIC", 10, 90, {54, 72, 48, 64}, {{0}}, OSC_ANIMISTIC, {"RATIO", "CROSS", "BIAS", "RETURN"}},
+    {"TRIPTYCH", 15, 85, {40, 64, 80, 48}, {{0}}, OSC_TRIPTYCH, {"THREE TONES", "WEAVE", "PHASE", "BALANCE"}},
+    {"FOLD CASCADE", 10, 85, {72, 52, 64, 40}, {{0}}, OSC_CASCADE, {"STAGES", "BEND", "COUPLING", "RETURN"}},
 };
 #define CHAR_BOOT 0u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
