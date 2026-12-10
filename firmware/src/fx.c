@@ -181,6 +181,8 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
     }
     if (algo == FX_ENSEMBLE) {
         for (k = 0; k < 3u; k++) { fx.rs[k].base = k * 6000u; fx.rs[k].len = 6000u; }
+        fx.a.base = 18000u; fx.a.len = 31000u;
+        fx.b.base = 49000u; fx.b.len = 31000u;
     }
     fx.a.w = fx.b.w = fx.sl.w = 0;
     for (k = 0; k < 4u; k++) {
