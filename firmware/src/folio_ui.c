@@ -234,6 +234,9 @@ static void fu_page_script(uint32_t half, uint32_t seed)
 {
     uint32_t family = (uint32_t)CHARACTERS[sys.character % NCHAR].osc;
     uint16_t c = T_DIM;
+    /* The lower folio is now a reserved living text field for the four controls. */
+    if (half)
+        return;
     if (ui_mod != MOD_OSC) {
         /* Module pages: keep the script in the page's lower/outer margin. */
         switch (ui_mod) {
@@ -1575,6 +1578,43 @@ static void folio_scene(uint32_t t)
     }
 }
 
+/* THE LIVING RUBRIC: four control-glyphs occupy a reserved strip at the foot of every folio.
+ * The label is encoded as a stable handwritten glyph phrase; the value changes its morphology.
+ * A turned control blooms in gold, then returns to manuscript ink. No modern knob widgets or digits. */
+static void fu_parameter_codex(uint32_t t)
+{
+    static const int16_t cx[4] = {30, 90, 150, 210};
+    static const uint16_t gold = 0xFEA0u;       /* warm gold, RGB565 */
+    volatile uint8_t *kn = mod_knobs(ui_mod);
+    uint32_t j, age = t - ui_knob_flash_ms;
+    for (j = 0; j < 4u; j++) {
+        const char *name = knob_name(ui_mod, j);
+        uint32_t h = 2166136261u, k, v = kn[j] & 127u;
+        uint16_t ink = ux_mix(T_DIM, gold, 8u);
+        int32_t x = cx[j];
+        if (ui_active_knob == j && age < 2200u) {
+            uint32_t glow = age < 180u ? 100u : 100u - (age - 180u) * 100u / 2020u;
+            ink = ux_mix(T_DIM, gold, glow);
+        }
+        for (k = 0; name && name[k]; k++)
+            h = (h ^ (uint8_t)name[k]) * 16777619u;
+        /* Small initial + three ligatures: a compact manuscript phrase for each encoder. */
+        fu_glyph(x - 15, 211, (h >> 3) & 15u, ink);
+        fu_glyph(x - 5, 211, (h >> 11) & 15u, ink);
+        fu_glyph(x + 5, 211, (h >> 19) & 15u, ink);
+        fu_glyph(x + 15, 211, (h >> 27) & 15u, ink);
+        /* The value is not printed as a numeral: it reshapes the lower line of glyphs. */
+        for (k = 0; k < 3u; k++) {
+            uint32_t q = (v >> (k * 2u)) & 3u;
+            uint32_t kind = (q * 4u + ((h >> (k * 5u)) & 3u) + (v >> 4)) & 15u;
+            fu_glyph(x - 9 + (int32_t)k * 9, 228, kind, ink);
+        }
+        if (j < 3u)
+            fu_line((x + 30) << 4, 207 << 4, (x + 30) << 4, 237 << 4, T_LINE);
+    }
+    fu_line(4 << 4, 202 << 4, 236 << 4, 202 << 4, T_LINE);
+}
+
 /* A persistent marginal rubric keeps module identity visible after the short interaction message fades.
  * It sits opposite the page's left-hand manuscript notes, never over the central drawing. */
 static const char *fu_module_rubric(void)
@@ -1598,7 +1638,9 @@ static void draw_folio(const char *say)
         fu_vellum();
         fu_conical_field(t);
         folio_scene(t);
-        fu_page_script(half, seed);              /* Voynichese margin script on every page, like the original */
+        fu_page_script(half, seed);              /* the upper manuscript margins; lower field reserved for controls */
+        if (half)
+            fu_parameter_codex(t);             /* four morphing glyph phrases; the turned one blooms gold */
         if (!half && ui_mod != MOD_OSC) {          /* the module's name stays in the outer rubric */
             const char *rubric = fu_module_rubric();
             if (rubric) {
