@@ -755,8 +755,8 @@ static void folio_tests(void)
         uint32_t seen = 0;
         for (ch = 0; ch < NCHAR; ch++)
             seen |= 1u << CHARACTERS[ch].osc;
-        check("VOYNICH CODEX: the four folios and the seventeen models, each once, HERBARIUM plays when nothing is saved",
-              folios == NOSC && NCHAR == 21u && seen == (1u << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
+        check("VOYNICH CODEX: every folio/model once, HERBARIUM plays when nothing is saved",
+              folios == NOSC && NCHAR == NOSC && seen == (1u << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
     }
     ok = 1;
     for (ch = 0; ch < NCHAR; ch++) {             /* every folio: a held C4 sounds, never at the rail */
@@ -1263,7 +1263,7 @@ static int64_t fx_run(uint32_t blocks, uint32_t *xings)
     }
     return e / (int64_t)(blocks * CTL);
 }
-/* the seventeen models of v0.1.4 (osc_models.c): each sounds over its knobs' whole range and at low and high notes,
+/* the oscillator models (osc_models.c): each sounds over its knobs' whole range and at low and high notes,
  * stays inside the rails, sits near the others' level, and every knob changes the sound */
 static uint64_t mt_hash;
 static int mt_seeded;
@@ -1357,7 +1357,7 @@ static void osc_model_tests(void)
     }
     sys.bpm = bpm;
     reset();
-    check("17 models: every knob setting sounds", sounds);
+    check("oscillator models: every knob setting sounds", sounds);
     check("17 models: under 2 % of the samples at the rail, every setting", rails);
     check("17 models: low and high notes sound", notes);
     check("17 models: near the others' level at the folio's own setting", levels);
