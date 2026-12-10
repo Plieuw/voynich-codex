@@ -474,7 +474,7 @@ static inline int32_t body_wave(uint32_t ph, const osc_t *o)
 }
 
 /* the folio's sample (Q15), and its phases moved on */
-static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t i)
+static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t i, uint32_t vid)
 {
     int32_t c;
     switch (blk.ch->osc) {
@@ -576,7 +576,7 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
         }
     }
     default:
-        return clamp(model_sample(v, o, cinc, i), -32767, 32767);
+        return clamp(model_sample(v, o, cinc, i, vid), -32767, 32767);
     }
 }
 
@@ -620,7 +620,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
                 break;
             }
         }
-        c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i);   /* (ORGANISM's
+        c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i, vid);   /* (ORGANISM's
                                                   * feedback in the frequency) */
         xmod_capture(vid, i, c);                 /* every folio can feed the next CROSS-MOD voice */
         if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
