@@ -1394,7 +1394,7 @@ static void osc_model_tests(void)
             for (k = 0; k < 4u; k++) {
                 uint64_t h0;
                 sys.fx_algo = (uint8_t)f;
-                sys.fx[0] = sys.fx[1] = sys.fx[2] = 64; sys.fx[3] = 90;
+                sys.fx[0] = 90; sys.fx[1] = sys.fx[2] = sys.fx[3] = 64;
                 sys.fx[k] = 20;
                 mt_play(CHAR_BOOT, CHARACTERS[CHAR_BOOT].lvl, 57, 1600);
                 h0 = mt_hash;
@@ -1648,7 +1648,7 @@ static void fx_tests(void)
     for (a = 1; a < NFX; a++) {                  /* each hybrid, MIX full, the knobs half way */
         int64_t e;
         sys.fx_algo = (uint8_t)a;
-        sys.fx[0] = 64; sys.fx[1] = 64; sys.fx[2] = 64; sys.fx[3] = 127;
+        sys.fx[0] = 127; sys.fx[1] = 64; sys.fx[2] = 64; sys.fx[3] = 64;
         synth_kill();
         midi_in(1, 0x90, 57, 110); midi_in(1, 0x90, 64, 110);
         e = fx_run(2500, 0);
@@ -1673,12 +1673,12 @@ static void fx_tests(void)
         uint32_t f;
         for (f = 0; f < 2u; f++) {
             sys.fx_algo = FX_GARDEN;
-            sys.fx[0] = 80; sys.fx[1] = 20; sys.fx[2] = f ? 127 : 40; sys.fx[3] = 127;
+            sys.fx[0] = 127; sys.fx[1] = 80; sys.fx[2] = 20; sys.fx[3] = f ? 127 : 40;
             synth_kill();
-            sys.fx[2] = 40;                      /* (in first, then frozen) */
+            sys.fx[3] = 40;                      /* (in first, then frozen) */
             midi_in(1, 0x90, 60, 110);
             fx_run(600, 0);
-            sys.fx[2] = f ? 127 : 40;
+            sys.fx[3] = f ? 127 : 40;
             fx_run(200, 0);
             midi_in(1, 0x80, 60, 0);
             midi_in(1, 0xB0, 123, 0);
@@ -1698,7 +1698,7 @@ static void fx_tests(void)
         fx_run(300, 0);
         fx_run(800, &xd);
         sys.fx_algo = FX_CELEST;
-        sys.fx[0] = 127 * 6 / 8 + 2; sys.fx[1] = 10; sys.fx[2] = 0; sys.fx[3] = 127;   /* (+12, +19) */
+        sys.fx[0] = 127; sys.fx[1] = 127 * 6 / 8 + 2; sys.fx[2] = 10; sys.fx[3] = 0;   /* (+12, +19) */
         fx_run(300, 0);
         fx_run(800, &xw);
         check("FX: CELESTIAL VOICE shifts up (+12 +19: more crossings than the dry note)", xw > xd * 3 / 2);
