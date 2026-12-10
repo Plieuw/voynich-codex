@@ -1124,6 +1124,82 @@ static void mo_triptych(uint32_t t)
     for(k=0;k<7;k++) fu_ellipse(120<<4,112<<4,(12+k*13)<<4,(8+k*10)<<4,22,T_MID);
     fu_voice_dots(120<<4,112<<4,9<<4,t);
 }
+/* MEDICINE (pharmaceutical folios f88r-f102v): three vessels hold the three Serge wave-multiplier
+ * stages. POTENCY opens their rims, DOSE deepens the contents, BLEND joins the streams, VIAL RATIO
+ * changes the spacing between vessels. This is a new interpretation of the manuscript's pharmacy imagery. */
+static void mo_medicine(uint32_t t)
+{
+    const voice_t *v = fu_loudest();
+    int32_t centres[3] = {48, 120, 192}, k, level = fu_lvl(v);
+    int32_t potency = sys.lvl[0], dose = sys.lvl[1], blend = sys.lvl[2], ratio = sys.lvl[3];
+    for (k = 0; k < 3; k++) {
+        int32_t x = centres[k], h = 42 + (k == 1 ? ratio / 4 : ratio / 8);
+        int32_t fill = 8 + dose * (k + 1) / 5 + (level * (blend + 1) >> 10);
+        int32_t neck = 5 + potency / 18 + (k == 2 ? ratio / 24 : 0);
+        fu_wash(x, 133, 18 + k * 2, h, fu_water_wash());
+        fu_line((x - neck) << 4, (76 - k * 2) << 4, (x - neck) << 4, 91 << 4, T_THEME);
+        fu_line((x + neck) << 4, (76 - k * 2) << 4, (x + neck) << 4, 91 << 4, T_THEME);
+        fu_ellipse(x << 4, 75 << 4, (neck + 3) << 4, 3 << 4, 18, T_MID);
+        fu_line((x - 13) << 4, 91 << 4, (x - 19) << 4, 111 << 4, T_THEME);
+        fu_line((x + 13) << 4, 91 << 4, (x + 19) << 4, 111 << 4, T_THEME);
+        fu_ellipse(x << 4, 133 << 4, (19 + k * 2) << 4, h << 4, 32, k == 1 ? T_ACCENT : T_THEME);
+        fu_ellipse(x << 4, (143 - fill) << 4, (12 + k * 2) << 4, (3 + fill / 5) << 4, 18, T_MID);
+        if (blend) {
+            int32_t j;
+            for (j = 0; j < 1 + blend / 32; j++)
+                fu_ellipse(x << 4, (132 - j * 7) << 4, (8 + j * 3) << 4, (3 + j) << 4, 14, T_TINT);
+        }
+        fu_dot(x, 133 - fill / 2, 1 + potency / 50, T_ACCENT);
+    }
+    for (k = 0; k < 2; k++) {
+        int32_t x0 = centres[k] + 20, x1 = centres[k + 1] - 20, j, px = 0, py = 0;
+        for (j = 0; j <= 12; j++) {
+            int32_t x = x0 + (x1 - x0) * j / 12;
+            int32_t y = 133 + fu_sin(t * (120000u + (uint32_t)ratio * 900u) +
+                                     (uint32_t)j * 0x15555555u + (uint32_t)k * 0x40000000u,
+                                     3 + dose / 18);
+            if (j) fu_line(px << 4, py << 4, x << 4, y << 4, blend > 48 ? T_ACCENT : T_TINT);
+            px = x; py = y;
+        }
+    }
+    fu_voice_dots(120 << 4, 204 << 4, (12 + blend / 5) << 4, t);
+}
+
+/* RELIGION (cosmological rosette folios f85v-f86r): a central source, three unequal orbits,
+ * eight outer roundels and a changing halo. This is an original ritual/cosmological reading,
+ * not a claim that the undeciphered manuscript contains a religious section. */
+static void mo_religion(uint32_t t)
+{
+    const voice_t *v = fu_loudest();
+    uint32_t pa = v ? v->pa : t * 170000u, pb = v ? v->pb : t * 230000u;
+    int32_t k, halo = 12 + sys.lvl[2] / 3, choir = sys.lvl[1], ret = sys.lvl[3];
+    for (k = 0; k < 3; k++) {
+        int32_t rx = 34 + k * (18 + sys.lvl[0] / 12), ry = 25 + k * 13;
+        int32_t i, px = 0, py = 0;
+        uint32_t phase = pa + (k == 1 ? pb : pb / (uint32_t)(k + 2)) +
+                         t * (uint32_t)(18000 + choir * 900 + k * 12000);
+        for (i = 0; i <= 56; i++) {
+            uint32_t a = (uint32_t)i * (0xFFFFFFFFu / 56u) + phase;
+            int32_t swell = fu_sin(a * (uint32_t)(2 + k), (2 + halo / 8) << 4);
+            int32_t x = (120 << 4) + fu_cos(a, (rx << 4) + swell);
+            int32_t y = (116 << 4) + fu_sin(a, (ry << 4) + swell / 2);
+            if (i) fu_line(px, py, x, y, k == 1 ? T_ACCENT : T_THEME);
+            px = x; py = y;
+        }
+    }
+    for (k = 0; k < 8; k++) {
+        uint32_t a = (uint32_t)k * 0x20000000u + pa / 3u + pb / 7u;
+        int32_t x = 120 + fu_cos(a, 91 + ret / 5), y = 116 + fu_sin(a, 82 + ret / 7);
+        fu_line(120 << 4, 116 << 4, x << 4, y << 4, T_TINT);
+        fu_ellipse(x << 4, y << 4, (7 + halo / 8) << 4, (7 + halo / 8) << 4, 18, k == 0 ? T_ACCENT : T_MID);
+        fu_dot(x, y, 1 + choir / 48, T_TEXT);
+    }
+    for (k = 1; k <= 1 + ret / 32; k++)
+        fu_ellipse(120 << 4, 116 << 4, (halo + k * 9) << 4, (halo / 2 + k * 7) << 4, 20, T_TINT);
+    fu_ellipse(120 << 4, 116 << 4, (8 + choir / 16) << 4, (8 + choir / 16) << 4, 22, T_ACCENT);
+    fu_voice_dots(120 << 4, 116 << 4, (18 + ret / 2) << 4, t);
+}
+
 /* FOLD CASCADE (f17v): each leaf-shaped stage folds the previous stage's return. */
 static void mo_cascade(uint32_t t)
 {
@@ -1166,6 +1242,8 @@ static int fu_model_scene(uint32_t osc, uint32_t t)
     case OSC_ANIMISTIC: mo_animistic(t); return 1;
     case OSC_TRIPTYCH: mo_triptych(t); return 1;
     case OSC_CASCADE: mo_cascade(t); return 1;
+    case OSC_MEDICINE: mo_medicine(t); return 1;
+    case OSC_RELIGION: mo_religion(t); return 1;
     default: return 0;
     }
 }
