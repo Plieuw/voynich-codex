@@ -1605,15 +1605,15 @@ static void fu_parameter_codex(uint32_t t, uint32_t seed, uint32_t half)
             h = (h ^ (uint8_t)name[k]) * 16777619u;
         /* Select a different line fragment in the folio's existing text margins. */
         if (ui_mod == MOD_SEQ || ui_mod == MOD_VCA) {
-            x = 9 + (int32_t)(place % 8u) * 6;
+            x = 40 + (int32_t)(place % 3u) * 3;
             y = half ? 151 + (int32_t)((place >> 8) % 4u) * 8
                      : 12 + (int32_t)((place >> 8) % 4u) * 8;
         } else if (ui_mod == MOD_FX || ui_mod == MOD_LFO) {
-            x = (place & 1u) ? 164 : 9;
+            x = (place & 1u) ? 188 : 40;
             y = half ? 176 + (int32_t)((place >> 8) % 3u) * 8
                      : 10 + (int32_t)((place >> 8) % 3u) * 8;
         } else {
-            x = (place & 1u) ? 187 : 8;
+            x = (place & 1u) ? 188 : 40;
             y = half ? 178 + (int32_t)((place >> 8) % 3u) * 8
                      : 75 + (int32_t)((place >> 8) % 3u) * 8;
         }
