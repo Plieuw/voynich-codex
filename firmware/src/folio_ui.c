@@ -1517,8 +1517,8 @@ static void fu_folio_seal(uint32_t t)
     int32_t x = 120, y = 22;
     uint16_t ink = T_MID;
     if (f >= 75u && f <= 84u) {                 /* biological: connected basins */
-        fu_ellipse(x - 9 << 4, y << 4, 5 << 4, 3 << 4, 12, T_TINT);
-        fu_ellipse(x + 9 << 4, y << 4, 5 << 4, 3 << 4, 12, T_TINT);
+        fu_ellipse((x - 9) << 4, y << 4, 5 << 4, 3 << 4, 12, T_TINT);
+        fu_ellipse((x + 9) << 4, y << 4, 5 << 4, 3 << 4, 12, T_TINT);
         fu_line((x - 5) << 4, y << 4, (x + 5) << 4, y << 4, T_THEME);
         fu_dot(x, y, 1 + pulse, T_ACCENT);
     } else if (f >= 85u && f <= 86u) {          /* cosmological: nine joined roundels */
@@ -1587,10 +1587,9 @@ static void folio_scene(uint32_t t)
     }
 }
 
-/* LIVING TEXT CONTROLS: parameter glyphs are inserted into the manuscript's own
- * irregular lines. There is deliberately no control strip, row, divider or fixed slot.
- * Each folio/half gives the four controls different marginal positions; their written
- * forms morph with the value and the touched phrase briefly turns to gold. */
+/* LIVING TEXT CONTROLS: each parameter is a changing ligature embedded in a
+ * line of manuscript script. Ordinary glyphs continue on both sides; no isolated
+ * control words, fixed strip, boxes, separators or numeric readouts. */
 static void fu_parameter_codex(uint32_t t, uint32_t seed, uint32_t half)
 {
     static const uint16_t gold = 0xFEA0u;
@@ -1600,31 +1599,45 @@ static void fu_parameter_codex(uint32_t t, uint32_t seed, uint32_t half)
         const char *name = knob_name(ui_mod, j);
         uint32_t h = 2166136261u, k, v = kn[j] & 127u;
         uint32_t place = fu_hash(seed ^ (half * 0x9E3779B9u) ^ (j * 0x85EBCA6Bu));
-        uint16_t ink = ux_mix(T_DIM, gold, 9u);
-        int32_t x, y, dir;
+        uint16_t ink = T_DIM;
+        int32_t x, y, step, n;
         for (k = 0; name && name[k]; k++)
             h = (h ^ (uint8_t)name[k]) * 16777619u;
-        /* The phrase is tucked into either text gutter, at a page-specific height. */
-        dir = (place & 1u) ? 1 : -1;
-        x = dir > 0 ? 184 + (int32_t)((place >> 4) % 25u)
-                    : 7 + (int32_t)((place >> 4) % 25u);
-        y = half ? 132 + (int32_t)((place >> 12) % 91u)
-                 : 31 + (int32_t)((place >> 12) % 151u);
+        /* Select a different line fragment in the folio's existing text margins. */
+        if (ui_mod == MOD_SEQ || ui_mod == MOD_VCA) {
+            x = 9 + (int32_t)(place % 8u) * 6;
+            y = half ? 151 + (int32_t)((place >> 8) % 4u) * 8
+                     : 12 + (int32_t)((place >> 8) % 4u) * 8;
+        } else if (ui_mod == MOD_FX || ui_mod == MOD_LFO) {
+            x = (place & 1u) ? 164 : 9;
+            y = half ? 176 + (int32_t)((place >> 8) % 3u) * 8
+                     : 10 + (int32_t)((place >> 8) % 3u) * 8;
+        } else {
+            x = (place & 1u) ? 187 : 8;
+            y = half ? 178 + (int32_t)((place >> 8) % 3u) * 8
+                     : 75 + (int32_t)((place >> 8) % 3u) * 8;
+        }
+        step = (place & 2u) ? 6 : 7;
         if (ui_active_knob == j && age < 2200u) {
             uint32_t glow = age < 180u ? 100u : 100u - (age - 180u) * 100u / 2020u;
             ink = ux_mix(T_DIM, gold, glow);
+        } else {
+            ink = ux_mix(T_DIM, gold, 8u);
         }
-        /* A short, irregular word: its ligatures change continuously with the value. */
-        for (k = 0; k < 5u; k++) {
-            uint32_t q = (v >> ((k % 4u) * 2u)) & 3u;
+        /* The line begins as ordinary writing. The middle ligatures encode the live value. */
+        for (n = -3; n < 0; n++)
+            fu_glyph(x + n * step, y + ((int32_t)(fu_hash(place + (uint32_t)(n + 4)) & 3u) - 1),
+                     fu_hash(h + (uint32_t)(n + 4) * 37u) & 15u, T_DIM);
+        for (k = 0; k < 4u; k++) {
+            uint32_t q = (v >> ((k & 3u) * 2u)) & 3u;
             uint32_t kind = (q * 5u + ((h >> ((k * 5u) & 27u)) & 15u) +
                              (v >> 3) + k * 3u) & 15u;
-            int32_t gx = x + (dir > 0 ? (int32_t)k * 6 : -(int32_t)k * 6);
-            fu_glyph(gx, y + ((int32_t)(fu_hash(place + k * 31u) & 3u) - 1), kind, ink);
+            fu_glyph(x + (int32_t)k * step, y +
+                     ((int32_t)(fu_hash(place + k * 31u) & 3u) - 1), kind, ink);
         }
-        /* A tiny ink ligature connects the inserted word to the surrounding script. */
-        fu_line((x - dir * 4) << 4, y << 4, (x + dir * 3) << 4, y << 4,
-                ui_active_knob == j && age < 2200u ? ink : T_LINE);
+        for (n = 0; n < 3; n++)
+            fu_glyph(x + (4 + n) * step, y + ((int32_t)(fu_hash(place + (uint32_t)n + 71u) & 3u) - 1),
+                     fu_hash(h + (uint32_t)(n + 9) * 53u) & 15u, T_DIM);
     }
 }
 
@@ -1664,7 +1677,7 @@ static void draw_folio(const char *say)
         folio_scene(t);
         fu_page_script(half, seed);              /* the upper manuscript margins; lower field reserved for controls */
         if (half)
-            fu_parameter_codex(t);             /* four morphing glyph phrases; the turned one blooms gold */
+            fu_parameter_codex(t, seed, half);  /* live parameter ligatures woven into the manuscript lines */
         if (!half && ui_mod != MOD_OSC) {          /* module identities are handwritten, not Latin headings */
             fu_rubric_glyphs(fu_module_rubric(), seed);
         }
