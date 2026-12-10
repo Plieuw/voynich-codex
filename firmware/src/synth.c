@@ -493,7 +493,7 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
             linked += pf_serge_cross(rays[k], rays[(k + 1u) % HERB_RAYS],
                                      256 + v->dim[D_TIMBRE] * 4);
         linked /= HERB_RAYS;
-        c += (linked - c) * (v->dim[D_TIMBRE] * 258) >> 15;
+        c += (int32_t)(((int64_t)(linked - c) * (v->dim[D_TIMBRE] * 258)) >> 15);
         return clamp(c, -32767, 32767);
     }
     case OSC_ASTRA: {
@@ -545,7 +545,7 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
                the string's position, mirror, or decay envelope. */
             int32_t linked = pf_serge_cross(even, odd, 384 + v->dim[D_TIMBRE] * 3);
             int32_t mix = v->dim[D_TIMBRE] * 258;
-            return clamp(acc + ((linked - acc) * mix >> 15), -32767, 32767);
+            return clamp(acc + (int32_t)(((int64_t)(linked - acc) * mix) >> 15), -32767, 32767);
         }
     }
     case OSC_BALNEA: {
@@ -571,7 +571,7 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
             int32_t vascular = clamp(v->ya - v->yb, -32767, 32767);
             int32_t linked = pf_serge_cross(body, vascular, 256 + v->dim[D_SPACE] * 4);
             int32_t mix = v->dim[D_SPACE] * 258;
-            body += (linked - body) * mix >> 15;
+            body += (int32_t)(((int64_t)(linked - body) * mix) >> 15);
             return clamp(body * o->amp >> 15, -32767, 32767);
         }
     }
