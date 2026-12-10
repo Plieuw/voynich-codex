@@ -27,15 +27,17 @@
 #define FXN 81920u                               /* the shared memory: 160 KiB of int16 (0.93 s a side at most) */
 static int16_t fxbuf[FXN] FX_POOL;
 
-enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, FX_TAPE, FX_ENSEMBLE, FX_REVERSE, FX_HARMONIC, NFX };
-enum { W_NONE, W_TIME, W_PITCH, W_SPACE, W_MATTER, W_MUTATION, W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC };
+enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, FX_TAPE, FX_ENSEMBLE, FX_REVERSE, FX_HARMONIC, FX_GLASS, FX_SHIMMER, FX_GATE, FX_FORMANT, NFX };
+enum { W_NONE, W_TIME, W_PITCH, W_SPACE, W_MATTER, W_MUTATION, W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC, W_GLASS, W_SHIMMER, W_GATE, W_FORMANT };
 static const char *const FX_NAME[NFX] = {"FX OFF", "MOVING CONSTELLATION", "CELESTIAL VOICE", "FRACTAL CHOIR",
                                          "INFINITE GARDEN", "LIQUID METAL", "BOTANICAL ECHO", "TIME ALCHEMIST",
                                          "ORGANIC SPACE", "FRACTAL ECHO", "TAPE ORBIT", "RESONANT ENSEMBLE",
-                                         "REVERSE BLOOM", "HARMONIC ORBIT"};
+                                         "REVERSE BLOOM", "HARMONIC ORBIT", "GLASS CHORUS", "SHIMMER WELL",
+                                         "MIRROR GATE", "FORMANT ECHO"};
 static const uint8_t FX_WORLD[NFX] = {W_NONE, W_TIME, W_PITCH, W_SPACE, W_SPACE, W_MATTER, W_MUTATION, W_MUTATION,
-                                      W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC};
-static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 256, 220, 256, 230};   /* (the wet levelled with
+                                      W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC,
+                                      W_GLASS, W_SHIMMER, W_GATE, W_FORMANT};
+static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 256, 220, 256, 230, 300, 180, 260, 240};   /* (the wet levelled with
                                                   * the dry, measured: tests/liminal_test.c fx_tests; Q8) */
 static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while one turns) */
     {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"INTERVAL", "ORBIT", "DELAY", "MIX"},
@@ -43,9 +45,11 @@ static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while
     {"DENSITY", "GRAIN", "ECHO", "MIX"}, {"REVERSE", "PITCH", "FREEZE", "MIX"}, {"VOWEL", "SIZE", "DRIVE", "MIX"},
     {"TIME", "FEEDBACK", "STARS", "MIX"}, {"TIME", "FEEDBACK", "MOTION", "MIX"},
     {"WIDTH", "RATE", "RESONANCE", "MIX"}, {"DENSITY", "PITCH", "REGEN", "MIX"},
-    {"INTERVAL", "SPREAD", "ORBIT", "MIX"}};
-static const char *const FX_WORLD_NAME[12] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM",
-                                               "TAPE", "ENSEMBLE", "REVERSE", "HARMONIC"};
+    {"INTERVAL", "SPREAD", "ORBIT", "MIX"}, {"RATE", "DEPTH", "WIDTH", "MIX"},
+    {"INTERVAL", "SIZE", "REGEN", "MIX"}, {"TIME", "REGEN", "GATE", "MIX"},
+    {"VOWEL", "TIME", "REGEN", "MIX"}};
+static const char *const FX_WORLD_NAME[16] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM",
+                                               "TAPE", "ENSEMBLE", "REVERSE", "HARMONIC", "GLASS", "SHIMMER", "GATE", "FORMANT"};
 
 typedef struct { uint32_t base, len, w; } fxline_t;
 static inline int32_t fu_sin_fx(uint32_t ph, int32_t r) { return sine_at(ph) * r >> 15; }
@@ -161,7 +165,7 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
     uint32_t k;
     fx.a.base = 0; fx.a.len = 40000u;
     fx.b.base = 40000u; fx.b.len = 40000u;
-    if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC) {   /* (FDN in the main's place) */
+    if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC || algo == FX_SHIMMER) {   /* (FDN in the main's place) */
         for (k = 0; k < 4u; k++) {
             fx.fdn.ln[k].base = k * 6000u;
             fx.fdn.ln[k].len = 6000u;
@@ -236,8 +240,12 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     uint32_t celest_ratio[2] = {4096u, 4096u}, celest_dly = 0, space_ratio = 4096u;
     int32_t space_g = 16000, space_size = 96, metal_g = 26000, metal_damp = 6000, metal_sv_f = 3000;
     uint32_t grain_every = 1500u, botan_d = 0, tape_delay = 6000u, ensemble_base = 900u, harmonic_delay = 2400u;
-    uint32_t harmonic_ratio[2] = {4096u, 4096u};
+    uint32_t harmonic_ratio[2] = {4096u, 4096u}, glass_delay = 1500u, mirror_delay = 3000u;
+    uint32_t shimmer_ratio = 8192u;
     int32_t grain_semi = 0, organic_f1 = 0, organic_f2 = 0, organic_drive = 32768;
+    int32_t glass_depth = 0, glass_rate = 1, mirror_fb = 0, mirror_gate = 0;
+    int32_t shimmer_fb = 18000, formant_fb = 0, formant_f1 = 2200, formant_f2 = 5200;
+    int32_t formant_damp = 18000;
     int32_t tape_fb = 0, tape_depth = 0, ensemble_fb = 18000, ensemble_depth = 0, reverse_fb = 0, harmonic_fb = 13000;
     uint8_t space_freeze = 0, space_is_choir = 0, grain_freeze = 0, organic_has_drive = 0;
     if ((uint8_t)(sys.fx_algo % NFX) != fx.next)
@@ -268,7 +276,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     mix = (int32_t)((int64_t)fx.p[3] * fx.fade >> 15);
     /* Tempo and resonator periods are block controls, not sample controls.
        Keep the integer arithmetic identical, but do the divisions once per block. */
-    if (fx.algo == FX_CONST || fx.algo == FX_FRACTAL)
+    if (fx.algo == FX_CONST || fx.algo == FX_FRACTAL || fx.algo == FX_GATE)
         beat_step = (uint32_t)(60u * 44118u / (uint32_t)clamp(sys.bpm, 40, 240))
                     >> (3u - (uint32_t)(P0 * 3 >> 15));
     if (fx.algo == FX_FRACTAL) {
@@ -313,6 +321,31 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         harmonic_ratio[0] = fx_ratio(pr[0]); harmonic_ratio[1] = fx_ratio(pr[1] + spread);
         harmonic_delay = 1400u + (uint32_t)P2 * 5200u / 32767u;
         harmonic_fb = 11000 + (P2 * 6500 >> 15);
+    }
+    if (fx.algo == FX_GLASS) {
+        glass_rate = 1 + (P0 * 4 >> 15);
+        glass_delay = 700u + (uint32_t)P1 * 1700u / 32767u;
+        glass_depth = 8 + (P2 * 420 >> 15);
+    }
+    if (fx.algo == FX_SHIMMER) {
+        shimmer_ratio = fx_ratio(7 + (P0 * 12 >> 15));
+        space_size = 52 + (P1 >> 8);
+        shimmer_fb = 11000 + (P2 * 20500 >> 15);
+    }
+    if (fx.algo == FX_GATE) {
+        mirror_delay = beat_step ? beat_step : 3000u;
+        mirror_fb = 5000 + (P1 * 20500 >> 15);
+        mirror_gate = P2;
+    }
+    if (fx.algo == FX_FORMANT) {
+        static const int16_t VF[5][2] = {{900, 2600}, {1200, 3400}, {1700, 4700}, {2400, 6200}, {3100, 8200}};
+        int32_t pos = P0 * 4 >> 7, kv = pos >> 8, f = pos & 255;
+        if (kv >= 4) { kv = 3; f = 256; }
+        formant_f1 = VF[kv][0] + ((VF[kv + 1][0] - VF[kv][0]) * f >> 8);
+        formant_f2 = VF[kv][1] + ((VF[kv + 1][1] - VF[kv][1]) * f >> 8);
+        formant_fb = 4000 + (P2 * 20500 >> 15);
+        formant_damp = 9000 + (P2 * 13000 >> 15);
+        mirror_delay = 600u + (uint32_t)P1 * 8500u / 32767u;
     }
     if (fx.algo == FX_ORGANIC) {
         static const int16_t VF[5][2] = {{1400, 4058}, {2333, 4663}, {3498, 5686}, {2240, 8840}, {1400, 10686}};
@@ -490,6 +523,59 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 wl += ln_get(&fx.a, 2800u) * P2 >> 17;
                 wr += ln_get(&fx.b, 3371u) * P2 >> 17;
             }
+            break;
+        }
+        case FX_GLASS: {
+            uint32_t ph_l = fx.mod * (uint32_t)glass_rate;
+            uint32_t ph_r = ph_l + 0x80000000u;
+            uint32_t dlq = (uint32_t)((int32_t)glass_delay + fu_sin_fx(ph_l, glass_depth)) << 8;
+            uint32_t drq = (uint32_t)((int32_t)glass_delay + fu_sin_fx(ph_r, glass_depth)) << 8;
+            int32_t dl = ln_getq(&fx.a, dlq), dr = ln_getq(&fx.b, drq);
+            ln_put(&fx.a, xl); ln_put(&fx.b, xr);
+            wl = dl + (dr >> 2); wr = dr + (dl >> 2);
+            e[0] += dl < 0 ? -dl : dl; e[1] += dr < 0 ? -dr : dr;
+            break;
+        }
+        case FX_SHIMMER: {
+            int32_t ol, or_, sh;
+            sh = ps_run(&fx.ps[0], &fx.sl, shimmer_ratio);
+            fdn_run(&fx.fdn, xl, xr, space_size, shimmer_fb, 21000, fx.mod, &ol, &or_,
+                    (int32_t)((int64_t)sh * (7000 + (P2 >> 1)) >> 15));
+            ln_put(&fx.sl, (ol + or_) >> 1);
+            wl = ol; wr = or_;
+            for (k = 0; k < 4u; k++) { int32_t y = ln_get(&fx.fdn.ln[k], 2u); e[k] += y < 0 ? -y : y; }
+            e[4] += sh < 0 ? -sh : sh;
+            break;
+        }
+        case FX_GATE: {
+            int32_t dl = ln_get(&fx.a, mirror_delay), dr = ln_get(&fx.b, mirror_delay + 173u);
+            int32_t lp_l, lp_r, gate, fb_l, fb_r;
+            fx.lp[0] += (int32_t)((int64_t)(dl - fx.lp[0]) * (5000 + (P2 * 18000 >> 15)) >> 15);
+            fx.lp[1] += (int32_t)((int64_t)(dr - fx.lp[1]) * (5000 + (P2 * 18000 >> 15)) >> 15);
+            lp_l = fx.lp[0]; lp_r = fx.lp[1];
+            gate = 16384 + (fu_sin_fx(fx.mod * (1u + (uint32_t)(P2 >> 12)), 16383));
+            gate = 32767 - (int32_t)((int64_t)(32767 - gate) * mirror_gate >> 15);
+            fb_l = (int32_t)((int64_t)lp_l * mirror_fb >> 15);
+            fb_r = (int32_t)((int64_t)lp_r * mirror_fb >> 15);
+            ln_put(&fx.a, xl + fb_r); ln_put(&fx.b, xr + fb_l);
+            wl = (int32_t)((int64_t)lp_l * gate >> 15);
+            wr = (int32_t)((int64_t)lp_r * gate >> 15);
+            e[0] += lp_l < 0 ? -lp_l : lp_l; e[1] += lp_r < 0 ? -lp_r : lp_r;
+            break;
+        }
+        case FX_FORMANT: {
+            int32_t dl = ln_get(&fx.a, mirror_delay), dr = ln_get(&fx.b, mirror_delay + 251u);
+            int32_t l1 = svf_bp(&fx.sv[0], dl, formant_f1, 11000);
+            int32_t l2 = svf_bp(&fx.sv[1], dl, formant_f2, 11000);
+            int32_t r1 = svf_bp(&fx.sv[2], dr, formant_f1, 11000);
+            int32_t r2 = svf_bp(&fx.sv[3], dr, formant_f2, 11000);
+            int32_t fl = (l1 + l2) >> 1, fr = (r1 + r2) >> 1;
+            ln_put(&fx.a, xl + (int32_t)((int64_t)fl * formant_fb >> 15));
+            ln_put(&fx.b, xr + (int32_t)((int64_t)fr * formant_fb >> 15));
+            wl = fl; wr = fr;
+            e[0] += l1 < 0 ? -l1 : l1; e[1] += l2 < 0 ? -l2 : l2;
+            e[2] += r1 < 0 ? -r1 : r1; e[3] += r2 < 0 ? -r2 : r2;
+            (void)formant_damp;
             break;
         }
         case FX_HARMONIC: {

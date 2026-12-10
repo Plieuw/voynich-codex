@@ -1729,12 +1729,12 @@ static void fx_memory_layout_tests(void)
         uint32_t n = 0, i, j;
         line[n++] = &fx.a;
         line[n++] = &fx.b;
-        if (algo == FX_CELEST || algo == FX_HARMONIC)
+        if (algo == FX_CELEST || algo == FX_HARMONIC || algo == FX_SHIMMER)
             line[n++] = &fx.sl;
         if (algo == FX_ENSEMBLE) {
             for (i = 0; i < 3u; i++) line[n++] = &fx.rs[i];
         }
-        if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC) {
+        if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC || algo == FX_SHIMMER) {
             for (i = 0; i < 4u; i++)
                 line[n++] = &fx.fdn.ln[i];
             line[n++] = &fx.sl;
