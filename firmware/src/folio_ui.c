@@ -1587,41 +1587,45 @@ static void folio_scene(uint32_t t)
     }
 }
 
-/* THE LIVING RUBRIC: four control-glyphs occupy a reserved strip at the foot of every folio.
- * The label is encoded as a stable handwritten glyph phrase; the value changes its morphology.
- * A turned control blooms in gold, then returns to manuscript ink. No modern knob widgets or digits. */
-static void fu_parameter_codex(uint32_t t)
+/* LIVING TEXT CONTROLS: parameter glyphs are inserted into the manuscript's own
+ * irregular lines. There is deliberately no control strip, row, divider or fixed slot.
+ * Each folio/half gives the four controls different marginal positions; their written
+ * forms morph with the value and the touched phrase briefly turns to gold. */
+static void fu_parameter_codex(uint32_t t, uint32_t seed, uint32_t half)
 {
-    static const int16_t cx[4] = {30, 90, 150, 210};
-    static const uint16_t gold = 0xFEA0u;       /* warm gold, RGB565 */
+    static const uint16_t gold = 0xFEA0u;
     volatile uint8_t *kn = mod_knobs(ui_mod);
     uint32_t j, age = t - ui_knob_flash_ms;
     for (j = 0; j < 4u; j++) {
         const char *name = knob_name(ui_mod, j);
         uint32_t h = 2166136261u, k, v = kn[j] & 127u;
-        uint16_t ink = ux_mix(T_DIM, gold, 8u);
-        int32_t x = cx[j];
+        uint32_t place = fu_hash(seed ^ (half * 0x9E3779B9u) ^ (j * 0x85EBCA6Bu));
+        uint16_t ink = ux_mix(T_DIM, gold, 9u);
+        int32_t x, y, dir;
+        for (k = 0; name && name[k]; k++)
+            h = (h ^ (uint8_t)name[k]) * 16777619u;
+        /* The phrase is tucked into either text gutter, at a page-specific height. */
+        dir = (place & 1u) ? 1 : -1;
+        x = dir > 0 ? 184 + (int32_t)((place >> 4) % 25u)
+                    : 7 + (int32_t)((place >> 4) % 25u);
+        y = half ? 132 + (int32_t)((place >> 12) % 91u)
+                 : 31 + (int32_t)((place >> 12) % 151u);
         if (ui_active_knob == j && age < 2200u) {
             uint32_t glow = age < 180u ? 100u : 100u - (age - 180u) * 100u / 2020u;
             ink = ux_mix(T_DIM, gold, glow);
         }
-        for (k = 0; name && name[k]; k++)
-            h = (h ^ (uint8_t)name[k]) * 16777619u;
-        /* Small initial + three ligatures: a compact manuscript phrase for each encoder. */
-        fu_glyph(x - 15, 211, (h >> 3) & 15u, ink);
-        fu_glyph(x - 5, 211, (h >> 11) & 15u, ink);
-        fu_glyph(x + 5, 211, (h >> 19) & 15u, ink);
-        fu_glyph(x + 15, 211, (h >> 27) & 15u, ink);
-        /* The value is not printed as a numeral: it reshapes the lower line of glyphs. */
-        for (k = 0; k < 3u; k++) {
-            uint32_t q = (v >> (k * 2u)) & 3u;
-            uint32_t kind = (q * 4u + ((h >> (k * 5u)) & 3u) + (v >> 4)) & 15u;
-            fu_glyph(x - 9 + (int32_t)k * 9, 228, kind, ink);
+        /* A short, irregular word: its ligatures change continuously with the value. */
+        for (k = 0; k < 5u; k++) {
+            uint32_t q = (v >> ((k % 4u) * 2u)) & 3u;
+            uint32_t kind = (q * 5u + ((h >> ((k * 5u) & 27u)) & 15u) +
+                             (v >> 3) + k * 3u) & 15u;
+            int32_t gx = x + (dir > 0 ? (int32_t)k * 6 : -(int32_t)k * 6);
+            fu_glyph(gx, y + (int32_t)((fu_hash(place + k * 31u) & 3u) - 1u), kind, ink);
         }
-        if (j < 3u)
-            fu_line((x + 30) << 4, 207 << 4, (x + 30) << 4, 237 << 4, T_LINE);
+        /* A tiny ink ligature connects the inserted word to the surrounding script. */
+        fu_line((x - dir * 4) << 4, y << 4, (x + dir * 3) << 4, y << 4,
+                ui_active_knob == j && age < 2200u ? ink : T_LINE);
     }
-    fu_line(4 << 4, 202 << 4, 236 << 4, 202 << 4, T_LINE);
 }
 
 /* A persistent marginal rubric keeps module identity visible after the short interaction message fades.
