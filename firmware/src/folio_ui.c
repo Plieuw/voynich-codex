@@ -1445,7 +1445,7 @@ static void draw_folio(const char *say)
             const char *rubric = fu_module_rubric();
             if (rubric) {
                 int32_t w = text_w(&AF_S, rubric);
-                cv_text_r(232, 10, &AF_S, rubric, T_THEME);
+                cv_text_r(232, 10, &AF_S, rubric, T_THEME, T_BG);
                 cv_line(232 - w, 22, 232, 22, T_DIM);
             }
         }
