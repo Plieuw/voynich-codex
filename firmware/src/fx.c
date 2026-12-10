@@ -27,21 +27,25 @@
 #define FXN 81920u                               /* the shared memory: 160 KiB of int16 (0.93 s a side at most) */
 static int16_t fxbuf[FXN] FX_POOL;
 
-enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, NFX };
-enum { W_NONE, W_TIME, W_PITCH, W_SPACE, W_MATTER, W_MUTATION, W_TEXTURE, W_RHYTHM };
+enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, FX_TAPE, FX_ENSEMBLE, FX_REVERSE, FX_HARMONIC, NFX };
+enum { W_NONE, W_TIME, W_PITCH, W_SPACE, W_MATTER, W_MUTATION, W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC };
 static const char *const FX_NAME[NFX] = {"FX OFF", "MOVING CONSTELLATION", "CELESTIAL VOICE", "FRACTAL CHOIR",
                                          "INFINITE GARDEN", "LIQUID METAL", "BOTANICAL ECHO", "TIME ALCHEMIST",
-                                         "ORGANIC SPACE", "FRACTAL ECHO"};
+                                         "ORGANIC SPACE", "FRACTAL ECHO", "TAPE ORBIT", "RESONANT ENSEMBLE",
+                                         "REVERSE BLOOM", "HARMONIC ORBIT"};
 static const uint8_t FX_WORLD[NFX] = {W_NONE, W_TIME, W_PITCH, W_SPACE, W_SPACE, W_MATTER, W_MUTATION, W_MUTATION,
-                                      W_TEXTURE, W_RHYTHM};
-static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512};   /* (the wet levelled with
+                                      W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC};
+static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 256, 220, 256, 230};   /* (the wet levelled with
                                                   * the dry, measured: tests/liminal_test.c fx_tests; Q8) */
 static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while one turns) */
     {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"INTERVAL", "ORBIT", "DELAY", "MIX"},
     {"SIZE", "PITCH", "DECAY", "MIX"}, {"SIZE", "SHIMMER", "FREEZE", "MIX"}, {"TUNE", "DECAY", "TONE", "MIX"},
     {"DENSITY", "GRAIN", "ECHO", "MIX"}, {"REVERSE", "PITCH", "FREEZE", "MIX"}, {"VOWEL", "SIZE", "DRIVE", "MIX"},
-    {"TIME", "FEEDBACK", "STARS", "MIX"}};
-static const char *const FX_WORLD_NAME[8] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM"};
+    {"TIME", "FEEDBACK", "STARS", "MIX"}, {"TIME", "FEEDBACK", "MOTION", "MIX"},
+    {"WIDTH", "RATE", "RESONANCE", "MIX"}, {"DENSITY", "PITCH", "REGEN", "MIX"},
+    {"INTERVAL", "SPREAD", "ORBIT", "MIX"}};
+static const char *const FX_WORLD_NAME[12] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM",
+                                               "TAPE", "ENSEMBLE", "REVERSE", "HARMONIC"};
 
 typedef struct { uint32_t base, len, w; } fxline_t;
 static inline int32_t fu_sin_fx(uint32_t ph, int32_t r) { return sine_at(ph) * r >> 15; }
@@ -170,10 +174,13 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
         fx.a.base = 39392u; fx.a.len = 20000u;   /* (a shorter main pair beside them) */
         fx.b.base = 59392u; fx.b.len = 20000u;
     }
-    if (algo == FX_CELEST) {                     /* (the harmonizer's source, then its delay) */
+    if (algo == FX_CELEST || algo == FX_HARMONIC) {
         fx.sl.base = 0; fx.sl.len = 8192u;
         fx.a.base = 8192u; fx.a.len = 36000u;
         fx.b.base = 44192u; fx.b.len = 36000u;
+    }
+    if (algo == FX_ENSEMBLE) {
+        for (k = 0; k < 3u; k++) { fx.rs[k].base = k * 6000u; fx.rs[k].len = 6000u; }
     }
     fx.a.w = fx.b.w = fx.sl.w = 0;
     for (k = 0; k < 4u; k++) {
@@ -226,8 +233,10 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     int32_t wet_gain = FX_GAIN[fx.algo];
     uint32_t celest_ratio[2] = {4096u, 4096u}, celest_dly = 0, space_ratio = 4096u;
     int32_t space_g = 16000, space_size = 96, metal_g = 26000, metal_damp = 6000, metal_sv_f = 3000;
-    uint32_t grain_every = 1500u, botan_d = 0;
+    uint32_t grain_every = 1500u, botan_d = 0, tape_delay = 6000u, ensemble_base = 900u, harmonic_delay = 2400u;
+    uint32_t harmonic_ratio[2] = {4096u, 4096u};
     int32_t grain_semi = 0, organic_f1 = 0, organic_f2 = 0, organic_drive = 32768;
+    int32_t tape_fb = 0, tape_depth = 0, ensemble_fb = 18000, ensemble_depth = 0, reverse_fb = 0, harmonic_fb = 13000;
     uint8_t space_freeze = 0, space_is_choir = 0, grain_freeze = 0, organic_has_drive = 0;
     if ((uint8_t)(sys.fx_algo % NFX) != fx.next)
         fx.next = (uint8_t)(sys.fx_algo % NFX);
@@ -279,12 +288,29 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         if (!space_is_choir) fx.freeze = space_freeze;
         space_g = space_freeze ? 32750 : 16000 + (P2 >> 1);
     }
-    if (fx.algo == FX_BOTAN || fx.algo == FX_ALCH) {
-        grain_every = fx.algo == FX_BOTAN ? 600u + (uint32_t)(32767 - P0) / 8u : 1500u;
-        grain_semi = fx.algo == FX_ALCH ? ((P1 * 25) >> 15) - 12 : 0;
+    if (fx.algo == FX_BOTAN || fx.algo == FX_ALCH || fx.algo == FX_REVERSE) {
+        grain_every = fx.algo == FX_BOTAN ? 600u + (uint32_t)(32767 - P0) / 8u :
+                      fx.algo == FX_REVERSE ? 300u + (uint32_t)(32767 - P0) / 18u : 1500u;
+        grain_semi = ((P1 * 25) >> 15) - 12;
         grain_freeze = (uint8_t)(fx.algo == FX_ALCH && P2 > 28000);
-        fx.freeze = grain_freeze;
-        botan_d = 3000u + (uint32_t)P2 / 2u;
+        fx.freeze = grain_freeze; botan_d = 3000u + (uint32_t)P2 / 2u;
+        if (fx.algo == FX_REVERSE) reverse_fb = P2 * 24500 >> 15;
+    }
+    if (fx.algo == FX_TAPE) {
+        tape_delay = 1800u + (uint32_t)P0 * 10500u / 32767u;
+        tape_fb = 5000 + (P1 * 20500 >> 15); tape_depth = P2 * 96 >> 15;
+    }
+    if (fx.algo == FX_ENSEMBLE) {
+        ensemble_base = 500u + (uint32_t)P0 * 1050u / 32767u;
+        ensemble_fb = 13000 + (P2 * 13000 >> 15); ensemble_depth = 8 + (P1 * 110 >> 15);
+    }
+    if (fx.algo == FX_HARMONIC) {
+        static const int8_t PAIR[8][2] = {{-12,7},{-7,5},{-5,12},{3,7},{4,7},{5,12},{7,12},{12,19}};
+        const int8_t *pr = PAIR[(P0 * 8) >> 15 & 7];
+        int32_t spread = (P1 * 7) >> 15;
+        harmonic_ratio[0] = fx_ratio(pr[0]); harmonic_ratio[1] = fx_ratio(pr[1] + spread);
+        harmonic_delay = 1400u + (uint32_t)P2 * 5200u / 32767u;
+        harmonic_fb = 11000 + (P2 * 6500 >> 15);
     }
     if (fx.algo == FX_ORGANIC) {
         static const int16_t VF[5][2] = {{1400, 4058}, {2333, 4663}, {3498, 5686}, {2240, 8840}, {1400, 10686}};
@@ -312,6 +338,30 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     for (i = 0; i < n; i++) {
         int32_t xl = l[i] >> 1, xr = r[i] >> 1, x = (xl + xr) >> 1, wl = 0, wr = 0;
         switch (fx.algo) {
+        case FX_TAPE: {                          /* TAPE ORBIT: modulated tape heads, cross-feedback and saturation */
+            uint32_t wob = (uint32_t)((int32_t)tape_delay + fu_sin_fx(fx.mod, tape_depth)) << 8;
+            int32_t dl = ln_getq(&fx.a, wob), dr = ln_getq(&fx.b, wob + 173u * 256u);
+            int32_t fb_l = (int32_t)((int64_t)dl * tape_fb >> 15), fb_r = (int32_t)((int64_t)dr * tape_fb >> 15);
+            wl = fx_soft(dl + (dr >> 3)); wr = fx_soft(dr + (dl >> 3));
+            ln_put(&fx.a, fx_soft(xl + fb_l + (fb_r >> 3)));
+            ln_put(&fx.b, fx_soft(xr + fb_r + (fb_l >> 3)));
+            e[0] += dl < 0 ? -dl : dl; e[1] += dr < 0 ? -dr : dr; break;
+        }
+        case FX_ENSEMBLE: {                      /* RESONANT ENSEMBLE: three detuned, damped string delays */
+            int32_t sum_l = 0, sum_r = 0;
+            for (k = 0; k < 3u; k++) {
+                uint32_t ph = fx.mod * (uint32_t)(k + 1) + (uint32_t)k * 0x55555555u;
+                uint32_t d = (uint32_t)((int32_t)ensemble_base + fu_sin_fx(ph, ensemble_depth)) << 8;
+                int32_t y = ln_getq(&fx.rs[k], d);
+                fx.rz[k] += (int32_t)((int64_t)(y - fx.rz[k]) * 9000 >> 15);
+                ln_put(&fx.rs[k], clamp((x >> 1) + (int32_t)((int64_t)fx.rz[k] * ensemble_fb >> 15), -65534, 65534));
+                if (k == 0) { sum_l += y; sum_r += y >> 2; }
+                else if (k == 1) { sum_l += y >> 2; sum_r += y; }
+                else { sum_l += y >> 1; sum_r += y >> 1; }
+                e[k] += y < 0 ? -y : y;
+            }
+            wl = sum_l / 2; wr = sum_r / 2; break;
+        }
         case FX_CONST: {                         /* TIME: four taps on the tempo, turning round the stereo field */
             uint32_t step = beat_step;       /* (1/32 .. 1/4; calculated once per block) */
             int32_t fb = P1 * 30 >> 5, fbs = 0;
@@ -386,12 +436,12 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             e[3] += ol < 0 ? -ol : ol;
             break;
         }
-        case FX_BOTAN: case FX_ALCH: {           /* MUTATION: grains from the main lines; BOTANICAL: echoed by taps;
-                                                  * ALCHEMIST: reversed, pitched, freezable */
-
+        case FX_BOTAN: case FX_ALCH: case FX_REVERSE: {
             if (!grain_freeze) {
-                ln_put(&fx.a, xl);
-                ln_put(&fx.b, xr);
+                if (fx.algo == FX_REVERSE) {
+                    ln_put(&fx.a, xl + (int32_t)((int64_t)ln_get(&fx.a, 1600u) * reverse_fb >> 15));
+                    ln_put(&fx.b, xr + (int32_t)((int64_t)ln_get(&fx.b, 1600u) * reverse_fb >> 15));
+                } else { ln_put(&fx.a, xl); ln_put(&fx.b, xr); }
             }
             if (++fx.gtimer >= grain_every) {          /* a new grain (a leaf) */
                 fx.gtimer = 0;
@@ -405,9 +455,9 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                     g->phase_step = 0x80000000u / g->len;  /* (constant for this grain; avoid division per sample) */
                     g->side = (uint8_t)(r2 >> 31);
                     g->pos = (g->len + 256u + (r2 >> 8) % 15000u) << 8;
-                    g->speed = (int32_t)fx_ratio(grain_semi) / 16;   /* (Q8 samples a sample) */
-                    if (fx.algo == FX_ALCH && (int32_t)((r2 >> 12) & 32767u) < P0)
-                        g->speed = -g->speed;    /* REVERSE: this grain backwards */
+                    g->speed = (int32_t)fx_ratio(grain_semi) / 16;
+                    if (fx.algo == FX_REVERSE || (fx.algo == FX_ALCH && (int32_t)((r2 >> 12) & 32767u) < P0))
+                        g->speed = -g->speed;
                 }
             }
             for (k = 0; k < NGRAIN; k++) {
@@ -434,6 +484,24 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 wl += ln_get(&fx.a, botan_d) * P2 >> 16;
                 wr += ln_get(&fx.b, botan_d + 997u) * P2 >> 16;
             }
+            if (fx.algo == FX_REVERSE) {
+                wl += ln_get(&fx.a, 2800u) * P2 >> 17;
+                wr += ln_get(&fx.b, 3371u) * P2 >> 17;
+            }
+            break;
+        }
+        case FX_HARMONIC: {
+            int32_t v1, v2, pan, dl, dr;
+            ln_put(&fx.sl, x);
+            v1 = ps_run(&fx.ps[0], &fx.sl, harmonic_ratio[0]);
+            v2 = ps_run(&fx.ps[1], &fx.sl, harmonic_ratio[1]);
+            pan = fu_sin_fx(fx.mod, 16383) + 16384;
+            dl = ln_get(&fx.a, harmonic_delay); dr = ln_get(&fx.b, harmonic_delay + 257u);
+            wl = (v1 * (32767 - pan) >> 15) + (v2 * pan >> 15) + dl;
+            wr = (v1 * pan >> 15) + (v2 * (32767 - pan) >> 15) + dr;
+            ln_put(&fx.a, (v1 * (32767 - pan) >> 15) + (v2 * pan >> 15) + (int32_t)((int64_t)dr * harmonic_fb >> 15));
+            ln_put(&fx.b, (v1 * pan >> 15) + (v2 * (32767 - pan) >> 15) + (int32_t)((int64_t)dl * harmonic_fb >> 15));
+            e[0] += v1 < 0 ? -v1 : v1; e[1] += v2 < 0 ? -v2 : v2; e[2] += dl < 0 ? -dl : dl;
             break;
         }
         case FX_ORGANIC: {                       /* TEXTURE: an FDN through two formant filters and a drive */
@@ -497,7 +565,11 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     for (k = 0; k < 8u; k++)                     /* (the drawing's energies: a block's mean, smoothed) */
         fx.vis[k] += (e[k] / (int32_t)n - fx.vis[k]) >> 2;
     {
-        uint32_t rate = fx.algo == FX_CONST ? 20000u + (uint32_t)P2 * 40u : fx.algo == FX_CELEST ? 30000u + (uint32_t)P1 * 50u : 25000u;
+        uint32_t rate = fx.algo == FX_CONST ? 20000u + (uint32_t)P2 * 40u :
+                        fx.algo == FX_CELEST ? 30000u + (uint32_t)P1 * 50u :
+                        fx.algo == FX_TAPE ? 8000u + (uint32_t)P2 * 120u :
+                        fx.algo == FX_ENSEMBLE ? 12000u + (uint32_t)P2 * 80u :
+                        fx.algo == FX_HARMONIC ? 10000u + (uint32_t)P2 * 100u : 25000u;
         fx.mod += rate * n / CTL * 16u;          /* (the slow motion inside: orbits, rotation, the FDN's wobble) */
     }
 }
