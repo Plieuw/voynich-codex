@@ -222,6 +222,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     uint32_t i, k;
     int32_t P0, P1, P2, mix, e[8] = {0};
     uint32_t beat_step = 0, metal_d[3] = {0, 0, 0};
+    uint8_t fractal_stars = 0;
+    int32_t wet_gain = FX_GAIN[fx.algo];
     uint32_t celest_ratio[2] = {4096u, 4096u}, celest_dly = 0, space_ratio = 4096u;
     int32_t space_g = 16000, space_size = 96, metal_g = 26000, metal_damp = 6000, metal_sv_f = 3000;
     uint32_t grain_every = 1500u, botan_d = 0;
@@ -258,6 +260,10 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     if (fx.algo == FX_CONST || fx.algo == FX_FRACTAL)
         beat_step = (uint32_t)(60u * 44118u / (uint32_t)clamp(sys.bpm, 40, 240))
                     >> (3u - (uint32_t)(P0 * 3 >> 15));
+    if (fx.algo == FX_FRACTAL) {
+        for (k = 1; k < 8u; k++)
+            if (fx_star(k, P2)) fractal_stars |= (uint8_t)(1u << k);
+    }
     if (fx.algo == FX_CELEST) {
         static const int8_t PAIR[8][2] = {{-12, 7}, {3, 7}, {4, 7}, {5, 12}, {7, 12}, {-5, 7}, {12, 19}, {7, 24}};
         const int8_t *pr = PAIR[(P0 * 8) >> 15 & 7];
@@ -461,7 +467,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 if (d >= fx.a.len - 2u)
                     break;
                 g = (int32_t)((int64_t)g * fb >> 15);
-                if (!fx_star(k, P2))
+                if (!(fractal_stars & (uint8_t)(1u << k)))
                     continue;
                 t = (ln_get(&fx.a, d) + ln_get(&fx.b, d)) >> 1;
                 t = (int32_t)((int64_t)t * g >> 15);
@@ -483,8 +489,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         default:
             break;
         }
-        wl = wl * FX_GAIN[fx.algo] >> 8;
-        wr = wr * FX_GAIN[fx.algo] >> 8;
+        wl = wl * wet_gain >> 8;
+        wr = wr * wet_gain >> 8;
         l[i] += ((int32_t)((int64_t)(clamp(wl, -98301, 98301) - xl) * mix >> 15)) * 2;   /* (dry -> wet by MIX) */
         r[i] += ((int32_t)((int64_t)(clamp(wr, -98301, 98301) - xr) * mix >> 15)) * 2;
     }
