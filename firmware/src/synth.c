@@ -643,6 +643,8 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         l[i] += (a * (32767 - pan)) >> 15;
         r[i] += (a * pan) >> 15;
     }
+    /* Publish once per voice; the next block reads after both cores finish. */
+    xmod_publish(v, i);
 }
 
 /* core 1's job: the voices in arg's low 8 bits (NVOICE <= 8), n = arg >> 8 frames, into its buses */
