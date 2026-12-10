@@ -1261,14 +1261,94 @@ static void fx_rhythm(uint32_t t)                /* RHYTHM (f103r - f116v): a re
     }
 }
 
-static void fx_atlas(uint32_t t)                 /* FX OFF: the atlas: the seven worlds round the rosettes */
+
+/* TAPE ORBIT: two moving heads around a shared magnetic loop; the trace breathes with tape motion. */
+static void fx_tape(uint32_t t)
+{
+    int32_t k, cx = 120 << 4, cy = 120 << 4, wob = fx_e(0);
+    for (k = 0; k < 3; k++) {
+        int32_t rx = (38 + k * 22 + wob / 8) << 4, ry = (25 + k * 17) << 4, i, px = 0, py = 0;
+        for (i = 0; i <= 48; i++) {
+            uint32_t a = (uint32_t)i * (0xFFFFFFFFu / 48u) + t * (18000u + (uint32_t)sys.fx[2] * 500u);
+            int32_t x = cx + fu_cos(a, rx), y = cy + fu_sin(a, ry);
+            if (i) fu_line(px, py, x, y, k == 1 ? T_THEME : T_TINT);
+            px = x; py = y;
+        }
+    }
+    for (k = 0; k < 2; k++) {
+        uint32_t a = fx.mod * (k ? 3u : 1u) + (k ? 0x80000000u : 0u);
+        int32_t x = 120 + fu_cos(a, 65), y = 120 + fu_sin(a, 43);
+        fu_line(cx, cy, x << 4, y << 4, T_MID);
+        fu_ellipse(x << 4, y << 4, (7 + fx_e((uint32_t)k) / 10) << 4, 7 << 4, 20, T_ACCENT);
+    }
+    fu_ellipse(cx, cy, 12 << 4, 12 << 4, 24, T_TEXT);
+}
+static void fx_ensemble(uint32_t t)
+{
+    int32_t k, x0 = 48;
+    for (k = 0; k < 3; k++) {
+        int32_t x = x0 + k * 72, y, px = x, py = 42, amp = 5 + fx_e((uint32_t)k) / 5;
+        fu_line(x << 4, 30 << 4, x << 4, 207 << 4, T_MID);
+        for (y = 34; y <= 206; y += 3) {
+            int32_t xx = x + fu_sin(t * (170000u + (uint32_t)k * 65000u) + (uint32_t)y * (700000u + (uint32_t)k * 130000u), amp);
+            if (y > 34) fu_line(px << 4, py << 4, xx << 4, y << 4, T_THEME);
+            px = xx; py = y;
+        }
+        fu_ellipse(x << 4, 30 << 4, 9 << 4, 5 << 4, 18, T_ACCENT);
+        fu_ellipse(x << 4, 210 << 4, 9 << 4, 5 << 4, 18, T_ACCENT);
+    }
+    fu_line(48 << 4, 120 << 4, 192 << 4, 120 << 4, T_TINT);
+}
+static void fx_reverse(uint32_t t)
+{
+    int32_t k, cx = 120, base = 205;
+    fu_line(cx << 4, base << 4, cx << 4, 50 << 4, T_THEME);
+    for (k = 0; k < 8; k++) {
+        int32_t y = base - k * 19, spread = 12 + k * 5, side;
+        for (side = -1; side <= 1; side += 2) {
+            int32_t ex = cx + side * spread, ey = y - 9;
+            fu_line(cx << 4, y << 4, ex << 4, ey << 4, T_MID);
+            fu_ellipse(ex << 4, ey << 4, (4 + fx_e((uint32_t)k) / 12) << 4, 3 << 4, 12, T_ACCENT);
+        }
+    }
+    for (k = 0; k < 18; k++) {
+        uint32_t h = fu_hash((uint32_t)k * 17u + t / 9u);
+        int32_t x = 28 + (int32_t)(h % 184u), y = 34 + (int32_t)((h >> 9) % 160u);
+        fu_dot(x, y, (k & 3) ? 1 : 2, T_TEXT);
+    }
+    fu_ellipse(cx << 4, base << 4, 18 << 4, 7 << 4, 18, T_THEME);
+}
+static void fx_harmonic(uint32_t t)
+{
+    int32_t k, cx = 120 << 4, cy = 120 << 4;
+    for (k = 0; k < 2; k++) {
+        int32_t i, px = 0, py = 0, rx = 43 + k * 25, ry = 34 + k * 19;
+        uint32_t phase = fx.mod * (k ? 3u : 1u) + (k ? 0x80000000u : 0u);
+        for (i = 0; i <= 64; i++) {
+            uint32_t a = (uint32_t)i * (0xFFFFFFFFu / 64u) + phase;
+            int32_t swell = fu_sin(a * (uint32_t)(3 + k), (4 + fx_e((uint32_t)k) / 8) << 4);
+            int32_t x = cx + fu_cos(a, (rx << 4) + swell);
+            int32_t y = cy + fu_sin(a, (ry << 4) + swell / 2);
+            if (i) fu_line(px, py, x, y, k ? T_MID : T_THEME);
+            px = x; py = y;
+        }
+        fu_dot(120 + fu_cos(phase, rx), 120 + fu_sin(phase, ry), 3 + fx_e((uint32_t)k) / 10, T_ACCENT);
+    }
+    for (k = 0; k < 9; k++) {
+        int32_t x = 120 + (k - 4) * 13, y = 120 + fu_sin(t * 400000u + (uint32_t)k * 0x1C000000u, 70);
+        fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_TINT);
+    }
+    fu_ellipse(cx, cy, 9 << 4, 9 << 4, 22, T_ACCENT);
+}
+
+static void fx_atlas(uint32_t t)                 /* FX OFF: the atlas: the worlds round the rosettes */
 {
     int32_t k;
     (void)t;
     fu_ellipse(120 << 4, 120 << 4, 24 << 4, 24 << 4, 28, T_ACCENT);
-    for (k = 0; k < 7; k++) {
-        uint32_t a = (uint32_t)k * (0xFFFFFFFFu / 7u) - 0x40000000u;
-        int32_t x = 120 + (fu_cos(a, 82 << 4) >> 4), y = 116 + (fu_sin(a, 82 << 4) >> 4);
+    for (k = 0; k < 11; k++) {
+        uint32_t a = (uint32_t)k * (0xFFFFFFFFu / 11u) - 0x40000000u;
+        int32_t x = 120 + (fu_cos(a, 88 << 4) >> 4), y = 116 + (fu_sin(a, 88 << 4) >> 4);
         fu_line((120 << 4) + fu_cos(a, 24 << 4), (120 << 4) + fu_sin(a, 24 << 4), x << 4, y << 4, T_TINT);
         fu_ellipse(x << 4, y << 4, 18 << 4, 18 << 4, 20, T_THEME);
         cv_text(x - text_w(&AF_S, FX_WORLD_NAME[k + 1]) / 2, y + 20, &AF_S, FX_WORLD_NAME[k + 1], T_MID);
@@ -1285,6 +1365,10 @@ static void fx_scene(uint32_t t)
     case W_MUTATION: fx_mutation(t); break;
     case W_TEXTURE: fx_texture(t); break;
     case W_RHYTHM: fx_rhythm(t); break;
+    case W_TAPE: fx_tape(t); break;
+    case W_ENSEMBLE: fx_ensemble(t); break;
+    case W_REVERSE: fx_reverse(t); break;
+    case W_HARMONIC: fx_harmonic(t); break;
     default: fx_atlas(t); break;
     }
 }
