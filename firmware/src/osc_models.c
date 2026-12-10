@@ -68,19 +68,17 @@ static void xmod_prepare(uint32_t n)
         xmod_written[write][v] = 0;
 }
 
-static void xmod_capture(const voice_t *v, uint32_t i, int32_t sample)
+static inline void xmod_capture(uint32_t index, uint32_t i, int32_t sample)
 {
-    uint32_t index = (uint32_t)(v - voice);
     uint8_t write = (uint8_t)(xmod_read ^ 1u);
-    if (index < NVOICE && i < CTL) {
+    /* index is computed once by voice_render and is always a valid voice slot. */
+    if (i < CTL)
         xmod_history[write][index][i] = (int16_t)clamp(sample, -32767, 32767);
-    }
 }
 
-static inline void xmod_publish(const voice_t *v, uint32_t count)
+static inline void xmod_publish(uint32_t index, uint32_t count)
 {
-    uint32_t index = (uint32_t)(v - voice);
-    if (index < NVOICE && count <= CTL)
+    if (count <= CTL)
         xmod_written[xmod_read ^ 1u][index] = (uint16_t)count;
 }
 
