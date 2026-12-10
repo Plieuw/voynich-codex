@@ -676,7 +676,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         break;
     }
     case OSC_TUBE: {
-        int16_t (*m)[TUBE_LEN] = tube_mem[v - voice];
+        int16_t (*m)[TUBE_LEN] = tube_mem[vid];
         int32_t t[3], k, exc = (sine_at(v->pa) * o->q[2]) >> 15;
         if (v->ms[17] > 0) {                     /* (a burst at the start) */
             exc += (int32_t)(lcg(&v->rnd) >> 18) - 8192;
