@@ -23,6 +23,9 @@ static uint8_t ui_force = 1;             /* redraw everything (after the splash,
 static char ui_event[24];
 static uint32_t ui_event_ms;
 
+static uint8_t ui_value_led_id = 0xFFu;      /* keyboard key marking the last parameter value */
+static uint32_t ui_value_led_ms;            /* refreshed on every parameter-knob movement */
+
 static void ui_say(const char *s)        /* the status line, for 2 s */
 {
     str_cpy(ui_event, s, sizeof ui_event);
@@ -384,6 +387,15 @@ static void led_on(uint8_t *nl, uint32_t id)            /* matrix id: button 0..
                 nl[p] |= (uint8_t)(1u << r);
 }
 
+static void led_mid_on(uint8_t *nl, uint32_t id)   /* a key at the soft, one-in-eight LED level */
+{
+    uint32_t p, r;
+    for (p = 0; p < FM1_NCOL; p++)
+        for (r = 1; r < 5u; r++)
+            if (FM1_KEYMAP[r][p] == (int8_t)id)
+                nl[p] |= (uint8_t)(1u << r);
+}
+
 static void ui_leds(void)
 {
     uint8_t nl[FM1_NCOL];
@@ -397,6 +409,17 @@ static void ui_leds(void)
     for (i = 0; i < 14u; i++)
         if ((btns >> i) & 1u)
             led_on(nl, i);
+    if (ui_value_led_id >= 14u && ui_value_led_id < 14u + NKEYS) {
+        uint32_t age = fm1_ms - ui_value_led_ms;
+        if (age < 900u) {                         /* while turning: the whole keyboard softly wakes */
+            for (i = 0; i < NKEYS; i++)
+                led_mid_on(nl, 14u + i);
+            led_on(nl, ui_value_led_id);          /* exact value: the brightest point */
+        } else if (age < 1700u)
+            led_mid_on(nl, ui_value_led_id);      /* then the value itself gently settles */
+        else
+            ui_value_led_id = 0xFFu;
+    }
     if (sys.octave < 0)
         led_on(nl, panel.btn[B_OCTDN]);
     if (sys.octave > 0)
@@ -537,6 +560,8 @@ static void ui_input(void)
         if ((d = ui_enc(EN_K1 + j)) != 0) {
             volatile uint8_t *kn = mod_knobs(ui_mod);
             kn[j] = (uint8_t)clamp(kn[j] + d * 2, 0, 127);
+            ui_value_led_id = (uint8_t)(14u + ((uint32_t)kn[j] * (NKEYS - 1u) + 63u) / 127u);
+            ui_value_led_ms = fm1_ms;
             if (ui_mod == MOD_FOLD && j == 0u) { /* the type and its exact setting */
                 char b[24];
                 str_cpy(b, FOLD_NAME[kn[0] * 11u / 128u], sizeof b);
