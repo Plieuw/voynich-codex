@@ -1884,6 +1884,29 @@ static void xmod_network_test(void)
     synth_kill();
 }
 
+static void startup_init_test(void)
+{
+    uint8_t selected = (uint8_t)(FX_ORGANIC % NFX);
+    sys.fx_algo = selected;
+    sys.fx[0] = 91u;
+    voice[0].stage = ST_SUS;
+    voice[0].env = 1234;
+    fx.fade = 0;
+    fx.clear = 0;
+    fx.mod = 0x12345678u;
+    fxbuf[0] = 123;
+    fxbuf[FXN - 1u] = -123;
+
+    synth_init();
+    check("startup init: voices and FX state reset from saved settings",
+          voice[0].stage == ST_OFF && voice[0].env == 0 &&
+          fx.algo == selected && fx.next == selected &&
+          fx.fade == 32767 && fx.clear == FXN && fx.mod == 0 &&
+          fx.p[0] == 91 * 258);
+    check("startup init: both ends of FX delay memory are cleared",
+          fxbuf[0] == 0 && fxbuf[FXN - 1u] == 0);
+}
+
 int main(int argc, char **argv)
 {
     uint32_t k, hz;
@@ -2038,6 +2061,7 @@ int main(int argc, char **argv)
     folio_tests();
     module_tests();
     fx_tests();
+    startup_init_test();
     osc_model_tests();
     xmod_network_test();
     filter_tests();
