@@ -234,9 +234,16 @@ static void fu_page_script(uint32_t half, uint32_t seed)
 {
     uint32_t family = (uint32_t)CHARACTERS[sys.character % NCHAR].osc;
     uint16_t c = T_DIM;
-    /* The lower folio is now a reserved living text field for the four controls. */
-    if (half)
+    /* The lower folio continues the manuscript in both margins and between the live ligatures. */
+    if (half) {
+        uint32_t drift = fu_hash(seed ^ 0xB16B00B5u);
+        int32_t y0 = 137 + (int32_t)(drift % 4u) * 5;
+        int32_t y1 = 177 + (int32_t)((drift >> 8) % 4u) * 5;
+        fu_script_block(7, y0, 29, 2, seed ^ 0xB101u, c);
+        fu_script_block(203, y1, 29, 2, seed ^ 0xB102u, c);
+        fu_script_block(72, 218 + (int32_t)((drift >> 16) % 3u) * 3, 96, 1, seed ^ 0xB103u, T_MID);
         return;
+    }
     if (ui_mod != MOD_OSC) {
         /* Each DSP folio borrows the manuscript's own text geometry, never one universal caption. */
         switch (ui_mod) {
