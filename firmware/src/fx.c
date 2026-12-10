@@ -40,14 +40,14 @@ static const uint8_t FX_WORLD[NFX] = {W_NONE, W_TIME, W_PITCH, W_SPACE, W_SPACE,
 static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 256, 220, 256, 230, 300, 180, 260, 240, 260, 240, 260, 220};   /* (the wet levelled with
                                                   * the dry, measured: tests/liminal_test.c fx_tests; Q8) */
 static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while one turns) */
-    {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"INTERVAL", "ORBIT", "DELAY", "MIX"},
-    {"SIZE", "PITCH", "DECAY", "MIX"}, {"SIZE", "SHIMMER", "FREEZE", "MIX"}, {"TUNE", "DECAY", "TONE", "MIX"},
-    {"DENSITY", "GRAIN", "ECHO", "MIX"}, {"REVERSE", "PITCH", "FREEZE", "MIX"}, {"VOWEL", "SIZE", "DRIVE", "MIX"},
-    {"TIME", "FEEDBACK", "STARS", "MIX"}, {"TIME", "FEEDBACK", "MOTION", "MIX"},
-    {"WIDTH", "RATE", "RESONANCE", "MIX"}, {"DENSITY", "PITCH", "REGEN", "MIX"},
-    {"INTERVAL", "SPREAD", "ORBIT", "MIX"}, {"RATE", "DEPTH", "WIDTH", "MIX"},
-    {"INTERVAL", "SIZE", "REGEN", "MIX"}, {"TIME", "REGEN", "GATE", "MIX"},
-    {"VOWEL", "TIME", "REGEN", "MIX"}, {"ROOTS", "GROWTH", "MUTATION", "MIX"}, {"MASS", "TENSION", "HEAT", "MIX"}, {"GRAVITY", "MASS", "ORBIT", "MIX"}, {"SPECIES", "EVOLUTION", "CHAOS", "MIX"}};
+    {"MIX", "TIME", "FEEDBACK", "MOTION"}, {"MIX", "TIME", "FEEDBACK", "MOTION"}, {"MIX", "INTERVAL", "ORBIT", "DELAY"},
+    {"MIX", "SIZE", "PITCH", "DECAY"}, {"MIX", "SIZE", "SHIMMER", "FREEZE"}, {"MIX", "TUNE", "DECAY", "TONE"},
+    {"MIX", "DENSITY", "GRAIN", "ECHO"}, {"MIX", "REVERSE", "PITCH", "FREEZE"}, {"MIX", "VOWEL", "SIZE", "DRIVE"},
+    {"MIX", "TIME", "FEEDBACK", "STARS"}, {"MIX", "TIME", "FEEDBACK", "MOTION"},
+    {"MIX", "WIDTH", "RATE", "RESONANCE"}, {"MIX", "DENSITY", "PITCH", "REGEN"},
+    {"MIX", "INTERVAL", "SPREAD", "ORBIT"}, {"MIX", "RATE", "DEPTH", "WIDTH"},
+    {"MIX", "INTERVAL", "SIZE", "REGEN"}, {"MIX", "TIME", "REGEN", "GATE"},
+    {"MIX", "VOWEL", "TIME", "REGEN"}, {"MIX", "ROOTS", "GROWTH", "MUTATION"}, {"MIX", "MASS", "TENSION", "HEAT"}, {"MIX", "GRAVITY", "MASS", "ORBIT"}, {"MIX", "SPECIES", "EVOLUTION", "CHAOS"}};
 static const char *const FX_WORLD_NAME[20] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM",
                                                "TAPE", "ENSEMBLE", "REVERSE", "HARMONIC", "GLASS", "SHIMMER", "GATE", "FORMANT", "ROOT", "MERCURY", "GRAVITY", "ORGANISM"};
 
@@ -276,8 +276,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             fx.vis[k] -= fx.vis[k] >> 3;
         return;
     }
-    P0 = fx.p[0]; P1 = fx.p[1]; P2 = fx.p[2];
-    mix = (int32_t)((int64_t)fx.p[3] * fx.fade >> 15);
+    mix = (int32_t)((int64_t)fx.p[0] * fx.fade >> 15);
+    P0 = fx.p[1]; P1 = fx.p[2]; P2 = fx.p[3];
     /* Tempo and resonator periods are block controls, not sample controls.
        Keep the integer arithmetic identical, but do the divisions once per block. */
     if (fx.algo == FX_CONST || fx.algo == FX_FRACTAL || fx.algo == FX_GATE)
