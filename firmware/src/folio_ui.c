@@ -1601,6 +1601,7 @@ static void fu_parameter_codex(uint32_t t, uint32_t seed, uint32_t half)
         uint32_t place = fu_hash(seed ^ (half * 0x9E3779B9u) ^ (j * 0x85EBCA6Bu));
         uint16_t ink = T_DIM;
         int32_t x, y, step, n;
+        uint32_t left_count, live_count, right_count;
         for (k = 0; name && name[k]; k++)
             h = (h ^ (uint8_t)name[k]) * 16777619u;
         /* Select a different line fragment in the folio's existing text margins. */
@@ -1617,7 +1618,11 @@ static void fu_parameter_codex(uint32_t t, uint32_t seed, uint32_t half)
             y = half ? 178 + (int32_t)((place >> 8) % 3u) * 8
                      : 75 + (int32_t)((place >> 8) % 3u) * 8;
         }
-        step = (place & 2u) ? 6 : 7;
+        /* Each fragment has its own irregular length and nib spacing, like the surrounding hand. */
+        left_count = 2u + ((place >> 12) % 3u);
+        live_count = 3u + ((place >> 16) & 1u);
+        right_count = 2u + ((place >> 18) % 3u);
+        step = (place & 2u) ? 5 : 6;
         if (ui_active_knob == j && age < 2200u) {
             uint32_t glow = age < 180u ? 100u : 100u - (age - 180u) * 100u / 2020u;
             ink = ux_mix(T_DIM, gold, glow);
@@ -1625,18 +1630,20 @@ static void fu_parameter_codex(uint32_t t, uint32_t seed, uint32_t half)
             ink = ux_mix(T_DIM, gold, 8u);
         }
         /* The line begins as ordinary writing. The middle ligatures encode the live value. */
-        for (n = -3; n < 0; n++)
-            fu_glyph(x + n * step, y + ((int32_t)(fu_hash(place + (uint32_t)(n + 4)) & 3u) - 1),
-                     fu_hash(h + (uint32_t)(n + 4) * 37u) & 15u, T_DIM);
-        for (k = 0; k < 4u; k++) {
-            uint32_t q = (v >> ((k & 3u) * 2u)) & 3u;
+        for (n = -(int32_t)left_count; n < 0; n++)
+            fu_glyph(x + n * step, y + ((int32_t)(fu_hash(place + (uint32_t)(n + 9)) & 3u) - 1),
+                     fu_hash(h + (uint32_t)(n + 9) * 37u) & 15u, T_DIM);
+        for (k = 0; k < live_count; k++) {
+            uint32_t shift = k * 7u / live_count;
+            uint32_t q = (v >> shift) & 3u;
             uint32_t kind = (q * 5u + ((h >> ((k * 5u) & 27u)) & 15u) +
                              (v >> 3) + k * 3u) & 15u;
             fu_glyph(x + (int32_t)k * step, y +
                      ((int32_t)(fu_hash(place + k * 31u) & 3u) - 1), kind, ink);
         }
-        for (n = 0; n < 3; n++)
-            fu_glyph(x + (4 + n) * step, y + ((int32_t)(fu_hash(place + (uint32_t)n + 71u) & 3u) - 1),
+        for (n = 0; n < (int32_t)right_count; n++)
+            fu_glyph(x + ((int32_t)live_count + n) * step,
+                     y + ((int32_t)(fu_hash(place + (uint32_t)n + 71u) & 3u) - 1),
                      fu_hash(h + (uint32_t)(n + 9) * 53u) & 15u, T_DIM);
     }
 }
