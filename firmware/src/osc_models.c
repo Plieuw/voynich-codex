@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* VOYNICH CODEX: the seventeen new oscillator models (the user's architecture, 7 Dec). Each its own algorithm and
+/* VOYNICH CODEX: the nineteen new oscillator models (the user's architecture, 7 Dec). Each its own algorithm and
  * signal order; only the small functions of dsp_prim.h are shared. Each uses its four knobs as its own (no vibrato,
  * no RHYTHM gate, no SPACE pan: the voices spread a little across the field by themselves).
  *
