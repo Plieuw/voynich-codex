@@ -1620,7 +1620,7 @@ static void fu_parameter_codex(uint32_t t, uint32_t seed, uint32_t half)
             uint32_t kind = (q * 5u + ((h >> ((k * 5u) & 27u)) & 15u) +
                              (v >> 3) + k * 3u) & 15u;
             int32_t gx = x + (dir > 0 ? (int32_t)k * 6 : -(int32_t)k * 6);
-            fu_glyph(gx, y + (int32_t)((fu_hash(place + k * 31u) & 3u) - 1u), kind, ink);
+            fu_glyph(gx, y + ((int32_t)(fu_hash(place + k * 31u) & 3u) - 1), kind, ink);
         }
         /* A tiny ink ligature connects the inserted word to the surrounding script. */
         fu_line((x - dir * 4) << 4, y << 4, (x + dir * 3) << 4, y << 4,
