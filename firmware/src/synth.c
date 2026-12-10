@@ -480,12 +480,21 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
     switch (blk.ch->osc) {
     case OSC_HERBARIUM: {
         uint32_t k;
+        int32_t rays[HERB_RAYS], linked = 0;
         c = 0;
         for (k = 0; k < HERB_RAYS; k++) {
-            c += sine_at(v->ray[k]) * o->ramp[k] >> 15;
+            rays[k] = sine_at(v->ray[k]);
+            c += rays[k] * o->ramp[k] >> 15;
             v->ray[k] += o->rinc[k];
         }
-        return c;
+        /* Each botanical ray is a distinct Serge signal. Neighbouring leaves
+           cross-multiply; the final ray closes the ring back to the first. */
+        for (k = 0; k < HERB_RAYS; k++)
+            linked += pf_serge_cross(rays[k], rays[(k + 1u) % HERB_RAYS],
+                                     256 + v->dim[D_TIMBRE] * 4);
+        linked /= HERB_RAYS;
+        c += (linked - c) * (v->dim[D_TIMBRE] * 258) >> 15;
+        return clamp(c, -32767, 32767);
     }
     case OSC_ASTRA: {
         uint32_t was = v->clk;
@@ -503,21 +512,41 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
             if (v->rate > 0x7FFFFFFFu)
                 v->rate = 0x7FFFFFFFu;
         }
-        if (o->sub)
-            return clamp(v->level + (v->ms[16] * 16000 - v->level / 2) * o->sub / 32767, -32767, 32767);
-        return clamp(v->level, -32767, 32767);
+        {
+            int32_t carrier = o->sub
+                ? clamp(v->level + (v->ms[16] * 16000 - v->level / 2) * o->sub / 32767, -32767, 32767)
+                : clamp(v->level, -32767, 32767);
+            /* The entropy staircase is the carrier; a separate 3:2 orbit is
+               the modulator, so the Serge product moves from noise to harmony. */
+            int32_t modulator, linked, mix = v->dim[D_TIMBRE] * 258;
+            uint32_t step = cinc + (cinc >> 1);
+            if (step > 0x7FFFFFFFu) step = 0x7FFFFFFFu;
+            v->cph += step;
+            modulator = sine_at(v->cph);
+            linked = pf_serge_cross(carrier, modulator, 256 + v->dim[D_TIMBRE] * 4);
+            return clamp(carrier + ((linked - carrier) * mix >> 15), -32767, 32767);
+        }
     }
     case OSC_ROSETTA: {                          /* the modes by sin((n+1)x) = 2 cos(x) sin(nx) - sin((n-1)x) */
-        int32_t s1 = sine_at(v->cph), c2 = sine_at(v->cph + 0x40000000u), sp = 0, sn = s1, acc = 0, t;
+        int32_t s1 = sine_at(v->cph), c2 = sine_at(v->cph + 0x40000000u), sp = 0, sn = s1, acc = 0, even = 0, odd = 0, t;
         uint32_t n;
         for (n = 0; n < o->nm; n++) {
-            acc += sn * o->mamp[n] >> 15;
+            int32_t part = sn * o->mamp[n] >> 15;
+            acc += part;
+            if (n & 1u) odd += part; else even += part;
             t = ((c2 * sn + 8192) >> 14) - sp;
             sp = sn;
             sn = clamp(t, -32767, 32767);
         }
         v->cph += cinc;
-        return clamp(acc, -32767, 32767);
+        {
+            /* The two interleaved modal families become separate Serge
+               buses; their product adds nonlinear coupling without erasing
+               the string's position, mirror, or decay envelope. */
+            int32_t linked = pf_serge_cross(even, odd, 384 + v->dim[D_TIMBRE] * 3);
+            int32_t mix = v->dim[D_TIMBRE] * 258;
+            return clamp(acc + ((linked - acc) * mix >> 15), -32767, 32767);
+        }
     }
     case OSC_BALNEA: {
         uint32_t was = v->cph, k;
@@ -537,7 +566,14 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
             v->apy[k] = out;
             y = out;
         }
-        return clamp(((x + y) >> 1) * o->amp >> 15, -32767, 32767);
+        {
+            int32_t body = (x + y) >> 1;
+            int32_t vascular = clamp(v->ya - v->yb, -32767, 32767);
+            int32_t linked = pf_serge_cross(body, vascular, 256 + v->dim[D_SPACE] * 4);
+            int32_t mix = v->dim[D_SPACE] * 258;
+            body += (linked - body) * mix >> 15;
+            return clamp(body * o->amp >> 15, -32767, 32767);
+        }
     }
     default:
         return clamp(model_sample(v, o, cinc, i), -32767, 32767);
@@ -586,54 +622,6 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         }
         c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i);   /* (ORGANISM's
                                                   * feedback in the frequency) */
-        /* Serge cross-multiplication is shared, but its second signal is chosen
-           from each model's own dynamics: a phase partner for dual-oscillator
-           models, the sub/root orbit for recursive models, and resonator memory
-           for physical/modal models. Models without a natural partner get the
-           independent 3:2 orbit. This keeps the common operation, not a common
-           sound. TIMBRE controls drive and parallel depth. */
-        {
-            uint32_t si = cinc + (cinc >> 1);
-            int32_t mod, serge, mix = 1024 + v->dim[D_TIMBRE] * 48;
-            int32_t drive = 256 + v->dim[D_TIMBRE] * 4;
-            switch (blk.ch->osc) {
-            case OSC_COMPLEX: case OSC_PHYLLO: case OSC_BLOOM:
-            case OSC_DUAL: case OSC_ORBFM: case OSC_ZODIAC:
-            case OSC_VECTOR:
-                mod = sine_at(v->pb);
-                break;
-            case OSC_XMOD:
-                /* CROSS-MOD's actual phase-network output is its modulator. Using
-                   pb here (which this model does not advance) would pin the Serge
-                   multiplier at zero and starve neighbouring voices via xbus. */
-                mod = clamp(v->ms[0], -32767, 32767);
-                break;
-            case OSC_ROOTD: case OSC_FRACTAL:
-                mod = sine_at(v->pc);
-                break;
-            case OSC_HYDRO: case OSC_TUBE: case OSC_MODAL:
-                mod = clamp(v->ms[0], -32767, 32767);
-                break;
-            case OSC_MPULSE:
-                mod = sine_at(v->pc);
-                break;
-            case OSC_HFOLD:
-                mod = sine_at(v->pa + 0x40000000u);
-                break;
-            default:                            /* HERBARIUM, ASTRA, ROSETTA, BALNEA, CHEBY, RCHAOS */
-                if (si > 0x7FFFFFFFu)
-                    si = 0x7FFFFFFFu;
-                v->serge_phase += si;
-                mod = sine_at(v->serge_phase);
-                break;
-            }
-            /* Serge VCM principle: keep the carrier and modulator distinct.
-               The modulator is folded, then multiplies the carrier. TIMBRE
-               now opens the complete dry-to-wet range instead of stopping
-               below one quarter wet; drive remains a separate fold control. */
-            serge = pf_serge_cross(c, mod, drive);
-            c += (serge - c) * mix >> 15;
-        }
         xmod_capture(v, i, c);                 /* every folio can feed the next CROSS-MOD voice */
         if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
             int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
