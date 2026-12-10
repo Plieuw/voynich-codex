@@ -166,9 +166,9 @@ static inline int32_t pr_cheb(int32_t x, const int16_t *w, uint32_t n)
 }
 
 /* the FOLD module's ten, one call (type 1..10; 0: none). xb: another signal (CROSS), fb: the last out (FEEDBACK) */
-enum { FOLD_OFF, FOLD_SINE, FOLD_LOCKHART, FOLD_BUCHLA, FOLD_SERGE, FOLD_WRAP, FOLD_PHASE, FOLD_ASYM, FOLD_SPECTRAL,
+enum { FOLD_SINE, FOLD_LOCKHART, FOLD_BUCHLA, FOLD_SERGE, FOLD_WRAP, FOLD_PHASE, FOLD_ASYM, FOLD_SPECTRAL,
        FOLD_CROSS, FOLD_FEEDBACK, NFOLD };
-static const char *const FOLD_NAME[NFOLD] = {"FOLD OFF", "SINE FOLD", "LOCKHART FOLD", "BUCHLA FOLD", "SERGE MULTIPLY",
+static const char *const FOLD_NAME[NFOLD] = {"SINE FOLD", "LOCKHART FOLD", "BUCHLA FOLD", "SERGE MULTIPLY",
                                              "WAVE WRAP", "PHASE FOLD", "ASYMMETRIC FOLD", "SPECTRAL FOLD", "CROSS FOLD",
                                              "FEEDBACK FOLD"};
 static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias, int32_t xb, int32_t fb, int32_t *adaa)
