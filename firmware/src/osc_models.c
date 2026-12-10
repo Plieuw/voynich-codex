@@ -668,7 +668,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             v->tw[k] = (uint16_t)((v->tw[k] + 1u) % TUBE_LEN);
         }
         {
-            int32_t body = (t[0] + t[1] + t[2]) * 2;
+            int32_t body = clamp((t[0] + t[1] + t[2]) * 2, -32767, 32767);
             int32_t linked = (pf_serge_cross(t[0], t[1], 384) +
                               pf_serge_cross(t[1], t[2], 384)) >> 1;
             y = clamp(body + ((linked - body) * clamp(o->q[0], 0, 32767) >> 15), -32767, 32767);
