@@ -238,29 +238,44 @@ static void fu_page_script(uint32_t half, uint32_t seed)
     if (half)
         return;
     if (ui_mod != MOD_OSC) {
-        /* Module pages: keep the script in the page's lower/outer margin. */
+        /* Each DSP folio borrows the manuscript's own text geometry, never one universal caption. */
         switch (ui_mod) {
-        case MOD_ADSR:
-        case MOD_VCA:
-            if (!half) fu_script_block(8, 10, 58, 2, seed ^ 0xA101u, c);
-            else       fu_script_block(174, 207, 58, 2, seed ^ 0xA102u, c);
+        case MOD_ADSR:                           /* f9v: botanical notes beside a single growing form */
+            fu_script_block(7, 54, 42, 3, seed ^ 0xA101u, c);
+            fu_script_block(191, 55, 42, 3, seed ^ 0xA102u, c);
             break;
-        case MOD_SEQ:
-        case MOD_ARP:
-            if (!half) fu_script_block(8, 10, 72, 2, seed ^ 0xA201u, c);
-            else       fu_script_block(158, 207, 74, 2, seed ^ 0xA202u, c);
+        case MOD_VCA:                            /* f88r: compact labels around the vessel */
+            fu_script_block(8, 12, 52, 2, seed ^ 0xA111u, c);
+            fu_script_block(180, 176, 52, 2, seed ^ 0xA112u, c);
             break;
-        case MOD_LFO:
-        case MOD_FOLD:
-            if (!half) fu_script_block(8, 10, 62, 2, seed ^ 0xA301u, c);
-            else       fu_script_block(170, 207, 62, 2, seed ^ 0xA302u, c);
+        case MOD_SEQ:                            /* f107r: marginal-star recipe paragraphs */
+            fu_script_block(8, 10, 52, 2, seed ^ 0xA201u, c);
+            fu_script_block(8, 184, 54, 2, seed ^ 0xA202u, c);
             break;
-        case MOD_FX:
-        case MOD_FILTER:
-        case MOD_ORGAN:
+        case MOD_ARP:                            /* f71r: annotations outside the zodiac ring */
+            fu_script_block(7, 86, 42, 3, seed ^ 0xA211u, c);
+            fu_script_block(191, 86, 42, 3, seed ^ 0xA212u, c);
+            break;
+        case MOD_LFO:                            /* f85v-86r: small glosses between roundels */
+            fu_script_block(8, 10, 48, 2, seed ^ 0xA301u, c);
+            fu_script_block(184, 10, 48, 2, seed ^ 0xA302u, c);
+            break;
+        case MOD_FOLD:                           /* f49v: paired notes follow the branching plant */
+            fu_script_block(5, 68, 42, 4, seed ^ 0xA311u, c);
+            fu_script_block(193, 68, 42, 4, seed ^ 0xA312u, c);
+            break;
+        case MOD_FILTER:                         /* f79r: text follows the pools and conduits */
+            fu_script_block(5, 82, 42, 3, seed ^ 0xA401u, c);
+            fu_script_block(193, 82, 42, 3, seed ^ 0xA402u, c);
+            break;
+        case MOD_ORGAN:                          /* f94v: botanical glosses around the root structure */
+            fu_script_block(6, 62, 42, 3, seed ^ 0xA411u, c);
+            fu_script_block(192, 62, 42, 3, seed ^ 0xA412u, c);
+            break;
+        case MOD_FX:                             /* each effect keeps its own folio, with a quiet top rubric */
         default:
-            if (!half) fu_script_block(8, 10, 54, 2, seed ^ 0xA401u, c);
-            else       fu_script_block(178, 207, 54, 2, seed ^ 0xA402u, c);
+            fu_script_block(7, 10, 50, 2, seed ^ 0xA501u, c);
+            fu_script_block(183, 10, 50, 2, seed ^ 0xA502u, c);
             break;
         }
         return;
@@ -1452,106 +1467,100 @@ static void fx_scene(uint32_t t)
 
 #include "folio_models_ui.c"                     /* (the seventeen models of v0.1.4, the FOLD module) */
 
-/* THE CONICAL FIELD: one continuous depth-current beneath every folio. Four unequal spirals
- * narrow into a live aperture; pitch shifts its centre, envelope opens it, and motion follows SPACE.
- * The upper-left margin is deliberately kept clear of this shared current on every folio. */
-static uint32_t fu_cone_code(int32_t x, int32_t y)
+/* SOURCE FOLIO SEAL: each DSP page carries a small, animated marginal emblem from its own
+ * manuscript section. The large illustration remains the main event; this seal is a visual index,
+ * not a literal transcription. */
+static uint32_t fu_source_folio(void)
 {
-    return (x < 0 ? 1u : x > (88 << 4) ? 2u : 0u) |
-           (y < 0 ? 4u : y > (88 << 4) ? 8u : 0u);
-}
-static int fu_cone_hits_clear_zone(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
-{
-    /* Cohen-Sutherland test against the upper-left 88x88 px quiet margin.
-       If any part of a short spiral segment enters it, omit that segment. */
-    for (;;) {
-        uint32_t a = fu_cone_code(x0, y0), b = fu_cone_code(x1, y1), out;
-        int32_t x, y, dx = x1 - x0, dy = y1 - y0;
-        if (!(a | b))
-            return 1;
-        if (a & b)
-            return 0;
-        out = a ? a : b;
-        if (out & 4u) {
-            if (!dy) return 0;
-            x = x0 + dx * (-(y0)) / dy; y = 0;
-        } else if (out & 8u) {
-            if (!dy) return 0;
-            y = 88 << 4; x = x0 + dx * ((88 << 4) - y0) / dy;
-        } else if (out & 2u) {
-            if (!dx) return 0;
-            x = 88 << 4; y = y0 + dy * ((88 << 4) - x0) / dx;
-        } else {
-            if (!dx) return 0;
-            x = 0; y = y0 + dy * (-x0) / dx;
-        }
-        if (out == a) { x0 = x; y0 = y; }
-        else { x1 = x; y1 = y; }
+    uint32_t family = (uint32_t)CHARACTERS[sys.character % NCHAR].osc;
+    if (ui_mod == MOD_ADSR) return 9u;
+    if (ui_mod == MOD_VCA) return 88u;
+    if (ui_mod == MOD_SEQ) return 107u;
+    if (ui_mod == MOD_ARP) return 71u;
+    if (ui_mod == MOD_LFO) return 85u;
+    if (ui_mod == MOD_FOLD) return 49u;
+    if (ui_mod == MOD_FILTER) return 79u;
+    if (ui_mod == MOD_ORGAN) return 94u;
+    if (ui_mod == MOD_FX) {
+        static const uint8_t FX_FOLIO[NFX] = {
+            71,68,85,84,86,84,107,86,79,57,68,68,85,79,84,49,85,69,84
+        };
+        return FX_FOLIO[sys.fx_algo % NFX];
+    }
+    switch (family) {
+    case OSC_PHYLLO: return 17u;
+    case OSC_ROOTD: return 49u;
+    case OSC_BLOOM: return 9u;
+    case OSC_CHEBY: return 53u;
+    case OSC_RCHAOS: return 49u;
+    case OSC_DUAL: return 68u;
+    case OSC_ORBFM: return 69u;
+    case OSC_ZODIAC: return 71u;
+    case OSC_VECTOR: return 70u;
+    case OSC_HFOLD: return 86u;
+    case OSC_XMOD: return 85u;
+    case OSC_MODAL: return 84u;
+    case OSC_FRACTAL: return 86u;
+    case OSC_HYDRO: return 76u;
+    case OSC_TUBE: return 82u;
+    case OSC_MPULSE: return 68u;
+    case OSC_COMPLEX: return 85u;
+    case OSC_ANIMISTIC: return 84u;
+    case OSC_TRIPTYCH: return 85u;
+    case OSC_CASCADE: return 76u;
+    default: return 3u;
     }
 }
-static void fu_cone_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+static void fu_folio_seal(uint32_t t)
 {
-    if (!fu_cone_hits_clear_zone(x0, y0, x1, y1))
-        fu_line(x0, y0, x1, y1, c);
-}
-static void fu_conical_field(uint32_t t)
-{
-    int32_t i, j, note = 60, env = 0, cx, cy, aperture, drift, warp;
-    uint32_t phase_a = t * 370000u, phase_b = t * 190000u;
-    for (i = 0; i < (int32_t)NVOICE; i++)
-        if (voice[i].stage != ST_OFF && (int32_t)(voice[i].env >> 16) >= env) {
-            env = voice[i].env >> 16;
-            note = voice[i].note;
-            phase_a = voice[i].pa;
-            phase_b = voice[i].pb;
+    uint32_t f = fu_source_folio(), i, pulse = (t / 90u) & 3u;
+    int32_t x = 120, y = 22;
+    uint16_t ink = T_MID;
+    if (f >= 75u && f <= 84u) {                 /* biological: connected basins */
+        fu_ellipse(x - 9 << 4, y << 4, 5 << 4, 3 << 4, 12, T_TINT);
+        fu_ellipse(x + 9 << 4, y << 4, 5 << 4, 3 << 4, 12, T_TINT);
+        fu_line((x - 5) << 4, y << 4, (x + 5) << 4, y << 4, T_THEME);
+        fu_dot(x, y, 1 + pulse, T_ACCENT);
+    } else if (f >= 85u && f <= 86u) {          /* cosmological: nine joined roundels */
+        for (i = 0; i < 9u; i++) {
+            int32_t px = x - 10 + (int32_t)(i % 3u) * 10;
+            int32_t py = y - 8 + (int32_t)(i / 3u) * 8;
+            fu_ellipse(px << 4, py << 4, 3 << 4, 3 << 4, 8, i == 4u ? T_ACCENT : T_THEME);
+            if (i % 3u) fu_line((px - 10) << 4, py << 4, px << 4, py << 4, T_TINT);
+            if (i >= 3u) fu_line(px << 4, (py - 8) << 4, px << 4, py << 4, T_TINT);
         }
-    /* The throat follows the sounding oscillator, not just its note and envelope:
-       A turns the whole current; B bends the smaller eddies across it. The audio
-       phase is deliberately scaled down before it reaches the display: raw
-       oscillator phase advances too far between UI frames and makes the drawing
-       twitch. This keeps the response musical but gives it a slower visual inertia. */
-    phase_a >>= 4;
-    phase_b >>= 4;
-    cx = 120 + fu_sin(phase_a + t * (31000u + (uint32_t)sys.lvl[2] * 1700u) +
-                      (uint32_t)note * 0x031C71C7u, 7 + sys.lvl[3] / 18);
-    cy = 120 + fu_sin(phase_b + t * 19000u + (uint32_t)note * 0x01800000u, 4 + env / 48);
-    aperture = 7 + env / 28 + sys.lvl[1] / 22;
-    drift = (int32_t)sys.lvl[0] - 64;
-    warp = 2 + sys.lvl[2] / 20;
-    /* The spirals are not a frame or a V: they are four continuous currents seen down a living throat. */
-    for (j = 0; j < 4; j++) {
-        int32_t px = 0, py = 0;
-        for (i = 0; i <= 48; i++) {
-            int32_t f = i * 32767 / 48;
-            int32_t radius = aperture + (112 - aperture) * (32767 - f) / 32767;
-            uint32_t a = (uint32_t)f * (0xFFFFFFFFu / 32767u) * 2u +
-                         (uint32_t)j * 0x40000000u + phase_a +
-                         t * (uint32_t)(9000 + sys.lvl[3] * 1100);
-            int32_t ripple = fu_sin(a * 3u + phase_b + t * 17000u,
-                                    warp + (drift < 0 ? -drift : drift) / 24);
-            int32_t x = cx + fu_cos(a, radius * 16) + fu_cos(a * 2u + phase_b, ripple << 4);
-            int32_t y = cy + fu_sin(a, radius * 13) + fu_sin(a * 3u + phase_b, ripple << 4);
-            if (i)
-                fu_cone_line(px, py, x, y, j == 0 ? T_TINT : T_DIM);
-            px = x;
-            py = y;
+    } else if (f >= 88u && f <= 102u) {        /* pharmaceutical: vessel with a living neck */
+        fu_line((x - 5) << 4, (y - 9) << 4, (x + 5) << 4, (y - 9) << 4, T_THEME);
+        fu_line((x - 3) << 4, (y - 9) << 4, (x - 3) << 4, (y - 5) << 4, T_THEME);
+        fu_line((x + 3) << 4, (y - 9) << 4, (x + 3) << 4, (y - 5) << 4, T_THEME);
+        fu_ellipse(x << 4, (y + 2) << 4, 9 << 4, 8 << 4, 16, T_THEME);
+        fu_line((x - 6) << 4, (y + 3) << 4, (x + 6) << 4, (y + 3) << 4, T_ACCENT);
+    } else if (f >= 103u) {                    /* recipes: a star in the text margin */
+        for (i = 0; i < 8u; i++) {
+            uint32_t a = i * 0x20000000u + t * 17000u;
+            fu_line(x << 4, y << 4, (x << 4) + fu_cos(a, (9 + pulse) << 4),
+                    (y << 4) + fu_sin(a, (9 + pulse) << 4), i & 1u ? T_MID : T_THEME);
         }
+        fu_dot(x, y, 2, T_ACCENT);
+    } else if (f >= 67u && f <= 73u) {         /* astronomical: sun and unequal orbits */
+        fu_ellipse(x << 4, y << 4, 5 << 4, 5 << 4, 12, T_ACCENT);
+        fu_ellipse(x << 4, y << 4, 12 << 4, 8 << 4, 20, T_THEME);
+        fu_ellipse(x << 4, y << 4, 16 << 4, 11 << 4, 20, T_TINT);
+        fu_dot(x + 12, y - 3, 1 + pulse, T_ACCENT);
+    } else {                                   /* herbal: a stem with paired leaves */
+        fu_line(x << 4, (y + 11) << 4, x << 4, (y - 11) << 4, T_THEME);
+        for (i = 0; i < 3u; i++) {
+            int32_t yy = y + 7 - (int32_t)i * 8;
+            fu_line(x << 4, yy << 4, (x - 8) << 4, (yy - 4) << 4, T_MID);
+            fu_line(x << 4, yy << 4, (x + 8) << 4, (yy - 4) << 4, T_THEME);
+            fu_ellipse((x - 7) << 4, (yy - 4) << 4, 4 << 4, 2 << 4, 10, T_TINT);
+            fu_ellipse((x + 7) << 4, (yy - 4) << 4, 4 << 4, 2 << 4, 10, T_TINT);
+        }
+        fu_dot(x, y - 11, 2, T_ACCENT);
     }
-    /* A few nested depth contours keep the throat legible when no note is held. */
-    for (j = 1; j <= 3; j++) {
-        int32_t radius = aperture + j * (12 + sys.lvl[1] / 18), px = 0, py = 0;
-        for (i = 0; i <= 24; i++) {
-            uint32_t a = (uint32_t)i * 0x0AAAAAAAu + phase_a +
-                         t * (uint32_t)(3000 + sys.lvl[3] * 500);
-            int32_t x = cx + fu_cos(a, radius * 16);
-            int32_t y = cy + fu_sin(a + phase_b, radius * 13);
-            if (i) fu_cone_line(px, py, x, y, T_DIM);
-            px = x; py = y;
-        }
-    }
-    fu_ellipse(cx << 4, cy << 4, (aperture + 2) << 4, (aperture * 3 / 4 + 2) << 4, 18, T_TINT);
+    for (i = 0; i < 3u; i++)
+        fu_glyph(102 + (int32_t)i * 8, 39, (f >> (i * 3u)) & 15u, ink);
 }
-
 /* the folio playing now, drawn over the whole screen in two strips (the canvas holds 240 x 124 at most) */
 static uint32_t fu_hash_kept[2][CV_NBAND], fu_key_kept[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
 static void folio_scene(uint32_t t)
@@ -1647,7 +1656,7 @@ static void draw_folio(const char *say)
         cv_begin(240, half ? 116u : 124u, T_BG);
         cv_oy = half ? -124 : 0;
         fu_vellum();
-        fu_conical_field(t);
+        fu_folio_seal(t);
         folio_scene(t);
         fu_page_script(half, seed);              /* the upper manuscript margins; lower field reserved for controls */
         if (half)
