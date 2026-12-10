@@ -72,6 +72,7 @@ typedef struct {
     uint8_t filt_world, filt[4], org[4];         /* the filter and the ORGANISM (v0.1.5) */
     uint8_t patch;                               /* the composed sound last chosen (v0.1.8) */
 } settings_t;
+#define FOLD_LAYOUT_MARKER 0xA5u /* settings record uses the formerly unused model byte */
 
 static void character_load(uint32_t ch)          /* its levels (the knobs then change them) */
 {
@@ -139,7 +140,7 @@ static void settings_boot(void)          /* power-on, before the audio */
         if (n >= (int)__builtin_offsetof(settings_t, fold) + 4)   /* (FOLD: since v0.1.4) */
             for (j = 0; j < 4u; j++)
                 sys.fold[j] = s.fold[j] & 127u;
-            { uint8_t old_type = sys.fold[0]; sys.fold[0] = sys.fold[3]; sys.fold[3] = old_type; }
+            if (s.unused_model != FOLD_LAYOUT_MARKER) { uint8_t old_type = sys.fold[0]; sys.fold[0] = sys.fold[3]; sys.fold[3] = old_type; }
         if (n >= (int)__builtin_offsetof(settings_t, patch) + 1)   /* (the composed sound: since v0.1.8) */
             sys.patch = (uint8_t)(s.patch % NPATCH);
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
@@ -160,6 +161,7 @@ static int settings_save(void)           /* 0 = saved */
         return 1;
     memset(&s, 0, sizeof s);
     s.magic = SET_MAGIC;
+    s.unused_model = FOLD_LAYOUT_MARKER;
     s.octave = sys.octave;
     s.character = sys.character;
     s.bpm = sys.bpm;
