@@ -629,7 +629,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
             v->fold_fb = f;
             c += (f - c) * blk.fold_mix >> 15;
         }
-        c = filter_voice(v, &fi, c, &v->fl[13]);  /* the filter (and the ORGANISM round it) */
+        c = filter_voice(v, &fi, c, &v->fl[13], vid);  /* the filter (and the ORGANISM round it) */
         gt = 32767;
         bph += blk.beat_inc;
         if (steps)                               /* RHYTHM: on for the first half of each step of the shared beat */
