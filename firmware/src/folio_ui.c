@@ -1595,7 +1595,7 @@ static void fu_parameter_codex(uint32_t t, uint32_t seed, uint32_t half)
     static const uint16_t gold = 0xFEA0u;
     volatile uint8_t *kn = mod_knobs(ui_mod);
     uint32_t j, age = t - ui_knob_flash_ms;
-    for (j = 0; j < 4u; j++) {
+    for (j = half * 2u; j < half * 2u + 2u; j++) {
         const char *name = knob_name(ui_mod, j);
         uint32_t h = 2166136261u, k, v = kn[j] & 127u;
         uint32_t place = fu_hash(seed ^ (half * 0x9E3779B9u) ^ (j * 0x85EBCA6Bu));
@@ -1683,8 +1683,7 @@ static void draw_folio(const char *say)
         fu_folio_seal(t);
         folio_scene(t);
         fu_page_script(half, seed);              /* the upper manuscript margins; lower field reserved for controls */
-        if (half)
-            fu_parameter_codex(t, seed, half);  /* live parameter ligatures woven into the manuscript lines */
+        fu_parameter_codex(t, seed, half);  /* two live ligatures per strip, woven into the manuscript lines */
         if (!half && ui_mod != MOD_OSC) {          /* module identities are handwritten, not Latin headings */
             fu_rubric_glyphs(fu_module_rubric(), seed);
         }
