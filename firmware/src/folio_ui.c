@@ -1621,8 +1621,19 @@ static const char *fu_module_rubric(void)
 {
     if (ui_mod == MOD_FX) return FX_NAME[sys.fx_algo % NFX];
     if (ui_mod == MOD_FILTER) return FW_NAME[sys.filt_world % NFW];
-    if (ui_mod == MOD_OSC) return 0;
+    if (ui_mod == MOD_OSC) return CHARACTERS[sys.character % NCHAR].name;
     return MOD_NAME[ui_mod % NMOD];
+}
+static void fu_rubric_glyphs(const char *word, uint32_t seed)
+{
+    uint32_t h = seed ^ 0x564F594Eu, i;
+    for (i = 0; word && word[i]; i++)
+        h = (h ^ (uint8_t)word[i]) * 16777619u;
+    for (i = 0; i < 6u; i++) {
+        uint32_t q = fu_hash(h + i * 0x9E3779B9u);
+        fu_glyph(177 + (int32_t)i * 9, 17, q & 15u, i == 0u ? T_THEME : T_MID);
+    }
+    fu_line(176 << 4, 27 << 4, 232 << 4, 27 << 4, T_LINE);
 }
 
 static void draw_folio(const char *say)
@@ -1641,13 +1652,8 @@ static void draw_folio(const char *say)
         fu_page_script(half, seed);              /* the upper manuscript margins; lower field reserved for controls */
         if (half)
             fu_parameter_codex(t);             /* four morphing glyph phrases; the turned one blooms gold */
-        if (!half && ui_mod != MOD_OSC) {          /* the module's name stays in the outer rubric */
-            const char *rubric = fu_module_rubric();
-            if (rubric) {
-                int32_t w = text_w(&AF_S, rubric);
-                cv_text_r(232, 10, &AF_S, rubric, T_THEME, T_BG);
-                cv_line(232 - w, 22, 232, 22, T_DIM);
-            }
+        if (!half) {                              /* every folio has its own handwritten upper rubric */
+            fu_rubric_glyphs(fu_module_rubric(), seed);
         }
         cv_oy = 0;
         if (half && say)                         /* (a short word now and then: the folio's name, SAVED ...) */
