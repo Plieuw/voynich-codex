@@ -74,8 +74,14 @@ static void xmod_capture(const voice_t *v, uint32_t i, int32_t sample)
     uint8_t write = (uint8_t)(xmod_read ^ 1u);
     if (index < NVOICE && i < CTL) {
         xmod_history[write][index][i] = (int16_t)clamp(sample, -32767, 32767);
-        xmod_written[write][index] = (uint16_t)(i + 1u);
     }
+}
+
+static inline void xmod_publish(const voice_t *v, uint32_t count)
+{
+    uint32_t index = (uint32_t)(v - voice);
+    if (index < NVOICE && count <= CTL)
+        xmod_written[xmod_read ^ 1u][index] = (uint16_t)count;
 }
 
 static inline int32_t xmod_neighbour(const voice_t *v, uint32_t i, uint32_t offset)
@@ -362,7 +368,10 @@ static inline int32_t mo_svf(int32_t *lo, int32_t *bp, int32_t x, int32_t f, int
 }
 static inline int32_t tube_rd(const int16_t *m, uint32_t w, uint32_t dq8)
 {
-    uint32_t d = dq8 >> 8, f = dq8 & 255u, i0 = (w + TUBE_LEN - d) % TUBE_LEN, i1 = (w + TUBE_LEN - d - 1u) % TUBE_LEN;
+    uint32_t d = dq8 >> 8, f = dq8 & 255u;
+    /* TUBE_LEN is a power of two: masking avoids two variable divides. */
+    uint32_t i0 = (w - d) & (TUBE_LEN - 1u);
+    uint32_t i1 = (w - d - 1u) & (TUBE_LEN - 1u);
     return m[i0] + ((m[i1] - m[i0]) * (int32_t)f >> 8);
 }
 
@@ -679,7 +688,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         for (k = 0; k < 3; k++) {                /* each tube fed by the excitation, its own return, the others' */
             int32_t in = exc + (int32_t)(((int64_t)v->ms[k] * -o->q[1] + (int64_t)((v->ms[(k + 1) % 3] + v->ms[(k + 2) % 3]) >> 1) * o->q[0]) >> 15);
             m[k][v->tw[k]] = (int16_t)clamp(in, -32767, 32767);
-            v->tw[k] = (uint16_t)((v->tw[k] + 1u) % TUBE_LEN);
+            v->tw[k] = (uint16_t)((v->tw[k] + 1u) & (TUBE_LEN - 1u));
         }
         {
             int32_t body = clamp((t[0] + t[1] + t[2]) * 2, -32767, 32767);
