@@ -160,12 +160,12 @@ static void filter_setup(voice_t *v, filt_t *f)
 
 static inline int32_t pipe_rd(const int16_t *m, uint32_t w, uint32_t dq8)
 {
-    uint32_t d = dq8 >> 8, fr = dq8 & 255u, i0 = (w + PIPE_LEN - d) % PIPE_LEN, i1 = (w + PIPE_LEN - d - 1u) % PIPE_LEN;
+    uint32_t d = dq8 >> 8, fr = dq8 & 255u, i0 = (w - d) & (PIPE_LEN - 1u), i1 = (w - d - 1u) & (PIPE_LEN - 1u);
     return m[i0] + ((m[i1] - m[i0]) * (int32_t)fr >> 8);
 }
 
 /* filter A: the world's filter on one sample (fl[] its state) */
-static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x)
+static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x, uint32_t vid)
 {
     int32_t lp, bp, hp, y = x;
     switch (f->w) {
@@ -175,7 +175,7 @@ static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x)
         y = f->mode < 256 ? lp + ((bp - lp) * f->mode >> 8) : bp + ((hp - bp) * (f->mode - 256) >> 8);
         break;
     case FW_PIPE: {
-        int16_t (*m)[PIPE_LEN] = pipe_mem[v - voice];
+        int16_t (*m)[PIPE_LEN] = pipe_mem[vid];
         int32_t r0 = pipe_rd(m[0], v->pw, f->pl[0]), r1 = pipe_rd(m[1], v->pw, f->pl[1]), w0, w1, xi;
         v->fl[0] += (int32_t)((int64_t)(r0 - v->fl[0]) * f->damp >> 15);   /* (the reflections darkened) */
         v->fl[1] += (int32_t)((int64_t)(r1 - v->fl[1]) * f->damp >> 15);
@@ -184,7 +184,7 @@ static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x)
         w1 = xi + (int32_t)(((int64_t)v->fl[1] * f->fb + (int64_t)v->fl[0] * f->coup) >> 15);
         m[0][v->pw] = (int16_t)clamp(w0, -32767, 32767);
         m[1][v->pw] = (int16_t)clamp(w1, -32767, 32767);
-        v->pw = (uint16_t)((v->pw + 1u) % PIPE_LEN);
+        v->pw = (uint16_t)((v->pw + 1u) & (PIPE_LEN - 1u));
         y = (w0 + w1) * 4 / 5;                  /* (level with the dry: FILTER OFF) */
         break;
     }
@@ -220,16 +220,16 @@ static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x)
 
 /* the organism round filter A: B beside it, the oscillator in B's frequency, A and B in each other, the sound back.
  * Returns the voice's sample; *fm: the frequency change for the oscillator's next sample (Q15 of its increment) */
-static inline int32_t filter_voice(voice_t *v, const filt_t *f, int32_t c, int32_t *fm)
+static inline int32_t filter_voice(voice_t *v, const filt_t *f, int32_t c, int32_t *fm, uint32_t vid)
 {
     int32_t in = c, ya, y;
     if (!f->og) {
         *fm = 0;
-        return f->w && f->w != FW_COLLECTIVE ? clamp(filter_a(v, f, c), -32767, 32767) : c;
+        return f->w && f->w != FW_COLLECTIVE ? clamp(filter_a(v, f, c, vid), -32767, 32767) : c;
     }
     in += (int32_t)((int64_t)v->fl[12] * f->ofb >> 16);   /* the sound back into the filters */
     in += (int32_t)((int64_t)v->fl[11] * f->ocross >> 16);   /* B into A */
-    ya = f->w && f->w != FW_COLLECTIVE ? filter_a(v, f, clamp(in, -49151, 49151)) : in;
+    ya = f->w && f->w != FW_COLLECTIVE ? filter_a(v, f, clamp(in, -49151, 49151), vid) : in;
     ya = clamp(ya, -49151, 49151);
     {   /* B: a Chamberlin band-pass, its frequency moved by the oscillator (VCM) and by A (CROSS) */
         int32_t mod = (int32_t)(((int64_t)c * f->ovcm + (int64_t)ya * f->ocross) >> 15);
