@@ -27,16 +27,16 @@
 #define FXN 81920u                               /* the shared memory: 160 KiB of int16 (0.93 s a side at most) */
 static int16_t fxbuf[FXN] FX_POOL;
 
-enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, FX_TAPE, FX_ENSEMBLE, FX_REVERSE, FX_HARMONIC, FX_GLASS, FX_SHIMMER, FX_GATE, FX_FORMANT, NFX };
-enum { W_NONE, W_TIME, W_PITCH, W_SPACE, W_MATTER, W_MUTATION, W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC, W_GLASS, W_SHIMMER, W_GATE, W_FORMANT };
+enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, FX_TAPE, FX_ENSEMBLE, FX_REVERSE, FX_HARMONIC, FX_GLASS, FX_SHIMMER, FX_GATE, FX_FORMANT, FX_ROOT, FX_MERCURY, FX_GRAVITY, FX_ORGANISM, NFX };
+enum { W_NONE, W_TIME, W_PITCH, W_SPACE, W_MATTER, W_MUTATION, W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC, W_GLASS, W_SHIMMER, W_GATE, W_FORMANT, W_ROOT, W_MERCURY, W_GRAVITY, W_ORGANISM };
 static const char *const FX_NAME[NFX] = {"FX OFF", "MOVING CONSTELLATION", "CELESTIAL VOICE", "FRACTAL CHOIR",
                                          "INFINITE GARDEN", "LIQUID METAL", "BOTANICAL ECHO", "TIME ALCHEMIST",
                                          "ORGANIC SPACE", "FRACTAL ECHO", "TAPE ORBIT", "RESONANT ENSEMBLE",
                                          "REVERSE BLOOM", "HARMONIC ORBIT", "GLASS CHORUS", "SHIMMER WELL",
-                                         "MIRROR GATE", "FORMANT ECHO"};
+                                         "MIRROR GATE", "FORMANT ECHO", "ROOT MEMORY", "MERCURY ENGINE", "GRAVITY WELL", "VOYNICH ORGANISM"};
 static const uint8_t FX_WORLD[NFX] = {W_NONE, W_TIME, W_PITCH, W_SPACE, W_SPACE, W_MATTER, W_MUTATION, W_MUTATION,
                                       W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC,
-                                      W_GLASS, W_SHIMMER, W_GATE, W_FORMANT};
+                                      W_GLASS, W_SHIMMER, W_GATE, W_FORMANT, W_ROOT, W_MERCURY, W_GRAVITY, W_ORGANISM};
 static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 256, 220, 256, 230, 300, 180, 260, 240};   /* (the wet levelled with
                                                   * the dry, measured: tests/liminal_test.c fx_tests; Q8) */
 static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while one turns) */
@@ -47,9 +47,9 @@ static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while
     {"WIDTH", "RATE", "RESONANCE", "MIX"}, {"DENSITY", "PITCH", "REGEN", "MIX"},
     {"INTERVAL", "SPREAD", "ORBIT", "MIX"}, {"RATE", "DEPTH", "WIDTH", "MIX"},
     {"INTERVAL", "SIZE", "REGEN", "MIX"}, {"TIME", "REGEN", "GATE", "MIX"},
-    {"VOWEL", "TIME", "REGEN", "MIX"}};
+    {"VOWEL", "TIME", "REGEN", "MIX"}, {"ROOTS", "GROWTH", "MUTATION", "MIX"}, {"MASS", "TENSION", "HEAT", "MIX"}, {"GRAVITY", "MASS", "ORBIT", "MIX"}, {"SPECIES", "EVOLUTION", "CHAOS", "MIX"}};
 static const char *const FX_WORLD_NAME[16] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM",
-                                               "TAPE", "ENSEMBLE", "REVERSE", "HARMONIC", "GLASS", "SHIMMER", "GATE", "FORMANT"};
+                                               "TAPE", "ENSEMBLE", "REVERSE", "HARMONIC", "GLASS", "SHIMMER", "GATE", "FORMANT", "ROOT", "MERCURY", "GRAVITY", "ORGANISM"};
 
 typedef struct { uint32_t base, len, w; } fxline_t;
 static inline int32_t fu_sin_fx(uint32_t ph, int32_t r) { return sine_at(ph) * r >> 15; }
@@ -165,7 +165,7 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
     uint32_t k;
     fx.a.base = 0; fx.a.len = 40000u;
     fx.b.base = 40000u; fx.b.len = 40000u;
-    if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC || algo == FX_SHIMMER) {   /* (FDN in the main's place) */
+    if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC || algo == FX_SHIMMER || algo == FX_MERCURY || algo == FX_ORGANISM) {   /* (FDN in the main's place) */
         for (k = 0; k < 4u; k++) {
             fx.fdn.ln[k].base = k * 6000u;
             fx.fdn.ln[k].len = 6000u;
@@ -183,6 +183,7 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
         fx.a.base = 8192u; fx.a.len = 36000u;
         fx.b.base = 44192u; fx.b.len = 36000u;
     }
+    if (algo == FX_ROOT) { fx.rs[0].base=0u; fx.rs[0].len=8000u; fx.rs[1].base=8000u; fx.rs[1].len=8000u; fx.rs[2].base=16000u; fx.rs[2].len=8000u; fx.a.base=24000u; fx.a.len=28000u; fx.b.base=52000u; fx.b.len=28000u; }
     if (algo == FX_ENSEMBLE) {
         for (k = 0; k < 3u; k++) { fx.rs[k].base = k * 6000u; fx.rs[k].len = 6000u; }
         fx.a.base = 18000u; fx.a.len = 31000u;
@@ -246,6 +247,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     int32_t glass_depth = 0, glass_rate = 1, mirror_fb = 0, mirror_gate = 0;
     int32_t shimmer_fb = 18000, formant_fb = 0, formant_f1 = 2200, formant_f2 = 5200;
     int32_t formant_damp = 18000;
+    uint32_t root_d[3]={1800u,2900u,4300u}, mercury_d[3]={500u,900u,1400u}, gravity_d=5000u;
+    int32_t root_fb=0, root_couple=0, mercury_g=0, gravity_fb=0, gravity_warp=0, organism_g=0, organism_drive=32768;
     int32_t tape_fb = 0, tape_depth = 0, ensemble_fb = 18000, ensemble_depth = 0, reverse_fb = 0, harmonic_fb = 13000;
     uint8_t space_freeze = 0, space_is_choir = 0, grain_freeze = 0, organic_has_drive = 0;
     if ((uint8_t)(sys.fx_algo % NFX) != fx.next)
@@ -322,6 +325,10 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         harmonic_delay = 1400u + (uint32_t)P2 * 5200u / 32767u;
         harmonic_fb = 11000 + (P2 * 6500 >> 15);
     }
+    if (fx.algo == FX_ROOT) { root_d[0]=900u+(uint32_t)P0*2700u/32767u; root_d[1]=1700u+(uint32_t)P0*5100u/32767u; root_d[2]=3100u+(uint32_t)P0*7900u/32767u; root_fb=7000+(P1*21500>>15); root_couple=P2*12500>>15; }
+    if (fx.algo == FX_MERCURY) { static const int8_t MINT[3]={-12,0,7}; int32_t base=clamp((int32_t)sys.last_note,36,84); for(k=0;k<3u;k++){int32_t nn=clamp(base+MINT[k]+((P0*12)>>15)-6,24,108); mercury_d[k]=0xFFFFFFFFu/(NOTE_INC[nn]>>8); if((mercury_d[k]>>8)+2u>=fx.rs[k].len) mercury_d[k]=(fx.rs[k].len-3u)<<8;} mercury_g=18000+(P1*14500>>15); }
+    if (fx.algo == FX_GRAVITY) { gravity_d=1200u+(uint32_t)P0*14000u/32767u; gravity_fb=5000+(P1*22000>>15); gravity_warp=P2; }
+    if (fx.algo == FX_ORGANISM) { space_size=60+(P0>>8); organism_g=9000+(P1*21000>>15); organism_drive=32768+P2*2; }
     if (fx.algo == FX_GLASS) {
         glass_rate = 1 + (P0 * 4 >> 15);
         glass_delay = 700u + (uint32_t)P1 * 1700u / 32767u;
@@ -525,6 +532,10 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             }
             break;
         }
+        case FX_ROOT: { int32_t y0=ln_get(&fx.rs[0],root_d[0]),y1=ln_get(&fx.rs[1],root_d[1]),y2=ln_get(&fx.rs[2],root_d[2]); int32_t m01=(y0+y1)>>1,m12=(y1+y2)>>1,cross=(y0-y2)>>2; ln_put(&fx.rs[0],fx_soft(xl+(int32_t)((int64_t)(y1+(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m12*root_couple>>15))); ln_put(&fx.rs[1],fx_soft(x+(int32_t)((int64_t)(y0+y2)*root_fb>>16)+(int32_t)((int64_t)m01*root_couple>>15))); ln_put(&fx.rs[2],fx_soft(xr+(int32_t)((int64_t)(y1-(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m01*root_couple>>15))); wl=y0+(y1>>1); wr=y2+(y1>>1); e[0]+=abs(y0); e[1]+=abs(y1); e[2]+=abs(y2); break; }
+        case FX_MERCURY: { int32_t v[3],sum=0,coupling; for(k=0;k<3u;k++){v[k]=ln_getq(&fx.rs[k],mercury_d[k]);sum+=v[k];} coupling=fx_soft((v[0]-v[2])>>2); for(k=0;k<3u;k++){int32_t peer=(sum-v[k])/2; fx.rz[k]+=(int32_t)((int64_t)(v[k]-fx.rz[k])*(9000+(P2*18000>>15))>>15); ln_put(&fx.rs[k],fx_soft((x>>2)+(int32_t)((int64_t)fx.rz[k]*mercury_g>>15)+(peer>>2)+(k==1?coupling>>1:0))); e[k]+=abs(v[k]);} wl=(v[0]+v[1])>>1; wr=(v[2]+v[1])>>1; break; }
+        case FX_GRAVITY: { uint32_t d0=(uint32_t)((int32_t)gravity_d+fu_sin_fx(fx.mod,(int32_t)(P2*gravity_d>>16))); uint32_t d1=(uint32_t)((int32_t)(gravity_d*3u/2u)+fu_sin_fx(fx.mod*3u/2u,(int32_t)(P2*gravity_d>>17))); int32_t a0=ln_get(&fx.a,d0),a1=ln_get(&fx.a,d1),b0=ln_get(&fx.b,d0+173u),b1=ln_get(&fx.b,d1+251u),fold=fx_soft((a0+a1+b0+b1)>>1); ln_put(&fx.a,fx_soft(xl+(int32_t)((int64_t)(b1+fold/3)*gravity_fb>>15))); ln_put(&fx.b,fx_soft(xr+(int32_t)((int64_t)(a1-fold/3)*gravity_fb>>15))); wl=a0+(a1>>1)+(fold*gravity_warp>>16); wr=b0+(b1>>1)-(fold*gravity_warp>>16); e[0]+=abs(a0); e[1]+=abs(a1); e[2]+=abs(b0); e[3]+=abs(b1); break; }
+        case FX_ORGANISM: { int32_t ol,or_,a1,a2,b1,b2; fdn_run(&fx.fdn,fx_soft(xl),fx_soft(xr),space_size,organism_g,18000,fx.mod,&ol,&or_,0); a1=svf_bp(&fx.sv[0],ol,1200+(P0*5000>>15),9000); a2=svf_bp(&fx.sv[1],ol,4200+(P0*9000>>15),11000); b1=svf_bp(&fx.sv[2],or_,1200+(P0*5000>>15),9000); b2=svf_bp(&fx.sv[3],or_,4200+(P0*9000>>15),11000); wl=fx_soft((int32_t)((int64_t)(a1+a2)*organism_drive>>16)); wr=fx_soft((int32_t)((int64_t)(b1+b2)*organism_drive>>16)); e[0]+=abs(a1);e[1]+=abs(a2);e[2]+=abs(b1);e[3]+=abs(b2); break; }
         case FX_GLASS: {
             uint32_t ph_l = fx.mod * (uint32_t)glass_rate;
             uint32_t ph_r = ph_l + 0x80000000u;
@@ -657,7 +668,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                         fx.algo == FX_CELEST ? 30000u + (uint32_t)P1 * 50u :
                         fx.algo == FX_TAPE ? 8000u + (uint32_t)P2 * 120u :
                         fx.algo == FX_ENSEMBLE ? 12000u + (uint32_t)P2 * 80u :
-                        fx.algo == FX_HARMONIC ? 10000u + (uint32_t)P2 * 100u : 25000u;
+                        fx.algo == FX_HARMONIC ? 10000u + (uint32_t)P2 * 100u : fx.algo == FX_ROOT ? 9000u+(uint32_t)P1*180u : fx.algo == FX_MERCURY ? 7000u+(uint32_t)P2*120u : fx.algo == FX_GRAVITY ? 5000u+(uint32_t)P2*150u : fx.algo == FX_ORGANISM ? 11000u+(uint32_t)P1*120u : 25000u;
         fx.mod += rate * n / CTL * 16u;          /* (the slow motion inside: orbits, rotation, the FDN's wobble) */
     }
 }
