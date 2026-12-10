@@ -583,7 +583,7 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
 /* one voice, n frames, added into the buses l, r (Q15 x velocity / 128) */
 static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
 {
-    uint32_t i, cinc, steps, bph = blk.beat0;
+    uint32_t i, cinc, steps, bph = blk.beat0, vid = (uint32_t)(v - voice);
     int32_t pan, g = 128 - blk.vca_velo * (127 - (int32_t)v->vel) / 127;   /* (VELO 0: every note the same) */
     osc_t o;
     filt_t fi;
@@ -622,7 +622,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         }
         c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i);   /* (ORGANISM's
                                                   * feedback in the frequency) */
-        xmod_capture(v, i, c);                 /* every folio can feed the next CROSS-MOD voice */
+        xmod_capture(vid, i, c);                 /* every folio can feed the next CROSS-MOD voice */
         if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
             int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
             f = clamp(f, -32767, 32767);
@@ -644,7 +644,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         r[i] += (a * pan) >> 15;
     }
     /* Publish once per voice; the next block reads after both cores finish. */
-    xmod_publish(v, i);
+    xmod_publish(vid, i);
 }
 
 /* core 1's job: the voices in arg's low 8 bits (NVOICE <= 8), n = arg >> 8 frames, into its buses */
