@@ -38,6 +38,8 @@ based on the dominant illustrations.
 | OSC — ANIMISTIC | f84r | Biological forms; two oscillators animate a shared living boundary. |
 | OSC — TRIPTYCH | f85v–86r | Three related roundels; three oscillators retain independent identities while weaving together. |
 | OSC — FOLD CASCADE | f76v | Flowing biological structures; successive fold stages are represented as cascaded channels. |
+| OSC — MEDICINE | f90r | Pharmaceutical vessel imagery; three vessels become a Serge wave-multiplier chain. This is a visual interpretation, not a decoded recipe. |
+| OSC — RELIGION | f85v–86r | Cosmological rosette network; a central source, three unequal orbits and eight linked roundels. The manuscript is not known to contain a religious section. |
 
 | DSP module | Manuscript source | Visual grammar translated into the instrument |
 |---|---|---|
