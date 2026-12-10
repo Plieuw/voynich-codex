@@ -554,7 +554,11 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             fdn_run(&fx.fdn, xl, xr, space_size, shimmer_fb, 21000, fx.mod, &ol, &or_,
                     (int32_t)((int64_t)sh * (7000 + (P2 >> 1)) >> 15));
             ln_put(&fx.sl, (ol + or_) >> 1);
-            wl = ol; wr = or_;
+            /* Keep the octave-up voice audible as a distinct layer, not only
+               buried in the FDN feedback input. The shared mono shifter is
+               centered; the FDN supplies the stereo space around it. */
+            wl = ol + (sh >> 1);
+            wr = or_ + (sh >> 1);
             for (k = 0; k < 4u; k++) { int32_t y = ln_get(&fx.fdn.ln[k], 2u); e[k] += y < 0 ? -y : y; }
             e[4] += sh < 0 ? -sh : sh;
             break;
