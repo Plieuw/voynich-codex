@@ -80,7 +80,7 @@ typedef struct {
 /* (the seventeen models added on 7 Dec, each its own algorithm: osc_models.c) */
 enum { OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA,
        OSC_COMPLEX, OSC_PHYLLO, OSC_ROOTD, OSC_BLOOM, OSC_CHEBY, OSC_RCHAOS, OSC_DUAL, OSC_ORBFM, OSC_ZODIAC,
-       OSC_VECTOR, OSC_HFOLD, OSC_XMOD, OSC_MODAL, OSC_FRACTAL, OSC_HYDRO, OSC_TUBE, OSC_MPULSE, OSC_ANIMISTIC, OSC_TRIPTYCH, OSC_CASCADE, NOSC };
+       OSC_VECTOR, OSC_HFOLD, OSC_XMOD, OSC_MODAL, OSC_FRACTAL, OSC_HYDRO, OSC_TUBE, OSC_MPULSE, OSC_ANIMISTIC, OSC_TRIPTYCH, OSC_CASCADE, OSC_MEDICINE, OSC_RELIGION, NOSC };
 
 /* every model owns its four knobs (v0.1.6: no vibrato, RHYTHM gate, SPACE pan or couplings any more); kn: their
  * names, shown while a knob turns */
@@ -117,6 +117,10 @@ static const character_t CHARACTERS[] = {
     {"ANIMISTIC", 10, 90, {54, 72, 48, 64}, {{0}}, OSC_ANIMISTIC, {"RATIO", "CROSS", "BIAS", "RETURN"}},
     {"TRIPTYCH", 15, 85, {40, 64, 80, 48}, {{0}}, OSC_TRIPTYCH, {"THREE TONES", "WEAVE", "PHASE", "BALANCE"}},
     {"FOLD CASCADE", 10, 85, {72, 52, 64, 40}, {{0}}, OSC_CASCADE, {"STAGES", "BEND", "COUPLING", "RETURN"}},
+    /* MEDICINE: Serge wave-multiplier stages and a three-vessel spectral blend; pharmacy folio f89r. */
+    {"MEDICINE", 15, 85, {48, 64, 56, 72}, {{0}}, OSC_MEDICINE, {"POTENCY", "DOSE", "BLEND", "VIAL RATIO"}},
+    /* RELIGION: a three-orbit canon, Serge cross-multiplication and a bounded return; cosmological folio f85v. */
+    {"RELIGION", 15, 85, {48, 52, 64, 24}, {{0}}, OSC_RELIGION, {"CANON", "CHOIR", "HALO", "RETURN"}},
 };
 #define CHAR_BOOT 0u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
