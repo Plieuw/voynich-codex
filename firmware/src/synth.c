@@ -729,10 +729,10 @@ static void synth_settle(void)
     blk.vca_velo = sys.vca[2] & 127u;
     pr_zero = (int32_t)(sys.master_q12 >> 15);   /* (always 0: dsp_prim.h PR_OPAQUE) */
     blk.filt_world = sys.filt_world < NFW ? sys.filt_world : 0u;
-    blk.fold_type = (sys.fold[0] & 127u) * 10u / 128u;   /* ten folds, no OFF slot */
+    blk.fold_type = (sys.fold[3] & 127u) * 10u / 128u;   /* ten folds, no OFF slot */
     blk.fold_g = 256 + (int32_t)(sys.fold[1] & 127u) * 28;   /* DRIVE: 1 .. ~15 x */
     blk.fold_bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
-    blk.fold_mix = (int32_t)(sys.fold[3] & 127u) * 258;
+    blk.fold_mix = (int32_t)(sys.fold[0] & 127u) * 258;
     lfo_settle();
     for (j = 1; j < ND; j++)                     /* (the LFOs on the four knobs: DEPTH 127 is +-64) */
         blk.lvl[j] = (int16_t)clamp(blk.lvl[j] + blk.lfo_val[j - 1] * (int32_t)(sys.lfo[1] & 127u) / 65026, 0, 127);
