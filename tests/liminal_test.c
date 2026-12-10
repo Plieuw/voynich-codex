@@ -1688,6 +1688,7 @@ static void fx_tests(void)
         check("FX: CELESTIAL VOICE shifts up (+12 +19: more crossings than the dry note)", xw > xd * 3 / 2);
         midi_in(1, 0xB0, 123, 0);
     }
+    fx_memory_layout_tests();
     /* a switch between hybrids fades: no jump bigger than the sound itself makes */
     {
         uint32_t b, i;
@@ -1715,6 +1716,40 @@ static void fx_tests(void)
     sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
     sys.lvl[3] = 64;
     reset();
+}
+
+/* FX delay memory: every active line must fit in the 160 KiB pool and regions must not overlap. */
+static void fx_memory_layout_tests(void)
+{
+    uint32_t algo, ok = 1;
+    for (algo = 0; algo < NFX; algo++) {
+        fxline_t *line[10];
+        uint32_t n = 0, i, j;
+        line[n++] = &fx.a;
+        line[n++] = &fx.b;
+        if (algo == FX_CELEST)
+            line[n++] = &fx.sl;
+        if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC) {
+            for (i = 0; i < 4u; i++)
+                line[n++] = &fx.fdn.ln[i];
+            line[n++] = &fx.sl;
+            for (i = 0; i < 3u; i++)
+                line[n++] = &fx.rs[i];
+        }
+        fx_layout(algo);
+        for (i = 0; i < n; i++) {
+            uint32_t end = line[i]->base + line[i]->len;
+            if (!line[i]->len || end < line[i]->base || end > FXN || line[i]->w >= line[i]->len)
+                ok = 0;
+            for (j = i + 1u; j < n; j++) {
+                uint32_t a0 = line[i]->base, a1 = a0 + line[i]->len;
+                uint32_t b0 = line[j]->base, b1 = b0 + line[j]->len;
+                if (a0 < b1 && b0 < a1)
+                    ok = 0;
+            }
+        }
+    }
+    check("FX: every hybrid's active delay regions fit the pool and never overlap", ok);
 }
 
 static void dsp_primitive_tests(void)
