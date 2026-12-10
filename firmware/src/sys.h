@@ -26,7 +26,7 @@ static volatile struct {
     uint8_t arp[4];              /* keys.c: MODE RATE RANGE GATE, 0..127 (the ARP page; MODE 0..15: off) */
     uint8_t seq[4];              /* keys.c: STEPS RATE ACCENT VARIATION, 0..127 (the SEQ page; STEPS 0: off) */
     uint8_t fx_algo;             /* fx.c: the hybrid playing (FX_*; 0: off; the FX page: PRESETS) */
-    uint8_t fx[4];               /* fx.c: its three knobs and MIX, 0..127 */
+    uint8_t fx[4];               /* FX controls: MIX, then the three effect-specific parameters */
     uint8_t fold[4];             /* FOLD controls: DRY DRIVE BIAS TYPE, each 0..127 */
     uint8_t filt_world;          /* filter.c: the filter world (FW_*; 0 off; the FILTER page: PRESETS) */
     uint8_t filt[4];             /* filter.c: its four knobs, 0..127 */
