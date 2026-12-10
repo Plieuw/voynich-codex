@@ -22,7 +22,7 @@ static void patch_apply(uint32_t n)
         sys.lfo[j] = p->lfo[j] & 127u;
         sys.filt[j] = p->filt[j] & 127u;
         sys.org[j] = p->org[j] & 127u;
-        sys.fx[j] = p->fx[j] & 127u;
+        sys.fx[j] = p->fx[(j + 3u) & 3u] & 127u;
     }
     /* Preset data keeps its legacy order: TYPE, DRIVE, BIAS, MIX.
      * The live controls are DRY, DRIVE, BIAS, TYPE. */
