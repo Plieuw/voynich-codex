@@ -489,9 +489,13 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
         }
         /* Each botanical ray is a distinct Serge signal. Neighbouring leaves
            cross-multiply; the final ray closes the ring back to the first. */
-        for (k = 0; k < HERB_RAYS; k++)
-            linked += pf_serge_cross(rays[k], rays[(k + 1u) % HERB_RAYS],
+        for (k = 0; k < HERB_RAYS; k++) {
+            uint32_t next = k + 1u;
+            if (next == HERB_RAYS)
+                next = 0;
+            linked += pf_serge_cross(rays[k], rays[next],
                                      256 + v->dim[D_TIMBRE] * 4);
+        }
         linked /= HERB_RAYS;
         c += (int32_t)(((int64_t)(linked - c) * (v->dim[D_TIMBRE] * 129)) >> 15);
         return clamp(c, -32767, 32767);
