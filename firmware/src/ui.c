@@ -25,6 +25,8 @@ static uint32_t ui_event_ms;
 
 static uint8_t ui_value_led_id = 0xFFu;      /* keyboard key marking the last parameter value */
 static uint32_t ui_value_led_ms;            /* refreshed on every parameter-knob movement */
+static uint8_t ui_active_knob = 0xFFu;       /* the folio's living text-space focus */
+static uint32_t ui_knob_flash_ms;             /* gold glyphs fade after the last turn */
 
 static void ui_say(const char *s)        /* the status line, for 2 s */
 {
@@ -573,6 +575,8 @@ static void ui_input(void)
             kn[j] = (uint8_t)clamp(kn[j] + d * 2, 0, 127);
             ui_value_led_id = (uint8_t)(14u + ((uint32_t)kn[j] * (NKEYS - 1u) + 63u) / 127u);
             ui_value_led_ms = fm1_ms;
+            ui_active_knob = (uint8_t)j;
+            ui_knob_flash_ms = fm1_ms;
             if (ui_mod == MOD_FOLD && j == 3u) { /* the type and its exact setting */
                 char b[24];
                 str_cpy(b, FOLD_NAME[kn[3] * 10u / 128u], sizeof b);
