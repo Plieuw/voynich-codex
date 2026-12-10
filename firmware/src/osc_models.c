@@ -346,6 +346,20 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->q[1] = k3 * 258;
         o->q[2] = k4 * 258;
         break;
+    case OSC_MEDICINE:
+        o->u[0] = mo_mul(cinc, 4096u + (uint32_t)k1 * 128u); /* second vessel: 1..5 x */
+        o->u[1] = mo_mul(cinc, 8192u + (uint32_t)k4 * 64u);  /* third vessel: 2..4 x */
+        o->q[0] = 256 + k2 * 20;             /* dose: Serge wave-multiplier drive */
+        o->q[1] = k3 * 258;                  /* blend from first vessel to the multiplied chain */
+        break;
+    case OSC_RELIGION:
+        o->u[0] = mo_mul(cinc, 4096u + (uint32_t)k1 * 96u); /* canon B: 1..4 x */
+        o->u[1] = mo_mul(cinc, 6144u + (uint32_t)k2 * 80u); /* choir C: 1.5..4.0 x */
+        o->q[0] = k2 * 150;                  /* choir coupling */
+        o->q[1] = 256 + k3 * 18;             /* halo: wave multiplier depth */
+        o->q[2] = k3 * 258;                  /* Serge cross-product mix */
+        o->q[3] = k4 * 220;                  /* bounded local return */
+        break;
     case OSC_MPULSE: {
         uint32_t per = RHYTHM_STEPS[(uint32_t)k1 * 6u / 128u];
         o->u[0] = blk.beat_inc * per / 2u;       /* the orbit: a round every 2 / per beats */
@@ -756,6 +770,30 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         y = clamp(sum / (int32_t)n, -32767, 32767);
         break;
     }
+    case OSC_MEDICINE: {
+        int32_t a = sine_at(v->pa), b = sine_at(v->pb), c = sine_at(v->pc);
+        int32_t remedy = pf_sine(a, o->q[0]);
+        int32_t tincture = pf_sine(b, 256 + (o->q[0] >> 1));
+        int32_t vessel = pf_sine(c, 256 + (o->q[0] >> 2));
+        int32_t first = pf_serge_cross(remedy, tincture, 384 + (o->q[0] >> 2));
+        int32_t chain = pf_serge_cross(first, vessel, 384 + (o->q[0] >> 3));
+        y = remedy + (int32_t)((int64_t)(chain - remedy) * o->q[1] >> 15);
+        v->pa += cinc; v->pb += o->u[0]; v->pc += o->u[1];
+        break;
+    }
+    case OSC_RELIGION: {
+        int32_t a = sine_at(v->pa + (uint32_t)((int64_t)v->ms[0] * o->q[0] >> 15));
+        int32_t b = sine_at(v->pb), c = sine_at(v->pc);
+        int32_t choir = pf_sine(b + (int32_t)((int64_t)c * o->q[1] >> 15), o->q[1]);
+        int32_t canon = (a + choir) >> 1;
+        int32_t halo = pf_serge_cross(a, choir, 384 + (o->q[1] >> 2));
+        int32_t ring = pf_serge_cross(halo, c, 512 + (o->q[1] >> 2));
+        int32_t target = canon + (int32_t)((int64_t)(ring - canon) * o->q[2] >> 15);
+        v->ms[0] = mo_smooth_q15(v->ms[0], target, 1800 + o->q[3] / 3);
+        y = clamp(target + (int32_t)((int64_t)v->ms[0] * o->q[3] >> 15), -32767, 32767);
+        v->pa += cinc; v->pb += o->u[0]; v->pc += o->u[1];
+        break;
+    }
     case OSC_MPULSE: {
         uint32_t was = v->pc;
         int32_t x1, x2, ex = 0;
@@ -795,6 +833,8 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     case OSC_ANIMISTIC:y = pr_sat(y * 384 / 256); break;
     case OSC_TRIPTYCH:y = pr_sat(y * 400 / 256); break;
     case OSC_CASCADE: y = pr_sat(y * 270 / 256); break;
+    case OSC_MEDICINE: y = pr_sat(y * 300 / 256); break;
+    case OSC_RELIGION: y = pr_sat(y * 300 / 256); break;
     default: break;
     }
     return y;
