@@ -750,10 +750,10 @@ static void mo_complex(uint32_t t)
  * The selected curve is always active; MIX blends it with the unshaped source. */
 static void mod_fold(uint32_t t)
 {
-    uint32_t type = (sys.fold[0] & 127u) * 10u / 128u, i;
+    uint32_t type = (sys.fold[3] & 127u) * 10u / 128u, i;
     int32_t g = 256 + (int32_t)(sys.fold[1] & 127u) * 28;
     int32_t bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
-    int32_t mix = (int32_t)(sys.fold[3] & 127u) * 258;
+    int32_t mix = (int32_t)(sys.fold[0] & 127u) * 258;
     int32_t ppx = 0, ppy = 0, x0 = 0, qx = 0, qy = 0;
     int32_t cx = 120 << 4, cy = 120 << 4;
     /* Distinct page anatomy: these are not ten recolours of one graph. */
