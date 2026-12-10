@@ -1403,12 +1403,16 @@ static void fx_formant(uint32_t t)
         fu_ellipse((cx + (k - 2) * 25) << 4, ybase[k] << 4, (5 + fx_e((uint32_t)k) / 8) << 4, 5 << 4, 12, T_ACCENT);
     }
 }
+static void fx_root(uint32_t t) { int32_t k; for(k=0;k<3;k++){ int32_t e=fx_e((uint32_t)k), r=22+k*24, j,px=0,py=0; for(j=0;j<=40;j++){uint32_t a=(uint32_t)j*(0xFFFFFFFFu/40u)+(uint32_t)k*0x15555555u+t*(30000u+(uint32_t)k*13000u); int32_t rr=(r<<4)+fu_sin(a*3u,(4+e/5)<<4); int32_t x=(120<<4)+fu_cos(a,rr),y=(120<<4)+fu_sin(a,rr/2); if(j)fu_line(px,py,x,y,k==1?T_ACCENT:T_THEME);px=x;py=y;} fu_dot(120+fu_cos(t*(30000u+(uint32_t)k*13000u),r),120+fu_sin(t*(30000u+(uint32_t)k*13000u),r/2),2+e/12,T_ACCENT);} }
+static void fx_mercury(uint32_t t) { static const int16_t X[3]={58,120,182}; int32_t k; for(k=0;k<3;k++){int32_t e=fx_e((uint32_t)k),rx=18+e/2,ry=10+e/3; fu_ellipse(X[k]<<4,120<<4,rx<<4,ry<<4,28,k==1?T_ACCENT:T_THEME); fu_ellipse(X[k]<<4,120<<4,(rx+8)<<4,(ry+5)<<4,28,T_TINT); fu_line(X[k]<<4,120<<4,(X[(k+1)%3])<<4,(120+fu_sin(t*90000u+(uint32_t)k*0x55555555u,30))<<4,T_MID); } }
+static void fx_gravity(uint32_t t) { int32_t k; fu_ellipse(120<<4,120<<4,(18+fx_e(0))<<4,(18+fx_e(0))<<4,36,T_ACCENT); for(k=0;k<5;k++){int32_t r=28+k*18,i,px=0,py=0; for(i=0;i<=48;i++){uint32_t a=(uint32_t)i*(0xFFFFFFFFu/48u)+t*(22000u+(uint32_t)k*9000u); int32_t rr=(r<<4)-fu_cos(a*2u,(fx_e((uint32_t)k)<<4)); int32_t x=(120<<4)+fu_cos(a,rr),y=(120<<4)+fu_sin(a,rr); if(i)fu_line(px,py,x,y,k&1?T_MID:T_THEME);px=x;py=y;} } fu_dot(120+fu_cos(t*20000u,72),120+fu_sin(t*20000u,72),4,T_ACCENT); }
+static void fx_organism(uint32_t t) { int32_t k; for(k=0;k<4;k++){int32_t i,px=0,py=0; for(i=0;i<=40;i++){uint32_t a=(uint32_t)i*(0xFFFFFFFFu/40u)+t*(17000u+(uint32_t)k*11000u); int32_t r=(18+k*18)<<4; int32_t x=(120<<4)+fu_cos(a,r+fu_sin(a*(2u+k),(fx_e((uint32_t)k)+5)<<4)),y=(120<<4)+fu_sin(a,r/2+fu_cos(a*(3u+k),(fx_e((uint32_t)k)+4)<<4)); if(i)fu_line(px,py,x,y,k==0?T_ACCENT:T_THEME);px=x;py=y;} } fu_ellipse(120<<4,120<<4,(8+fx_e(4)/3)<<4,(8+fx_e(4)/3)<<4,20,T_ACCENT); }
 static void fx_atlas(uint32_t t)                 /* FX OFF: the atlas: the worlds round the rosettes */
 {
     int32_t k;
     (void)t;
     fu_ellipse(120 << 4, 120 << 4, 24 << 4, 24 << 4, 28, T_ACCENT);
-    for (k = 0; k < 15; k++) {
+    for (k = 0; k < 19; k++) {
         uint32_t a = (uint32_t)k * (0xFFFFFFFFu / 15u) - 0x40000000u;
         int32_t x = 120 + (fu_cos(a, 88 << 4) >> 4), y = 116 + (fu_sin(a, 88 << 4) >> 4);
         fu_line((120 << 4) + fu_cos(a, 24 << 4), (120 << 4) + fu_sin(a, 24 << 4), x << 4, y << 4, T_TINT);
@@ -1435,6 +1439,10 @@ static void fx_scene(uint32_t t)
     case W_SHIMMER: fx_shimmer(t); break;
     case W_GATE: fx_gate(t); break;
     case W_FORMANT: fx_formant(t); break;
+    case W_ROOT: fx_root(t); break;
+    case W_MERCURY: fx_mercury(t); break;
+    case W_GRAVITY: fx_gravity(t); break;
+    case W_ORGANISM: fx_organism(t); break;
     default: fx_atlas(t); break;
     }
 }
