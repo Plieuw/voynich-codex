@@ -451,7 +451,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     case OSC_CHEBY: {
         int16_t w[8];
         uint32_t n;
-        int32_t x = sine_at(v->pa) * clamp(o->q[9], 0, 32767) >> 15;
+        int32_t x = sine_at(v->pa);             /* BLOOM morphs the Serge path, not the oscillator's input level */
         for (n = 0; n < 8u; n++)
             w[n] = (int16_t)(o->q[n] / 3);
         {
