@@ -37,7 +37,7 @@ static const char *const FX_NAME[NFX] = {"FX OFF", "MOVING CONSTELLATION", "CELE
 static const uint8_t FX_WORLD[NFX] = {W_NONE, W_TIME, W_PITCH, W_SPACE, W_SPACE, W_MATTER, W_MUTATION, W_MUTATION,
                                       W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC,
                                       W_GLASS, W_SHIMMER, W_GATE, W_FORMANT, W_ROOT, W_MERCURY, W_GRAVITY, W_ORGANISM};
-static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 256, 220, 256, 230, 300, 180, 260, 240};   /* (the wet levelled with
+static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 256, 220, 256, 230, 300, 180, 260, 240, 260, 240, 260, 220};   /* (the wet levelled with
                                                   * the dry, measured: tests/liminal_test.c fx_tests; Q8) */
 static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while one turns) */
     {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"INTERVAL", "ORBIT", "DELAY", "MIX"},
@@ -48,12 +48,13 @@ static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while
     {"INTERVAL", "SPREAD", "ORBIT", "MIX"}, {"RATE", "DEPTH", "WIDTH", "MIX"},
     {"INTERVAL", "SIZE", "REGEN", "MIX"}, {"TIME", "REGEN", "GATE", "MIX"},
     {"VOWEL", "TIME", "REGEN", "MIX"}, {"ROOTS", "GROWTH", "MUTATION", "MIX"}, {"MASS", "TENSION", "HEAT", "MIX"}, {"GRAVITY", "MASS", "ORBIT", "MIX"}, {"SPECIES", "EVOLUTION", "CHAOS", "MIX"}};
-static const char *const FX_WORLD_NAME[16] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM",
+static const char *const FX_WORLD_NAME[20] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM",
                                                "TAPE", "ENSEMBLE", "REVERSE", "HARMONIC", "GLASS", "SHIMMER", "GATE", "FORMANT", "ROOT", "MERCURY", "GRAVITY", "ORGANISM"};
 
 typedef struct { uint32_t base, len, w; } fxline_t;
 static inline int32_t fu_sin_fx(uint32_t ph, int32_t r) { return sine_at(ph) * r >> 15; }
 
+static inline int32_t fx_abs(int32_t x) { return x < 0 ? -x : x; }
 static inline int16_t fx_c16(int32_t x) { return (int16_t)clamp(x, -32767, 32767); }
 static inline void ln_put(fxline_t *L, int32_t x)   /* (bus units: stored at half, read back doubled) */
 {
@@ -532,9 +533,9 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             }
             break;
         }
-        case FX_ROOT: { int32_t y0=ln_get(&fx.rs[0],root_d[0]),y1=ln_get(&fx.rs[1],root_d[1]),y2=ln_get(&fx.rs[2],root_d[2]); int32_t m01=(y0+y1)>>1,m12=(y1+y2)>>1,cross=(y0-y2)>>2; ln_put(&fx.rs[0],fx_soft(xl+(int32_t)((int64_t)(y1+(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m12*root_couple>>15))); ln_put(&fx.rs[1],fx_soft(x+(int32_t)((int64_t)(y0+y2)*root_fb>>16)+(int32_t)((int64_t)m01*root_couple>>15))); ln_put(&fx.rs[2],fx_soft(xr+(int32_t)((int64_t)(y1-(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m01*root_couple>>15))); wl=y0+(y1>>1); wr=y2+(y1>>1); e[0]+=abs(y0); e[1]+=abs(y1); e[2]+=abs(y2); break; }
-        case FX_MERCURY: { int32_t v[3],sum=0,coupling; for(k=0;k<3u;k++){v[k]=ln_getq(&fx.rs[k],mercury_d[k]);sum+=v[k];} coupling=fx_soft((v[0]-v[2])>>2); for(k=0;k<3u;k++){int32_t peer=(sum-v[k])/2; fx.rz[k]+=(int32_t)((int64_t)(v[k]-fx.rz[k])*(9000+(P2*18000>>15))>>15); ln_put(&fx.rs[k],fx_soft((x>>2)+(int32_t)((int64_t)fx.rz[k]*mercury_g>>15)+(peer>>2)+(k==1?coupling>>1:0))); e[k]+=abs(v[k]);} wl=(v[0]+v[1])>>1; wr=(v[2]+v[1])>>1; break; }
-        case FX_GRAVITY: { uint32_t d0=(uint32_t)((int32_t)gravity_d+fu_sin_fx(fx.mod,(int32_t)(P2*gravity_d>>16))); uint32_t d1=(uint32_t)((int32_t)(gravity_d*3u/2u)+fu_sin_fx(fx.mod*3u/2u,(int32_t)(P2*gravity_d>>17))); int32_t a0=ln_get(&fx.a,d0),a1=ln_get(&fx.a,d1),b0=ln_get(&fx.b,d0+173u),b1=ln_get(&fx.b,d1+251u),fold=fx_soft((a0+a1+b0+b1)>>1); ln_put(&fx.a,fx_soft(xl+(int32_t)((int64_t)(b1+fold/3)*gravity_fb>>15))); ln_put(&fx.b,fx_soft(xr+(int32_t)((int64_t)(a1-fold/3)*gravity_fb>>15))); wl=a0+(a1>>1)+(fold*gravity_warp>>16); wr=b0+(b1>>1)-(fold*gravity_warp>>16); e[0]+=abs(a0); e[1]+=abs(a1); e[2]+=abs(b0); e[3]+=abs(b1); break; }
+        case FX_ROOT: { int32_t y0=ln_get(&fx.rs[0],root_d[0]),y1=ln_get(&fx.rs[1],root_d[1]),y2=ln_get(&fx.rs[2],root_d[2]); int32_t m01=(y0+y1)>>1,m12=(y1+y2)>>1,cross=(y0-y2)>>2; ln_put(&fx.rs[0],fx_soft(xl+(int32_t)((int64_t)(y1+(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m12*root_couple>>15))); ln_put(&fx.rs[1],fx_soft(x+(int32_t)((int64_t)(y0+y2)*root_fb>>16)+(int32_t)((int64_t)m01*root_couple>>15))); ln_put(&fx.rs[2],fx_soft(xr+(int32_t)((int64_t)(y1-(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m01*root_couple>>15))); wl=y0+(y1>>1); wr=y2+(y1>>1); e[0]+=fx_abs(y0); e[1]+=fx_abs(y1); e[2]+=fx_abs(y2); break; }
+        case FX_MERCURY: { int32_t v[3],sum=0,coupling; for(k=0;k<3u;k++){v[k]=ln_getq(&fx.rs[k],mercury_d[k]);sum+=v[k];} coupling=fx_soft((v[0]-v[2])>>2); for(k=0;k<3u;k++){int32_t peer=(sum-v[k])/2; fx.rz[k]+=(int32_t)((int64_t)(v[k]-fx.rz[k])*(9000+(P2*18000>>15))>>15); ln_put(&fx.rs[k],fx_soft((x>>2)+(int32_t)((int64_t)fx.rz[k]*mercury_g>>15)+(peer>>2)+(k==1?coupling>>1:0))); e[k]+=fx_abs(v[k]);} wl=(v[0]+v[1])>>1; wr=(v[2]+v[1])>>1; break; }
+        case FX_GRAVITY: { uint32_t d0=(uint32_t)((int32_t)gravity_d+fu_sin_fx(fx.mod,(int32_t)(P2*gravity_d>>16))); uint32_t d1=(uint32_t)((int32_t)(gravity_d*3u/2u)+fu_sin_fx(fx.mod*3u/2u,(int32_t)(P2*gravity_d>>17))); int32_t a0=ln_get(&fx.a,d0),a1=ln_get(&fx.a,d1),b0=ln_get(&fx.b,d0+173u),b1=ln_get(&fx.b,d1+251u),fold=fx_soft((a0+a1+b0+b1)>>1); ln_put(&fx.a,fx_soft(xl+(int32_t)((int64_t)(b1+fold/3)*gravity_fb>>15))); ln_put(&fx.b,fx_soft(xr+(int32_t)((int64_t)(a1-fold/3)*gravity_fb>>15))); wl=a0+(a1>>1)+(fold*gravity_warp>>16); wr=b0+(b1>>1)-(fold*gravity_warp>>16); e[0]+=fx_abs(a0); e[1]+=fx_abs(a1); e[2]+=fx_abs(b0); e[3]+=fx_abs(b1); break; }
         case FX_ORGANISM: { int32_t ol,or_,a1,a2,b1,b2; fdn_run(&fx.fdn,fx_soft(xl),fx_soft(xr),space_size,organism_g,18000,fx.mod,&ol,&or_,0); a1=svf_bp(&fx.sv[0],ol,1200+(P0*5000>>15),9000); a2=svf_bp(&fx.sv[1],ol,4200+(P0*9000>>15),11000); b1=svf_bp(&fx.sv[2],or_,1200+(P0*5000>>15),9000); b2=svf_bp(&fx.sv[3],or_,4200+(P0*9000>>15),11000); wl=fx_soft((int32_t)((int64_t)(a1+a2)*organism_drive>>16)); wr=fx_soft((int32_t)((int64_t)(b1+b2)*organism_drive>>16)); e[0]+=abs(a1);e[1]+=abs(a2);e[2]+=abs(b1);e[3]+=abs(b2); break; }
         case FX_GLASS: {
             uint32_t ph_l = fx.mod * (uint32_t)glass_rate;
