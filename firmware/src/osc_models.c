@@ -790,7 +790,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     switch (blk.ch->osc) {
     case OSC_ZODIAC:  y = pr_sat(y * 282 / 256); break;
     case OSC_HYDRO:   y = pr_sat(y * 300 / 256); break;
-    case OSC_TUBE:    y = pr_sat(y * 320 / 256); break;
+    case OSC_TUBE:    y = pr_sat(y * 640 / 256); break;
     case OSC_MPULSE:  y = pr_sat(y * 360 / 256); break;
     case OSC_ANIMISTIC:y = pr_sat(y * 384 / 256); break;
     case OSC_TRIPTYCH:y = pr_sat(y * 400 / 256); break;
