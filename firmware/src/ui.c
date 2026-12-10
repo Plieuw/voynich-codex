@@ -139,10 +139,15 @@ static void settings_boot(void)          /* power-on, before the audio */
                 sys.fx[j] = s.fx[j] & 127u;
             if (s.unused_model != FX_LAYOUT_MARKER) { uint8_t old_mix = sys.fx[3]; sys.fx[3] = sys.fx[2]; sys.fx[2] = sys.fx[1]; sys.fx[1] = sys.fx[0]; sys.fx[0] = old_mix; }
         }
-        if (n >= (int)__builtin_offsetof(settings_t, fold) + 4)   /* (FOLD: since v0.1.4) */
+        if (n >= (int)__builtin_offsetof(settings_t, fold) + 4) { /* (FOLD: since v0.1.4) */
             for (j = 0; j < 4u; j++)
                 sys.fold[j] = s.fold[j] & 127u;
-            if (s.unused_model != FOLD_LAYOUT_MARKER && s.unused_model != FX_LAYOUT_MARKER) { uint8_t old_type = sys.fold[0]; sys.fold[0] = sys.fold[3]; sys.fold[3] = old_type; }
+            if (s.unused_model != FOLD_LAYOUT_MARKER && s.unused_model != FX_LAYOUT_MARKER) {
+                uint8_t old_type = sys.fold[0];
+                sys.fold[0] = sys.fold[3];
+                sys.fold[3] = old_type;
+            }
+        }
         if (n >= (int)__builtin_offsetof(settings_t, patch) + 1)   /* (the composed sound: since v0.1.8) */
             sys.patch = (uint8_t)(s.patch % NPATCH);
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
