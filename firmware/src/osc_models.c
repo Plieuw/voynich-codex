@@ -705,7 +705,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             int32_t b = mo_svf(&v->ms[2], &v->ms[3], ((x2 > 0 ? ex : 0) + (sine_at(v->pb) * (x2 > 0 ? x2 : 0) >> 16)) * o->q[3] >> 14, o->q[1], o->q[3]);
             int32_t body = (a + b) >> 1;
             int32_t linked = pf_serge_cross(a, b, 384);
-            y = clamp(body + (int32_t)(((int64_t)(linked - body) * o->q[2]) >> 15), -32767, 32767);
+            y = clamp(body + (linked >> 2), -32767, 32767);
         }
         v->pa += cinc;
         v->pb += mo_mul(cinc, 6144u);
