@@ -1615,6 +1615,8 @@ static void patch_tests(void)
     reset();
 }
 
+static void fx_memory_layout_tests(void);
+
 static void fx_tests(void)
 {
     uint32_t a, ok_range = 1, ok_heard = 1, k;
