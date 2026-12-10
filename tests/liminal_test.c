@@ -1729,7 +1729,7 @@ static void fx_memory_layout_tests(void)
         uint32_t n = 0, i, j;
         line[n++] = &fx.a;
         line[n++] = &fx.b;
-        if (algo == FX_CELEST || algo == FX_HARMONIC || algo == FX_SHIMMER)
+        if (algo == FX_CELEST || algo == FX_HARMONIC)
             line[n++] = &fx.sl;
         if (algo == FX_ENSEMBLE) {
             for (i = 0; i < 3u; i++) line[n++] = &fx.rs[i];
