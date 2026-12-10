@@ -1621,7 +1621,7 @@ static const char *fu_module_rubric(void)
 {
     if (ui_mod == MOD_FX) return FX_NAME[sys.fx_algo % NFX];
     if (ui_mod == MOD_FILTER) return FW_NAME[sys.filt_world % NFW];
-    if (ui_mod == MOD_OSC) return CHARACTERS[sys.character % NCHAR].name;
+    if (ui_mod == MOD_OSC) return 0;
     return MOD_NAME[ui_mod % NMOD];
 }
 static void fu_rubric_glyphs(const char *word, uint32_t seed)
@@ -1652,7 +1652,7 @@ static void draw_folio(const char *say)
         fu_page_script(half, seed);              /* the upper manuscript margins; lower field reserved for controls */
         if (half)
             fu_parameter_codex(t);             /* four morphing glyph phrases; the turned one blooms gold */
-        if (!half) {                              /* every folio has its own handwritten upper rubric */
+        if (!half && ui_mod != MOD_OSC) {          /* module identities are handwritten, not Latin headings */
             fu_rubric_glyphs(fu_module_rubric(), seed);
         }
         cv_oy = 0;
