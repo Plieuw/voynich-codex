@@ -1,101 +1,76 @@
 # Building
 
-The build makes three files in `build/`:
+VOYNICH CODEX is built with the JieLi PI32V2 toolchain and the AC79 SDK. The build produces:
 
-| File | What |
+| File | Purpose |
 | --- | --- |
-| `felucca.bin` | the firmware app |
-| `loader/ota.bin` | the update loader |
-| `liminal.fwsc` | the installable package (app + loader) |
+| `build/felucca.bin` | firmware application |
+| `build/loader/ota.bin` | update loader |
+| `build/voynich-codex.fwsc` | installable package (app + loader) |
 
-## Prerequisites (macOS)
+A release build also creates a versioned package and a `build/release-X.Y.Z/` directory with the package, app, SHA-256 sums and licence files.
 
-- Python 3 with Pillow and fontTools: `pip3 install Pillow fonttools` (the UI font is
-  rasterised at build time)
-- Docker Desktop. The JieLi toolchain is Linux x86-64 only; the build runs each tool in a
-  `linux/amd64` `debian:bookworm-slim` container (Rosetta on Apple silicon). Keep the source
-  tree in a folder Docker can share, e.g. under `/Users`.
-- The JieLi Linux toolchain (clang 4.0.1 for pi32v2, from JieLi's package server):
+## Prerequisites
 
-  ```
-  tools/get_toolchain.sh            # installs to ~/.jieli/toolchain
-  ```
+- Python 3, Pillow and fontTools: `pip3 install Pillow fonttools`.
+- On Linux x86-64: the JieLi toolchain and AC79 SDK files.
+- On macOS or other host architectures: Docker Desktop (the toolchain runs in a Linux x86-64 container).
+- The JieLi toolchain: `tools/get_toolchain.sh` installs it under `~/.jieli/toolchain`.
+- The AC79 SDK release `AC79NN_SDK_V1.2.1_2023-12-13`. The package needs `cpu/wl82/tools/uboot.boot`, `cfg_tool.bin` and `cfg/eq_cfg_hw.bin`; these are not stored in this repository.
 
-- The JieLi AC79 SDK (Apache-2.0). The package uses three of its files
-  (`cpu/wl82/tools/uboot.boot`, `cfg_tool.bin`, `cfg/eq_cfg_hw.bin`); they are not part of this tree.
-
-  ```
-  git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
-      https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK
-  ```
-
-On Linux x86-64 the toolchain runs natively and Docker is not needed.
+The environment variables `JIELI_TOOLCHAIN` and `AC79_SDK` override the default toolchain and SDK locations. See `tools/build.py` for the exact build inputs and SDK hashes.
 
 ## Build
 
-```
+```sh
 ./build.sh
 ```
 
-`JIELI_TOOLCHAIN` and `AC79_SDK` override the default locations
-(`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
+For a versioned release build:
 
-`./build.sh --release 1.0` makes a release build: the version string `v1.0` (the identity stays
-`FM-1_900`, Felucca's development identity); the package is `build/liminal-1.0.fwsc`, and
-`build/release-1.0/` holds what a release ships: the package, the app
-(`liminal-1.0-app.bin`), `SHA256SUMS`, `LICENSE`, `LICENSING.md` and
-`LICENSES/` (the package contains Apache-2.0 SDK files, so the licence texts travel with it).
-
-Build options (environment, `0` or `1`; defaults in `firmware/src/felucca.c`):
-
-| Flag | Default | |
-| --- | --- | --- |
-| `FELUCCA_FLASH` | 1 | the flash driver and store (`storage.c`): the settings SAVE keeps |
-| `FELUCCA_OTA` | 1 | update entry (needs `FELUCCA_FLASH`) |
-| `FELUCCA_CDC` | 0 | USB serial port (`firmware/src/usb.c`; `1` needs a `cdc_task` of your own in the main loop) |
-| `FELUCCA_UAC` | 1 | USB audio input (the master output, stereo, 44.1 or 48 kHz) |
-| `FELUCCA_UAC_48K` | 1 | `0`: the USB audio input at 44.1 kHz only, as up to 1.0.5.2 (`firmware/src/usb.c`) |
-| `FELUCCA_UAC_AS_FIRST` | 1 | the audio control header lists the audio streaming interface before the MIDI one, so the USB audio driver of older macOS (up to 15) finds it; `0`: 1.0 to 1.5's order, byte for byte (`firmware/src/usb.c`) |
-| `FELUCCA_CPU2` | 1 | the second core: built in and started at power-on (`firmware/src/main.c`), `synth.c` renders every other voice on it; if it ever misreads or stops answering, core 0 takes its voices back and it stays held until the next power-on. `0`: none of it (one core) |
-| `FELUCCA_UART` | 1 | TRS MIDI IN |
-
-`FELUCCA_USB_LAYOUT` (`0` to `3`, default `0`) picks other USB descriptor layouts for testing; see
-`firmware/src/usb.c`.
-
-## Tests
-
+```sh
+./build.sh --release 0.2.3
 ```
+
+The package identity remains the Felucca development identity used by the platform. The user-facing package filenames are `voynich-codex.fwsc` and, where BLE is included, `voynich-codex-ble.fwsc`.
+
+## Build options
+
+The main switches are set in `firmware/src/felucca.c` and can be overridden through the environment:
+
+| Flag | Default | Purpose |
+| --- | --- | --- |
+| `FELUCCA_FLASH` | 1 | settings storage |
+| `FELUCCA_OTA` | 1 | M-UPGRADE update entry (requires flash) |
+| `FELUCCA_CDC` | 0 | optional USB serial interface |
+| `FELUCCA_UAC` | 1 | USB audio input |
+| `FELUCCA_UAC_48K` | 1 | 48 kHz USB audio support |
+| `FELUCCA_CPU2` | 1 | second-core voice rendering |
+| `FELUCCA_UART` | 1 | TRS MIDI input |
+
+Other USB descriptor layouts are selected with `FELUCCA_USB_LAYOUT`; see `firmware/src/usb.c`.
+
+## Host tests
+
+```sh
 tests/run_tests.sh
 ```
 
-Host tests, no hardware needed (a C compiler and Python 3): the keyboard, MIDI in, the event layer and the synth
-(`tests/liminal_test.c`: notes, octave, a note held by two sources, voice stealing, pitch, and the output on two cores
-bit for bit the same as on one, also with core 1 as a real thread under ThreadSanitizer and with a core 1 that stops
-answering; also under ASan / UBSan; it writes `build/host/liminal.wav`), the flash store, the key / button debounce and
-the encoders, the TRS MIDI parser, the USB descriptors and USB audio, the command-line installer against a simulated
-FM-1; after `./build.sh` also the update entry and the update loader against the package just built.
+The host suite does not require an FM-1. It covers the synth and event layer (including the 21 oscillator models, knob response, voice handling and one-/two-core output), sanitizers, BLE-MIDI packet encoding/decoding, BLE scanning, flash storage, input debounce and encoders, TRS MIDI, USB descriptors/audio, and the installer against a simulated device.
+
+Run `./build.sh` first if you also want the package-dependent OTA entry and loader tests. The suite additionally checks that firmware code does not introduce 64-bit division, which the target toolchain cannot link.
+
+**A passing host suite is not a hardware test.** It does not validate radio behaviour, actual CPU headroom, RAM use at device startup, audio quality on the FM-1, or recovery. Follow [CLAUDE.md](CLAUDE.md) before installing: use one unit first and keep the FM-1 Transporter available.
 
 ## Install
 
-From the command line (needs `pip3 install mido python-rtmidi`):
+With the FM-1 connected over USB:
 
-```
-python3 tools/fm1_install.py build/liminal.fwsc
-python3 tools/fm1_install.py --info          # identity of the connected FM-1
-```
-
-Or with the web installer in Chrome or Edge: make a local copy of the site and open it from `localhost`
-(Web MIDI needs a secure context):
-
-```
-python3 web/make_site.py build/liminal.fwsc dev /tmp/liminal-site
-cd /tmp/liminal-site && python3 -m http.server 8000
-# open http://localhost:8000/webapp/installer/
+```sh
+python3 tools/fm1_install.py build/voynich-codex.fwsc
+python3 tools/fm1_install.py --info
 ```
 
-Both talk to the running firmware (the M-UPGRADE entry, `firmware/src/ota.c`): keep it in your own builds, or
-the next install needs UBOOT. Back to the official firmware: `python3 tools/fm1_install.py FM-1.fwsc` with the
-official V15 file from M-VAVE.
+The web installer is available at [plieuw.github.io/voynich-codex](https://plieuw.github.io/voynich-codex/). On a local development copy, serve the site from localhost so browser MIDI permissions work.
 
-Installing firmware is at your own risk. If an install fails and the FM-1 no longer
-starts, recovery needs [FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter).
+If an install fails and the FM-1 no longer starts, recovery may require an [FM-1 Transporter](https://github.com/kurogedelic/FM-1-transporter). Installing firmware is at your own risk; do not install an untested platform-layer change on every unit.
