@@ -131,7 +131,7 @@ static inline int32_t fx_soft(int32_t x)         /* (a soft clip: v - 4/27 v^3 u
 
 /* the grains: windows read from the main lines, forward or reversed, pitched */
 #define NGRAIN 6u
-typedef struct { uint32_t pos, len, age; int32_t speed; uint8_t on, side; } fxgrain_t;
+typedef struct { uint32_t pos, len, age, phase_step; int32_t speed; uint8_t on, side; } fxgrain_t;
 
 /* ------------------------------------------------------------- state --- */
 static struct {
@@ -375,6 +375,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                     g->on = 1;
                     g->age = 0;
                     g->len = fx.algo == FX_BOTAN ? 512u + (uint32_t)P1 / 4u : 2048u + (r2 & 4095u);
+                    g->phase_step = 0x80000000u / g->len;  /* (constant for this grain; avoid division per sample) */
                     g->side = (uint8_t)(r2 >> 31);
                     g->pos = (g->len + 256u + (r2 >> 8) % 15000u) << 8;
                     g->speed = (int32_t)fx_ratio(semi) / 16;   /* (Q8 samples a sample) */
@@ -387,7 +388,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 int32_t s, w;
                 if (!g->on)
                     continue;
-                w = sine_at(g->age * (0x80000000u / g->len));   /* (sin over the grain: half a turn) */
+                w = sine_at(g->age * g->phase_step);   /* (sin over the grain: half a turn) */
                 w = w * w >> 15;
                 s = ln_getq(g->side ? &fx.b : &fx.a, g->pos) * w >> 15;
                 /* (the read point moves at speed; the line moves on by one a sample: the delay grows by 1 - speed) */
