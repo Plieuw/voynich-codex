@@ -1417,6 +1417,16 @@ static void folio_scene(uint32_t t)
     }
 }
 
+/* A persistent marginal rubric keeps module identity visible after the short interaction message fades.
+ * It sits opposite the page's left-hand manuscript notes, never over the central drawing. */
+static const char *fu_module_rubric(void)
+{
+    if (ui_mod == MOD_FX) return FX_NAME[sys.fx_algo % NFX];
+    if (ui_mod == MOD_FILTER) return FW_NAME[sys.filt_world % NFW];
+    if (ui_mod == MOD_OSC) return 0;
+    return MOD_NAME[ui_mod % NMOD];
+}
+
 static void draw_folio(const char *say)
 {
     uint32_t half, t = fm1_ms;
@@ -1431,6 +1441,14 @@ static void draw_folio(const char *say)
         fu_conical_field(t);
         folio_scene(t);
         fu_page_script(half, seed);              /* Voynichese margin script on every page, like the original */
+        if (!half && ui_mod != MOD_OSC) {          /* the module's name stays in the outer rubric */
+            const char *rubric = fu_module_rubric();
+            if (rubric) {
+                int32_t w = text_w(&AF_S, rubric);
+                cv_text_r(232, 10, &AF_S, rubric, T_THEME);
+                cv_line(232 - w, 22, 232, 22, T_DIM);
+            }
+        }
         cv_oy = 0;
         if (half && say)                         /* (a short word now and then: the folio's name, SAVED ...) */
             cv_text(ink_in(&AF_S, say, 240), 98, &AF_S, say, T_TEXT);
