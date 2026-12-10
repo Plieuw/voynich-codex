@@ -403,7 +403,8 @@ static void ui_leds(void)
     if (fm1_led_anim_on())                               /* the power-on sweep still runs (hal/fm1_led_anim.h) */
         return;
     memset(nl, 0, sizeof nl);
-    memset(fm1_led_mid, 0, FM1_NCOL);
+    for (i = 0; i < FM1_NCOL; i++)
+        fm1_led_mid[i] = 0;
     for (i = 0; i < NKEYS; i++)
         if ((notes >> i) & 1u)
             led_on(nl, 14u + i);
