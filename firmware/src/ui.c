@@ -43,16 +43,6 @@ static void ui_cat(char *d, uint32_t n, const char *s)
         d[i++] = *s++;
     d[i] = 0;
 }
-static void ui_say_value(const char *name, uint32_t value)
-{
-    char b[24], n[8];
-    str_cpy(b, name, sizeof b);
-    ui_cat(b, sizeof b, " ");
-    fmt_int(n, (int32_t)value);
-    ui_cat(b, sizeof b, n);
-    ui_say(b);
-}
-
 static void style_apply(void)
 {
     palette_set(UI_PALETTE);
@@ -577,12 +567,7 @@ static void ui_input(void)
             ui_value_led_ms = fm1_ms;
             ui_active_knob = (uint8_t)j;
             ui_knob_flash_ms = fm1_ms;
-            if (ui_mod == MOD_FOLD && j == 3u) { /* the type and its exact setting */
-                char b[24];
-                str_cpy(b, FOLD_NAME[kn[3] * 10u / 128u], sizeof b);
-                ui_say_value(b, kn[j]);
-            } else
-                ui_say_value(knob_name(ui_mod, j), kn[j]); /* name + exact value, in the folio's lower rubric */
+            ui_event_ms = 0; /* the knob speaks only through its morphing golden Voynich glyphs */
         }
     if ((d = ui_enc(EN_ALGO)) != 0) {         /* ALGORITHM: the model; on the FX page the hybrid, on the FILTER
                                                   * page the world; HOME + ALGORITHM: the tempo (v0.1.8) */
