@@ -224,7 +224,9 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     uint32_t beat_step = 0, metal_d[3] = {0, 0, 0};
     uint32_t celest_ratio[2] = {4096u, 4096u}, celest_dly = 0, space_ratio = 4096u;
     int32_t space_g = 16000, space_size = 96, metal_g = 26000, metal_damp = 6000, metal_sv_f = 3000;
-    uint8_t space_freeze = 0, space_is_choir = 0;
+    uint32_t grain_every = 1500u, botan_d = 0;
+    int32_t grain_semi = 0, organic_f1 = 0, organic_f2 = 0, organic_drive = 32768;
+    uint8_t space_freeze = 0, space_is_choir = 0, grain_freeze = 0, organic_has_drive = 0;
     if ((uint8_t)(sys.fx_algo % NFX) != fx.next)
         fx.next = (uint8_t)(sys.fx_algo % NFX);
     if (fx.next != fx.algo) {                    /* a new hybrid: the wet away first (~23 ms) */
@@ -270,6 +272,22 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         space_freeze = (uint8_t)(!space_is_choir && P2 > 28000);
         if (!space_is_choir) fx.freeze = space_freeze;
         space_g = space_freeze ? 32750 : 16000 + (P2 >> 1);
+    }
+    if (fx.algo == FX_BOTAN || fx.algo == FX_ALCH) {
+        grain_every = fx.algo == FX_BOTAN ? 600u + (uint32_t)(32767 - P0) / 8u : 1500u;
+        grain_semi = fx.algo == FX_ALCH ? ((P1 * 25) >> 15) - 12 : 0;
+        grain_freeze = (uint8_t)(fx.algo == FX_ALCH && P2 > 28000);
+        fx.freeze = grain_freeze;
+        botan_d = 3000u + (uint32_t)P2 / 2u;
+    }
+    if (fx.algo == FX_ORGANIC) {
+        static const int16_t VF[5][2] = {{1400, 4058}, {2333, 4663}, {3498, 5686}, {2240, 8840}, {1400, 10686}};
+        int32_t pos = P0 * 4 >> 7, kv = pos >> 8, f = pos & 255;
+        if (kv >= 4) { kv = 3; f = 256; }
+        organic_f1 = VF[kv][0] + ((VF[kv + 1][0] - VF[kv][0]) * f >> 8);
+        organic_f2 = VF[kv][1] + ((VF[kv + 1][1] - VF[kv][1]) * f >> 8);
+        organic_drive = 32768 + P2 * 3;
+        organic_has_drive = (uint8_t)(P2 > 600);
     }
     if (fx.algo == FX_METAL) {
         metal_g = 26000 + (P1 * 6600 >> 15);
@@ -364,14 +382,12 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         }
         case FX_BOTAN: case FX_ALCH: {           /* MUTATION: grains from the main lines; BOTANICAL: echoed by taps;
                                                   * ALCHEMIST: reversed, pitched, freezable */
-            uint32_t every = fx.algo == FX_BOTAN ? 600u + (uint32_t)(32767 - P0) / 8u : 1500u;
-            int32_t semi = fx.algo == FX_ALCH ? ((P1 * 25) >> 15) - 12 : 0;
-            fx.freeze = fx.algo == FX_ALCH && P2 > 28000;
-            if (!fx.freeze) {
+
+            if (!grain_freeze) {
                 ln_put(&fx.a, xl);
                 ln_put(&fx.b, xr);
             }
-            if (++fx.gtimer >= every) {          /* a new grain (a leaf) */
+            if (++fx.gtimer >= grain_every) {          /* a new grain (a leaf) */
                 fx.gtimer = 0;
                 for (k = 0; k < NGRAIN && fx.gr[k].on; k++) {}
                 if (k < NGRAIN) {
@@ -383,7 +399,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                     g->phase_step = 0x80000000u / g->len;  /* (constant for this grain; avoid division per sample) */
                     g->side = (uint8_t)(r2 >> 31);
                     g->pos = (g->len + 256u + (r2 >> 8) % 15000u) << 8;
-                    g->speed = (int32_t)fx_ratio(semi) / 16;   /* (Q8 samples a sample) */
+                    g->speed = (int32_t)fx_ratio(grain_semi) / 16;   /* (Q8 samples a sample) */
                     if (fx.algo == FX_ALCH && (int32_t)((r2 >> 12) & 32767u) < P0)
                         g->speed = -g->speed;    /* REVERSE: this grain backwards */
                 }
@@ -409,28 +425,23 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 e[k] += s < 0 ? -s : s;
             }
             if (fx.algo == FX_BOTAN) {           /* the echoes on the grains: taps out of the same lines */
-                uint32_t d = 3000u + (uint32_t)P2 / 2u;
-                wl += ln_get(&fx.a, d) * P2 >> 16;
-                wr += ln_get(&fx.b, d + 997u) * P2 >> 16;
+                wl += ln_get(&fx.a, botan_d) * P2 >> 16;
+                wr += ln_get(&fx.b, botan_d + 997u) * P2 >> 16;
             }
             break;
         }
         case FX_ORGANIC: {                       /* TEXTURE: an FDN through two formant filters and a drive */
-            static const int16_t VF[5][2] = {{1400, 4058}, {2333, 4663}, {3498, 5686}, {2240, 8840}, {1400, 10686}};
-            int32_t ol, or_, pos = P0 * 4 >> 7, kv = pos >> 8, f = pos & 255, f1, f2, a1, a2, b1, b2;
-            if (kv >= 4) { kv = 3; f = 256; }
-            f1 = VF[kv][0] + ((VF[kv + 1][0] - VF[kv][0]) * f >> 8);
-            f2 = VF[kv][1] + ((VF[kv + 1][1] - VF[kv][1]) * f >> 8);
+            int32_t ol, or_, a1, a2, b1, b2;
             fdn_run(&fx.fdn, xl, xr, 64 + (P1 >> 8), 18000 + (P1 >> 2), 22000, fx.mod, &ol, &or_, 0);
-            a1 = svf_bp(&fx.sv[0], ol, f1, 9000);
-            a2 = svf_bp(&fx.sv[1], ol, f2, 9000);
-            b1 = svf_bp(&fx.sv[2], or_, f1, 9000);
-            b2 = svf_bp(&fx.sv[3], or_, f2, 9000);
+            a1 = svf_bp(&fx.sv[0], ol, organic_f1, 9000);
+            a2 = svf_bp(&fx.sv[1], ol, organic_f2, 9000);
+            b1 = svf_bp(&fx.sv[2], or_, organic_f1, 9000);
+            b2 = svf_bp(&fx.sv[3], or_, organic_f2, 9000);
             wl = (a1 + a2) >> 1;
             wr = (b1 + b2) >> 1;
-            if (P2 > 600) {                      /* DRIVE */
-                wl = fx_soft((int32_t)((int64_t)wl * (32768 + P2 * 3) >> 15));
-                wr = fx_soft((int32_t)((int64_t)wr * (32768 + P2 * 3) >> 15));
+            if (organic_has_drive) {               /* DRIVE */
+                wl = fx_soft((int32_t)((int64_t)wl * organic_drive >> 15));
+                wr = fx_soft((int32_t)((int64_t)wr * organic_drive >> 15));
             }
             e[0] += a1 < 0 ? -a1 : a1;
             e[1] += a2 < 0 ? -a2 : a2;
