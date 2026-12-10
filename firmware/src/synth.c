@@ -842,7 +842,7 @@ static void synth_all_off(void)
 }
 
 static void fx_reset(void);                      /* (fx.c, below) */
-static void synth_kill(void)                     /* (tests) silence at once */
+static void synth_kill(void)                     /* silence at once: shared by boot and tests */
 {
     uint32_t k;
     uint32_t j;
@@ -869,6 +869,11 @@ static void synth_kill(void)                     /* (tests) silence at once */
     lfo_rnd = 0x51A5u;
     fx_reset();
     beat_count = 0;
+}
+
+static void synth_init(void)                     /* called after settings_boot, before ALNK0 starts */
+{
+    synth_kill();                                /* reset voices, filters, cross-mod buses and the selected FX */
 }
 
 #include "fx.c"                                  /* (the FX atlas: one hybrid on the voices' sum) */
