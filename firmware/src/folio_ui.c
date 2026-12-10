@@ -1689,7 +1689,7 @@ static void draw_folio(const char *say)
         fu_vellum();
         fu_folio_seal(t);
         folio_scene(t);
-        fu_page_script(half, seed);              /* the upper manuscript margins; lower field reserved for controls */
+        fu_page_script(half, seed);              /* continuous manuscript writing across both strips */
         fu_parameter_codex(t, seed, half);  /* two live ligatures per strip, woven into the manuscript lines */
         if (!half && ui_mod != MOD_OSC) {          /* module identities are handwritten, not Latin headings */
             fu_rubric_glyphs(fu_module_rubric(), seed);
