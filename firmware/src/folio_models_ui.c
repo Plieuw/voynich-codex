@@ -1096,6 +1096,52 @@ static void mod_organ(uint32_t t)
     fu_voice_dots(174 << 4, 166 << 4, 13 << 4, t + 0x80000000u);
 }
 
+/* ANIMISTIC (f88r): paired living oscillators exchange phase and nonlinear energy. */
+static void mo_animistic(uint32_t t)
+{
+    int32_t k;
+    for(k=0;k<9;k++){
+        uint32_t a=t*(90000u+(uint32_t)sys.lvl[1]*900u)+(uint32_t)k*0x1C71C71Cu;
+        int32_t x=120+(int32_t)fu_cos(a,(24+k*8)<<4)/16;
+        int32_t y=112+(int32_t)fu_sin(a,(18+k*7)<<4)/16;
+        fu_ellipse(x<<4,y<<4,(10+k*4)<<4,(6+k*3)<<4,24,k&1?T_THEME:T_TINT);
+        fu_line(120<<4,112<<4,x<<4,y<<4,T_MID);
+    }
+    fu_ellipse(120<<4,112<<4,(18+sys.lvl[0]/3)<<4,(18+sys.lvl[2]/4)<<4,36,T_ACCENT);
+    fu_voice_dots(120<<4,112<<4,12<<4,t);
+}
+/* TRIPTYCH (f85v): three independent harmonic organisms braided at a shared center. */
+static void mo_triptych(uint32_t t)
+{
+    int32_t k;
+    for(k=0;k<3;k++){
+        uint32_t a=t*(70000u+(uint32_t)sys.lvl[k]*1100u)+(uint32_t)k*0x55555555u;
+        int32_t x=120*16+fu_cos(a,78<<4), y=112*16+fu_sin(a,72<<4);
+        fu_ellipse(x,y,(16+k*5)<<4,(25+k*4)<<4,32,k==1?T_ACCENT:T_THEME);
+        fu_line(120<<4,112<<4,x,y,T_TINT);
+        fu_dot(x>>4,y>>4,3,k==1?T_ACCENT:T_TINT);
+    }
+    for(k=0;k<7;k++) fu_ellipse(120<<4,112<<4,(12+k*13)<<4,(8+k*10)<<4,22,T_MID);
+    fu_voice_dots(120<<4,112<<4,9<<4,t);
+}
+/* FOLD CASCADE (f17v): each leaf-shaped stage folds the previous stage's return. */
+static void mo_cascade(uint32_t t)
+{
+    int32_t k, stages=1+(sys.lvl[0]&127u)*3/127;
+    for(k=0;k<stages;k++){
+        int32_t y=42+k*34;
+        uint32_t a=t*(100000u+(uint32_t)sys.lvl[2]*900u)+(uint32_t)k*0x33333333u;
+        fu_leaf(120<<4,y<<4,a,(24+k*5)<<4,9000,T_THEME);
+        fu_ellipse(120<<4,y<<4,(18+k*8)<<4,(7+k*2)<<4,28,k==stages-1?T_ACCENT:T_TINT);
+        fu_line(120<<4,(y+12)<<4,120<<4,(y+23)<<4,T_MID);
+    }
+    for(k=0;k<12;k++){
+        int32_t x=24+k*16, bend=fu_sin(t*210000u+(uint32_t)k*0x18000000u,8+(sys.lvl[1]>>3));
+        fu_line(x<<4,(202+bend)<<4,(x+8)<<4,(202-bend)<<4,T_ACCENT);
+    }
+    fu_voice_dots(120<<4,208<<4,10<<4,t);
+}
+
 /* the model playing: its drawing (folio_scene) */
 static int fu_model_scene(uint32_t osc, uint32_t t)
 {
@@ -1117,6 +1163,9 @@ static int fu_model_scene(uint32_t osc, uint32_t t)
     case OSC_HYDRO: mo_hydro(t); return 1;
     case OSC_TUBE: mo_tube(t); return 1;
     case OSC_MPULSE: mo_mpulse(t); return 1;
+    case OSC_ANIMISTIC: mo_animistic(t); return 1;
+    case OSC_TRIPTYCH: mo_triptych(t); return 1;
+    case OSC_CASCADE: mo_cascade(t); return 1;
     default: return 0;
     }
 }
