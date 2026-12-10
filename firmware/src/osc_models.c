@@ -738,7 +738,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t bc = pf_serge_cross(b, c, 512 + o->q[1] / 6);
         int32_t ca = pf_serge_cross(c, a, 512 + o->q[2] / 6);
         int32_t weave = (ab + bc + ca) / 3;
-        y = clamp((weave * (32767 - o->q[2]) + ((a + b + c) / 3) * o->q[2]) >> 15, -32767, 32767);
+        y = clamp((((weave * (32767 - o->q[2]) + ((a + b + c) / 3) * o->q[2]) >> 15) * 5) / 4, -32767, 32767);
         v->pa += cinc; v->pb += o->u[0]; v->pc += o->u[1];
         break;
     }
