@@ -746,42 +746,67 @@ static void mo_complex(uint32_t t)
 
 /* the FOLD module (EDIT): the fold's curve as a vine across a frame; the wave going in below, the folded one above.
  * TYPE the curve, DRIVE how often it turns back, BIAS shifts it, MIX between the straight line and the curve */
+/* FOLD atlas: each of the ten Serge/Buchla-derived curves has its own living folio.
+ * The selected curve is always active; MIX blends it with the unshaped source. */
 static void mod_fold(uint32_t t)
 {
-    uint32_t type = (sys.fold[0] & 127u) * 11u / 128u, i;
-    int32_t g = 256 + (int32_t)(sys.fold[1] & 127u) * 28, bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
-    int32_t mix = (int32_t)(sys.fold[3] & 127u) * 258, ppx = 0, ppy = 0, x0 = 0, qx = 0, qy = 0;
-    fu_ellipse(120 << 4, 120 << 4, 110 << 4, 110 << 4, 64, T_TINT);
-    fu_line(30 << 4, 120 << 4, 210 << 4, 120 << 4, T_DIM);
-    fu_line(120 << 4, 30 << 4, 120 << 4, 210 << 4, T_DIM);
-    for (i = 0; i <= 64u; i++) {                 /* the curve: in (across) to out (up) */
-        int32_t x = -32767 + (int32_t)i * 1023 + (int32_t)(sys.fold[3] >> 7), y;   /* (the volatile read keeps the
-                                * compiler from folding x = -32767 into a constant in the ROM's range: build.py) */
-        y = type ? pf_fold(type, x, g, bias, fu_sin(t * 500000u, 20000), 0, &x0) : x;
-        y = x + (int32_t)((int64_t)(clamp(y, -32767, 32767) - x) * mix >> 15);
-        {
-            int32_t px = (120 << 4) + x * (85 << 4) / 32767, py = (120 << 4) - y * (85 << 4) / 32767;
-            if (i)
-                fu_line(ppx, ppy, px, py, type ? T_ACCENT : T_MID);
-            if (i && i % 8u == 0u && type)       /* (leaves on the vine where it turns) */
-                fu_leaf(px, py, (uint32_t)i * 0x26000000u, 10 << 4, 9000, T_THEME);
-            ppx = px;
-            ppy = py;
-        }
+    uint32_t type = (sys.fold[0] & 127u) * 10u / 128u, i;
+    int32_t g = 256 + (int32_t)(sys.fold[1] & 127u) * 28;
+    int32_t bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
+    int32_t mix = (int32_t)(sys.fold[3] & 127u) * 258;
+    int32_t ppx = 0, ppy = 0, x0 = 0, qx = 0, qy = 0;
+    int32_t cx = 120 << 4, cy = 120 << 4;
+    /* Distinct page anatomy: these are not ten recolours of one graph. */
+    switch (type) {
+    case FOLD_SINE: /* SINE: a continuous resonant shell */
+        for (i=0;i<7;i++) fu_ellipse(cx,cy,(24+i*12)<<4,(12+i*15)<<4,40,T_TINT);
+        break;
+    case FOLD_LOCKHART: /* LOCKHART: soft lobes, like paired leaves */
+        for (i=0;i<6;i++) { uint32_t a=i*0x2AAAAAAAu+t*90000u; fu_leaf(cx+fu_cos(a,34<<4),cy+fu_sin(a,34<<4),a,48<<4,9000,T_THEME); }
+        break;
+    case FOLD_BUCHLA: /* BUCHLA: parallel fold stages */
+        for (i=0;i<6;i++) { int32_t y=42+(int32_t)i*27; fu_line(24<<4,y<<4,216<<4,y<<4,T_DIM); fu_ellipse(cx,y<<4,(18+i*5)<<4,7<<4,24,T_TINT); }
+        break;
+    case FOLD_SERGE: /* SERGE: two signals multiply through a crossing lattice */
+        for (i=0;i<9;i++) { int32_t x=(30+(int32_t)i*22)<<4; fu_line(x,38<<4,(240<<4)-x,202<<4,T_TINT); fu_line(x,202<<4,(240<<4)-x,38<<4,T_THEME); }
+        break;
+    case FOLD_WRAP: /* WRAP: periodic return paths */
+        for (i=0;i<8;i++) fu_ellipse(cx,cy,(18+i*11)<<4,(18+i*11)<<4,28,i&1?T_THEME:T_TINT);
+        break;
+    case FOLD_PHASE: /* PHASE: a rotating phase wheel */
+        for (i=0;i<12;i++) { uint32_t a=i*0x15555555u+t*130000u; fu_line(cx,cy,cx+fu_cos(a,100<<4),cy+fu_sin(a,100<<4),T_TINT); fu_dot((cx+fu_cos(a,100<<4))>>4,(cy+fu_sin(a,100<<4))>>4,2,T_ACCENT); }
+        break;
+    case FOLD_ASYM: /* ASYMMETRIC: upper and lower halves diverge */
+        fu_line(18<<4,cy,222<<4,cy,T_ACCENT); fu_ellipse(cx,84<<4,92<<4,48<<4,36,T_THEME); fu_ellipse(cx,164<<4,58<<4,32<<4,36,T_TINT);
+        break;
+    case FOLD_SPECTRAL: /* SPECTRAL: harmonic partials in separate bands */
+        for (i=1;i<=12;i++) { int32_t h=8+(int32_t)i*7; fu_line((120-(int32_t)i*8)<<4,(210-h*2)<<4,(120+(int32_t)i*8)<<4,(210-h*2)<<4,T_TINT); fu_ellipse(cx,(210-h*2)<<4,(i*5)<<4,(h/2)<<4,18,T_THEME); }
+        break;
+    case FOLD_CROSS: /* CROSS: A and B braid across one another */
+        for (i=0;i<5;i++) { uint32_t a=t*170000u+i*0x33333333u; fu_ellipse(cx,cy,(42+i*13)<<4,(18+i*8)<<4,36,T_THEME); fu_line(22<<4,(50+i*28)<<4,218<<4,(190-(int32_t)i*28)<<4,T_ACCENT); (void)a; }
+        break;
+    default: /* FEEDBACK: a recursive spiral returning to its source */
+        for (i=1;i<=48;i++) { uint32_t a=i*0x05555555u+t*170000u; int32_t r=2+(int32_t)i*2; int32_t x=cx+fu_cos(a,r<<4),y=cy+fu_sin(a,(r*3/4)<<4); if(i>1) fu_line(ppx,ppy,x,y,T_ACCENT); ppx=x; ppy=y; }
+        break;
     }
-    for (i = 0; i <= 48u; i++) {                 /* a wave in, below; folded, above */
-        uint32_t ph = i * 0x05555555u + t * 300000u;
-        int32_t x = sine_at(ph), y = type ? pf_fold(type, x, g, bias, 0, 0, &x0) : x;
-        int32_t px = (40 + (int32_t)i * 160 / 48) << 4, py = (214 << 4) - (x * (8 << 4) >> 15);
-        y = x + (int32_t)((int64_t)(clamp(y, -32767, 32767) - x) * mix >> 15);
-        if (i)
-            fu_line(qx, qy, px, py, T_MID);
-        fu_line(px, (26 << 4) - (y * (8 << 4) >> 15), px + (3 << 4), (26 << 4) - (y * (8 << 4) >> 15), T_THEME);
-        qx = px;
-        qy = py;
+    /* Every folio carries its own transfer curve; the incoming and shaped waves remain visible. */
+    for (i=0;i<=64u;i++) {
+        int32_t x=-32767+(int32_t)i*1023, y=pf_fold(type,x,g,bias,fu_sin(t*500000u,20000),0,&x0);
+        y=x+(int32_t)((int64_t)(clamp(y,-32767,32767)-x)*mix>>15);
+        { int32_t px=(120<<4)+x*(82<<4)/32767, py=(120<<4)-y*(82<<4)/32767;
+          if(i) fu_line(qx,qy,px,py,T_ACCENT); qx=px; qy=py; }
+    }
+    /* live input/output traces, with the selected character in the page itself */
+    for(i=0;i<=48u;i++) {
+        uint32_t ph=i*0x05555555u+t*300000u;
+        int32_t x=sine_at(ph), y=pf_fold(type,x,g,bias,fu_sin(ph*2u,18000),0,&x0);
+        y=x+(int32_t)((int64_t)(clamp(y,-32767,32767)-x)*mix>>15);
+        { int32_t px=(40+(int32_t)i*160/48)<<4, py=(214<<4)-(x*(7<<4)>>15);
+          int32_t oy=(26<<4)-(y*(7<<4)>>15);
+          if(i) fu_line(ppx,ppy,px,py,T_MID);
+          fu_line(px,oy,px+(2<<4),oy,T_THEME); ppx=px; ppy=py; }
     }
 }
-
 /* ================================================================ the FILTER (SCL) ===
  * The five worlds after the bathing pages; the knobs (sys.filt) as water: flow, pressure, outlets, reservoirs */
 static int32_t fi_k(uint32_t j) { return sys.filt[j & 3u] & 127u; }
