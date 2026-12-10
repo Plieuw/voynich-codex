@@ -35,5 +35,5 @@ static volatile struct {
 } sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 120, .coupling = 100,
          .lvl = {0, 0, 0, 64},
          .adsr = {10, 40, 127, 80}, .vca = {100, 64, 100, 0}, .lfo = {40, 0, 32, 0}, .arp = {0, 60, 0, 80},
-         .seq = {0, 60, 40, 20}, .fx_algo = 0, .fx = {64, 50, 50, 50}, .fold = {0, 30, 64, 127}, .filt_world = 0, .filt = {90, 30, 0, 40}, .org = {0, 0, 0, 40},
+         .seq = {0, 60, 40, 20}, .fx_algo = 0, .fx = {64, 50, 50, 50}, .fold = {127, 30, 64, 0}, .filt_world = 0, .filt = {90, 30, 0, 40}, .org = {0, 0, 0, 40},
          .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0};
