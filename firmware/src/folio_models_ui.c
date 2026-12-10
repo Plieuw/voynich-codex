@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* VOYNICH CODEX: the drawings of the seventeen models of v0.1.4 (osc_models.c) and of the FOLD module, each after its
+/* VOYNICH CODEX: the drawings of the nineteen models of v0.1.4 (osc_models.c) and of the FOLD module, each after its
  * own folio; no numbers, every knob a place in the drawing (K1..K4: sys.lvl[0..3]). Main loop only (folio_ui.c).
  * Botanical and rosette folios retain their individual manuscript silhouettes; their depth is formed by the drawing,
  * not by a generic overlay. */
