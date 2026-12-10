@@ -1734,7 +1734,8 @@ static void fx_memory_layout_tests(void)
         if (algo == FX_ENSEMBLE) {
             for (i = 0; i < 3u; i++) line[n++] = &fx.rs[i];
         }
-        if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC || algo == FX_SHIMMER) {
+        if (algo == FX_ROOT) { for (i=0;i<3u;i++) line[n++] = &fx.rs[i]; }
+        if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC || algo == FX_SHIMMER || algo == FX_MERCURY || algo == FX_ORGANISM) {
             for (i = 0; i < 4u; i++)
                 line[n++] = &fx.fdn.ln[i];
             line[n++] = &fx.sl;
