@@ -116,6 +116,11 @@ static void reset(void)
     mi_r = mi_w = 0;
     out_n = 0;
     sys.octave = 0;
+    /* A clean test baseline: the first fold is selected, but its MIX starts dry. */
+    sys.fold[0] = 0;
+    sys.fold[1] = 30;
+    sys.fold[2] = 64;
+    sys.fold[3] = 0;
     run_ms(5);
 }
 
@@ -1400,25 +1405,29 @@ static void osc_model_tests(void)
         memcpy((void *)sys.fx, save, 4);
         check("FX: every hybrid's four knobs each change the sound", ok);
     }
-    {   /* the FOLD module: each of the ten changes the sound, stays in range; ADAA smoother than the plain fold */
+    {   /* all ten selectable folds: no OFF slot; each is checked against a dry reference */
         uint32_t t, all = 1, inr = 1;
-        uint64_t h0;
+        uint64_t dry_hash;
         uint8_t kn[4] = {64, 64, 64, 64};
+        sys.fold[3] = 0;
         mt_play(CHAR_BOOT, kn, 60, 100);
-        h0 = mt_hash;
-        for (t = 1; t < NFOLD; t++) {
-            sys.fold[0] = (uint8_t)((t * 128u + 10u) / 11u + 1u);
-            sys.fold[1] = 80;
+        dry_hash = mt_hash;
+        sys.fold[1] = 80;
+        sys.fold[3] = 127;
+        for (t = 0; t < NFOLD; t++) {
+            sys.fold[0] = (uint8_t)((t * 128u + 64u) / 10u);
             peak = 0;
             mt_play(CHAR_BOOT, kn, 60, 100);
-            if (blk.fold_type != t || mt_hash == h0) {
-                printf("  (FOLD %u: type %u, same %d)\n", t, blk.fold_type, mt_hash == h0);
+            if (blk.fold_type != t || mt_hash == dry_hash) {
+                printf("  (FOLD %u: type %u, same dry %d)\n", t, blk.fold_type, mt_hash == dry_hash);
                 all = 0;
             }
             inr &= mt_rail < 100u * CTL / 50u;
         }
         sys.fold[0] = 0;
         sys.fold[1] = 30;
+        sys.fold[2] = 64;
+        sys.fold[3] = 0;
         check("FOLD: the ten types, each its own sound", all);
         check("FOLD: in range", inr);
     }
