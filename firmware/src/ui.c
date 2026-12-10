@@ -93,7 +93,7 @@ static uint8_t ui_mod;
 static const char *const MOD_KNOB[NMOD][4] = {   /* (the module pages' knobs; FOLIO, FX, FILTER: their own) */
     {"", "", "", ""}, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"LEVEL", "CURVE", "VELOCITY", "DRIVE"},
     {"STEPS", "RATE", "ACCENT", "VARIATION"}, {"MODE", "RATE", "RANGE", "GATE"}, {"RATE", "DEPTH", "SPREAD", "SHAPE"},
-    {"", "", "", ""}, {"TYPE", "DRIVE", "BIAS", "MIX"}, {"", "", "", ""}, {"FEEDBACK", "VCM", "CROSS", "HARMONIC"}};
+    {"", "", "", ""}, {"DRY", "DRIVE", "BIAS", "TYPE"}, {"", "", "", ""}, {"FEEDBACK", "VCM", "CROSS", "HARMONIC"}};
 static const char *knob_name(uint32_t m, uint32_t j)   /* the name of KNOB j + 1 on page m */
 {
     j &= 3u;
@@ -139,6 +139,7 @@ static void settings_boot(void)          /* power-on, before the audio */
         if (n >= (int)__builtin_offsetof(settings_t, fold) + 4)   /* (FOLD: since v0.1.4) */
             for (j = 0; j < 4u; j++)
                 sys.fold[j] = s.fold[j] & 127u;
+            { uint8_t old_type = sys.fold[0]; sys.fold[0] = sys.fold[3]; sys.fold[3] = old_type; }
         if (n >= (int)__builtin_offsetof(settings_t, patch) + 1)   /* (the composed sound: since v0.1.8) */
             sys.patch = (uint8_t)(s.patch % NPATCH);
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
@@ -433,7 +434,7 @@ static void ui_leds(void)
         led_on(nl, panel.btn[B_FX]);
     if (ui_mod == MOD_FILTER || ui_mod == MOD_ORGAN || sys.filt_world || sys.org[0] || sys.org[1] || sys.org[2])
         led_on(nl, panel.btn[B_SCL]);                    /* SCL (FILTER, ORGANISM): lit while open or acting */
-    if (ui_mod == MOD_FOLD || sys.fold[0] >= 12u)        /* EDIT (FOLD): lit while open or folding */
+    if (ui_mod == MOD_FOLD || sys.fold[3] >= 12u)        /* EDIT (FOLD): lit while open or folding */
         led_on(nl, panel.btn[B_EDIT]);
     if (ui_mod == MOD_ADSR)                              /* the module page open: its button lit */
         led_on(nl, panel.btn[B_ENV]);
@@ -563,9 +564,9 @@ static void ui_input(void)
             kn[j] = (uint8_t)clamp(kn[j] + d * 2, 0, 127);
             ui_value_led_id = (uint8_t)(14u + ((uint32_t)kn[j] * (NKEYS - 1u) + 63u) / 127u);
             ui_value_led_ms = fm1_ms;
-            if (ui_mod == MOD_FOLD && j == 0u) { /* the type and its exact setting */
+            if (ui_mod == MOD_FOLD && j == 3u) { /* the type and its exact setting */
                 char b[24];
-                str_cpy(b, FOLD_NAME[kn[0] * 11u / 128u], sizeof b);
+                str_cpy(b, FOLD_NAME[kn[3] * 10u / 128u], sizeof b);
                 ui_say_value(b, kn[j]);
             } else
                 ui_say_value(knob_name(ui_mod, j), kn[j]); /* name + exact value, in the folio's lower rubric */
