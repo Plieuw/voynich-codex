@@ -1515,6 +1515,8 @@ static uint32_t fu_source_folio(void)
     case OSC_ANIMISTIC: return 84u;
     case OSC_TRIPTYCH: return 85u;
     case OSC_CASCADE: return 76u;
+    case OSC_MEDICINE: return 90u;
+    case OSC_RELIGION: return 85u;
     default: return 3u;
     }
 }
