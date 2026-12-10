@@ -222,6 +222,9 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     uint32_t i, k;
     int32_t P0, P1, P2, mix, e[8] = {0};
     uint32_t beat_step = 0, metal_d[3] = {0, 0, 0};
+    uint32_t celest_ratio[2] = {4096u, 4096u}, celest_dly = 0, space_ratio = 4096u;
+    int32_t space_g = 16000, space_size = 96, metal_g = 26000, metal_damp = 6000, metal_sv_f = 3000;
+    uint8_t space_freeze = 0, space_is_choir = 0;
     if ((uint8_t)(sys.fx_algo % NFX) != fx.next)
         fx.next = (uint8_t)(sys.fx_algo % NFX);
     if (fx.next != fx.algo) {                    /* a new hybrid: the wet away first (~23 ms) */
@@ -253,7 +256,25 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     if (fx.algo == FX_CONST || fx.algo == FX_FRACTAL)
         beat_step = (uint32_t)(60u * 44118u / (uint32_t)clamp(sys.bpm, 40, 240))
                     >> (3u - (uint32_t)(P0 * 3 >> 15));
+    if (fx.algo == FX_CELEST) {
+        static const int8_t PAIR[8][2] = {{-12, 7}, {3, 7}, {4, 7}, {5, 12}, {7, 12}, {-5, 7}, {12, 19}, {7, 24}};
+        const int8_t *pr = PAIR[(P0 * 8) >> 15 & 7];
+        celest_ratio[0] = fx_ratio(pr[0]);
+        celest_ratio[1] = fx_ratio(pr[1]);
+        celest_dly = 2000u + (uint32_t)(P2 >> 1);
+    }
+    if (fx.algo == FX_CHOIR || fx.algo == FX_GARDEN) {
+        space_is_choir = (uint8_t)(fx.algo == FX_CHOIR);
+        space_size = 96 + (P0 >> 7);
+        space_ratio = space_is_choir ? fx_ratio(((P1 * 25) >> 15) - 12) : 8192u;
+        space_freeze = (uint8_t)(!space_is_choir && P2 > 28000);
+        if (!space_is_choir) fx.freeze = space_freeze;
+        space_g = space_freeze ? 32750 : 16000 + (P2 >> 1);
+    }
     if (fx.algo == FX_METAL) {
+        metal_g = 26000 + (P1 * 6600 >> 15);
+        metal_damp = 6000 + (P2 * 24000 >> 15);
+        metal_sv_f = 3000 + (P2 * 12000 >> 15);
         static const int8_t RS[3] = {0, 7, 12};
         int32_t tune = (int32_t)sys.last_note < 128 ? (int32_t)sys.last_note : 60;
         tune += ((P0 * 25) >> 15) - 12;
@@ -288,17 +309,14 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             break;
         }
         case FX_CELEST: {                        /* PITCH: two voices at an interval pair, orbiting, into a delay */
-            static const int8_t PAIR[8][2] = {{-12, 7}, {3, 7}, {4, 7}, {5, 12}, {7, 12}, {-5, 7}, {12, 19}, {7, 24}};
-            const int8_t *pr = PAIR[(P0 * 8) >> 15 & 7];
             int32_t v1, v2, p1, p2, dl, dr, fb = P2 * 26 >> 5;
-            uint32_t dly = 2000u + (uint32_t)(P2 >> 1);
             ln_put(&fx.sl, x);
-            v1 = ps_run(&fx.ps[0], &fx.sl, fx_ratio(pr[0]));
-            v2 = ps_run(&fx.ps[1], &fx.sl, fx_ratio(pr[1]));
+            v1 = ps_run(&fx.ps[0], &fx.sl, celest_ratio[0]);
+            v2 = ps_run(&fx.ps[1], &fx.sl, celest_ratio[1]);
             p1 = fu_sin_fx(fx.mod, 16383) + 16384;   /* (each voice on its own orbit: its place in the field) */
             p2 = fu_sin_fx(fx.mod * 3u / 2u + 0x80000000u, 16383) + 16384;
-            dl = ln_get(&fx.a, dly);
-            dr = ln_get(&fx.b, dly + 331u);
+            dl = ln_get(&fx.a, celest_dly);
+            dr = ln_get(&fx.b, celest_dly + 331u);
             ln_put(&fx.a, (v1 * (32767 - p1) >> 15) + (v2 * (32767 - p2) >> 15) + (int32_t)((int64_t)dr * fb >> 15));
             ln_put(&fx.b, (v1 * p1 >> 15) + (v2 * p2 >> 15) + (int32_t)((int64_t)dl * fb >> 15));
             wl = (v1 * (32767 - p1) >> 15) + (v2 * (32767 - p2) >> 15) + dl;
@@ -310,21 +328,10 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         }
         case FX_CHOIR: case FX_GARDEN: {         /* SPACE: the FDN, a shifter in its feedback (choir: any interval;
                                                   * garden: an octave up, the shimmer) */
-            int32_t ol, or_, sh, g, in_l = xl, in_r = xr, size = 96 + (P0 >> 7);   /* (size 0.37 .. 1.37) */
-            uint32_t ratio;
-            if (fx.algo == FX_CHOIR) {
-                ratio = fx_ratio(((P1 * 25) >> 15) - 12);
-                g = 16000 + (P2 >> 1);           /* (decay: 0.49 .. 0.99) */
-            } else {
-                ratio = 8192u;
-                fx.freeze = P2 > 28000;
-                g = fx.freeze ? 32750 : 16000 + (P2 >> 1);
-                if (fx.freeze)
-                    in_l = in_r = 0;             /* (FREEZE: nothing new comes in; what is there holds) */
-            }
-            sh = ps_run(&fx.ps[0], &fx.sl, ratio);
-            fdn_run(&fx.fdn, in_l, in_r, size, clamp(g, 0, 32750), 20000, fx.mod, &ol, &or_,
-                    fx.algo == FX_CHOIR ? sh >> 1 : (int32_t)((int64_t)sh * P1 >> 16));
+            int32_t ol, or_, sh, in_l = space_freeze ? 0 : xl, in_r = space_freeze ? 0 : xr;
+            sh = ps_run(&fx.ps[0], &fx.sl, space_ratio);
+            fdn_run(&fx.fdn, in_l, in_r, space_size, clamp(space_g, 0, 32750), 20000, fx.mod, &ol, &or_,
+                    space_is_choir ? sh >> 1 : (int32_t)((int64_t)sh * P1 >> 16));
             ln_put(&fx.sl, (ol + or_) >> 1);
             wl = ol;
             wr = or_;
@@ -339,18 +346,16 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                                                   * filter, a small FDN */
             static const int8_t RS[3] = {0, 7, 12};
             int32_t s = 0, ol, or_, bp;
-            int32_t g = 26000 + (P1 * 6600 >> 15);   /* (decay) */
-            int32_t damp = 6000 + (P2 * 24000 >> 15);   /* (tone: dark .. bright) */
             for (k = 0; k < 3u; k++) {
                 int32_t y;
                 uint32_t d = metal_d[k];            /* (period prepared once per block) */
                 y = ln_getq(&fx.rs[k], d);
-                fx.rz[k] += (int32_t)((int64_t)(y - fx.rz[k]) * damp >> 15);
-                ln_put(&fx.rs[k], clamp((x >> 2) + (int32_t)((int64_t)fx.rz[k] * g >> 15), -65534, 65534));
+                fx.rz[k] += (int32_t)((int64_t)(y - fx.rz[k]) * metal_damp >> 15);
+                ln_put(&fx.rs[k], clamp((x >> 2) + (int32_t)((int64_t)fx.rz[k] * metal_g >> 15), -65534, 65534));
                 s += y;
                 e[k] += y < 0 ? -y : y;
             }
-            bp = svf_bp(&fx.sv[0], s, 3000 + (P2 * 12000 >> 15), 12000);
+            bp = svf_bp(&fx.sv[0], s, metal_sv_f, 12000);
             fdn_run(&fx.fdn, bp >> 1, bp >> 1, 40, 20000, 24000, fx.mod, &ol, &or_, 0);
             wl = (s >> 1) + ol;
             wr = (s >> 1) + or_;
