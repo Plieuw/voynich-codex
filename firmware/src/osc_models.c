@@ -350,7 +350,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         int32_t a = sine_at(v->pa + (uint32_t)((int64_t)v->ms[10] * o->q[0]));
         int32_t b = sine_at(v->pb);
         int32_t product = pf_serge_cross(a, b, 256 + o->q[0] / 8);
-        int32_t bent = pf_asym(a + ((int64_t)b * o->q[1] >> 15), 1024 + o->q[0], 1024 + o->q[0] / 2, 0);
+        int32_t bent = pf_asym(a + ((int64_t)b * o->q[1] >> 15), 1024 + o->q[0], 1024 + o->q[0] / 2);
         int32_t ret = pf_serge_cross(product, v->ms[11], 512 + o->q[2] / 8);
         v->ms[10] = mo_smooth_q15(v->ms[10], b, 9000);
         v->ms[11] = mo_smooth_q15(v->ms[11], bent, 6000 + o->q[2] / 4);
