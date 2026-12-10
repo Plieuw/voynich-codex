@@ -53,29 +53,36 @@ static int32_t xbus[CTL];                        /* the last block's sound, mono
  * oscillator output; CROSS-MOD reads a neighbouring voice from the immutable
  * previous block. Unique voice slots make writes safe across the two cores. */
 static int16_t xmod_history[2][NVOICE][CTL];
+/* Number of valid samples per voice in each bank. This replaces clearing the
+ * entire inactive audio bank every block; voices that end early expose no
+ * stale tail from an older block. Each voice has exactly one rendering core. */
+static uint16_t xmod_written[2][NVOICE];
 static uint8_t xmod_read;
 
 static void xmod_prepare(uint32_t n)
 {
-    uint32_t v, i;
+    uint32_t v;
     uint8_t write = (uint8_t)(xmod_read ^ 1u);
+    (void)n;
     for (v = 0; v < NVOICE; v++)
-        for (i = 0; i < n; i++)
-            xmod_history[write][v][i] = 0;
+        xmod_written[write][v] = 0;
 }
 
 static void xmod_capture(const voice_t *v, uint32_t i, int32_t sample)
 {
     uint32_t index = (uint32_t)(v - voice);
-    if (index < NVOICE && i < CTL)
-        xmod_history[xmod_read ^ 1u][index][i] = (int16_t)clamp(sample, -32767, 32767);
+    uint8_t write = (uint8_t)(xmod_read ^ 1u);
+    if (index < NVOICE && i < CTL) {
+        xmod_history[write][index][i] = (int16_t)clamp(sample, -32767, 32767);
+        xmod_written[write][index] = (uint16_t)(i + 1u);
+    }
 }
 
 static inline int32_t xmod_neighbour(const voice_t *v, uint32_t i, uint32_t offset)
 {
     uint32_t index = (uint32_t)(v - voice);
     uint32_t peer = (index + offset) % NVOICE;
-    return i < CTL ? xmod_history[xmod_read][peer][i] : 0;
+    return i < xmod_written[xmod_read][peer] ? xmod_history[xmod_read][peer][i] : 0;
 }
 
 static void xmod_advance(void)
@@ -85,11 +92,10 @@ static void xmod_advance(void)
 
 static void xmod_clear(void)
 {
-    uint32_t b, v, i;
+    uint32_t b, v;
     for (b = 0; b < 2u; b++)
         for (v = 0; v < NVOICE; v++)
-            for (i = 0; i < CTL; i++)
-                xmod_history[b][v][i] = 0;
+            xmod_written[b][v] = 0;
     xmod_read = 0;
 }
 
