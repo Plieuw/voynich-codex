@@ -327,6 +327,62 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->q[2] = (3000 + k4 * 100) * (32767 - o->q[1] - o->q[0]) >> 13;   /* (the tone in: as much as the loop loses) */
         break;
     }
+    case OSC_ANIMISTIC:
+        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u);
+        o->q[0] = k2 * 258;
+        o->q[1] = (k3 - 64) * 220;
+        o->q[2] = k4 * 220;
+        break;
+    case OSC_TRIPTYCH:
+        o->u[0] = mo_mul(cinc, 3072u + (uint32_t)k1 * 64u);
+        o->u[1] = mo_mul(cinc, 5120u + (uint32_t)k1 * 40u);
+        o->q[0] = k2 * 258;
+        o->q[1] = k3 * 258;
+        o->q[2] = k4 * 258;
+        break;
+    case OSC_CASCADE:
+        o->u[0] = 1u + (uint32_t)k1 * 3u / 127u;
+        o->q[0] = 256 + k2 * 24;
+        o->q[1] = k3 * 258;
+        o->q[2] = k4 * 258;
+        break;
+    case OSC_ANIMISTIC: {
+        int32_t a = sine_at(v->pa + (uint32_t)((int64_t)v->ms[10] * o->q[0]));
+        int32_t b = sine_at(v->pb);
+        int32_t product = pf_serge_cross(a, b, 256 + o->q[0] / 8);
+        int32_t bent = pf_asym(a + ((int64_t)b * o->q[1] >> 15), 1024 + o->q[0], 1024 + o->q[0] / 2, 0);
+        int32_t ret = pf_serge_cross(product, v->ms[11], 512 + o->q[2] / 8);
+        v->ms[10] = mo_smooth_q15(v->ms[10], b, 9000);
+        v->ms[11] = mo_smooth_q15(v->ms[11], bent, 6000 + o->q[2] / 4);
+        v->pa += cinc;
+        v->pb += o->u[0] + (uint32_t)((int64_t)a * o->q[1] * 8);
+        y = clamp((bent + product + ret) / 3, -32767, 32767);
+        break;
+    }
+    case OSC_TRIPTYCH: {
+        int32_t a = sine_at(v->pa), b = sine_at(v->pb), c = sine_at(v->pc);
+        int32_t ab = pf_serge_cross(a, b, 512 + o->q[0] / 6);
+        int32_t bc = pf_serge_cross(b, c, 512 + o->q[1] / 6);
+        int32_t ca = pf_serge_cross(c, a, 512 + o->q[2] / 6);
+        int32_t weave = (ab + bc + ca) / 3;
+        y = clamp((weave * (32767 - o->q[2]) + ((a + b + c) / 3) * o->q[2]) >> 15, -32767, 32767);
+        v->pa += cinc; v->pb += o->u[0]; v->pc += o->u[1];
+        break;
+    }
+    case OSC_CASCADE: {
+        int32_t x = sine_at(v->pa), prev = x, sum = 0;
+        uint32_t n = o->u[0], k;
+        for (k = 0; k < n; k++) {
+            int32_t depth = o->q[0] + (int32_t)((int64_t)v->ms[12 + k] * o->q[1] >> 15);
+            int32_t folded = pf_sine(clamp(prev + ((int64_t)v->ms[12 + k] * o->q[2] >> 15), -65534, 65534), depth);
+            v->ms[12 + k] = mo_smooth_q15(v->ms[12 + k], folded, 3000 + o->q[1] / 3);
+            prev = clamp(folded + ((v->ms[12 + k] - folded) * o->q[2] >> 15), -32767, 32767);
+            sum += prev;
+        }
+        v->pa += cinc;
+        y = clamp(sum / (int32_t)n, -32767, 32767);
+        break;
+    }
     case OSC_MPULSE: {
         uint32_t per = RHYTHM_STEPS[(uint32_t)k1 * 6u / 128u];
         o->u[0] = blk.beat_inc * per / 2u;       /* the orbit: a round every 2 / per beats */
