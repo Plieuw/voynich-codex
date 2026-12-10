@@ -82,10 +82,13 @@ static inline void xmod_publish(uint32_t index, uint32_t count)
         xmod_written[xmod_read ^ 1u][index] = (uint16_t)count;
 }
 
-static inline int32_t xmod_neighbour(const voice_t *v, uint32_t i, uint32_t offset)
+static inline int32_t xmod_neighbour(uint32_t index, uint32_t i, uint32_t offset)
 {
-    uint32_t index = (uint32_t)(v - voice);
-    uint32_t peer = (index + offset) % NVOICE;
+    /* Both operands are below NVOICE, so one conditional wrap replaces a
+     * per-sample integer remainder without changing the circular voice ring. */
+    uint32_t peer = index + offset;
+    if (peer >= NVOICE)
+        peer -= NVOICE;
     return i < xmod_written[xmod_read][peer] ? xmod_history[xmod_read][peer][i] : 0;
 }
 
@@ -373,7 +376,7 @@ static inline int32_t tube_rd(const int16_t *m, uint32_t w, uint32_t dq8)
     return m[i0] + ((m[i1] - m[i0]) * (int32_t)f >> 8);
 }
 
-static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t i)
+static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t i, uint32_t vid)
 {
     int32_t y = 0;
     switch (blk.ch->osc) {
@@ -576,7 +579,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         break;
     }
     case OSC_XMOD: {
-        int32_t peer = xmod_neighbour(v, i, o->u[0]);
+        int32_t peer = xmod_neighbour(vid, i, o->u[0]);
         /* A quiet peer sample is also a valid zero crossing; the independent
            orbit guarantees that a single held note remains a complete instrument. */
         if (!peer)
