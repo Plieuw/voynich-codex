@@ -1651,7 +1651,7 @@ static void draw_folio(const char *say)
         }
         cv_oy = 0;
         if (half && say)                         /* (a short word now and then: the folio's name, SAVED ...) */
-            cv_text(ink_in(&AF_S, say, 240), 98, &AF_S, say, T_TEXT);
+            cv_text(ink_in(&AF_S, say, 240), 66, &AF_S, say, T_TEXT);
         for (i = 0; i < CV_NBAND; i++)           /* (each strip keeps its own band hashes: only what changed goes out) */
             cv_hash[i] = fu_hash_kept[half][i];
         cv_key = fu_key_kept[half];
