@@ -240,6 +240,7 @@ static void fm1_main(void)
     uint8_t c1_told = 0;                                /* 2ND CORE STOPPED shown (and the setting cleared) */
 #endif
     settings_boot();                                    /* flash check, the saved settings */
+    synth_init();                                       /* reset DSP state from the settings, before audio starts */
 #if FELUCCA_OTA
     if (flash_ok)
         ota_boot_cleanup();                             /* staging area left by an update */
