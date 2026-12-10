@@ -521,8 +521,8 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
             int32_t modulator, linked, mix = v->dim[D_TIMBRE] * 258;
             uint32_t step = cinc + (cinc >> 1);
             if (step > 0x7FFFFFFFu) step = 0x7FFFFFFFu;
-            v->cph += step;
-            modulator = sine_at(v->cph);
+            v->pa += step;
+            modulator = sine_at(v->pa);
             linked = pf_serge_cross(carrier, modulator, 256 + v->dim[D_TIMBRE] * 4);
             return clamp(carrier + ((linked - carrier) * mix >> 15), -32767, 32767);
         }
