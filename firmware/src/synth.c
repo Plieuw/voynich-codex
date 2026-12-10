@@ -77,7 +77,7 @@ typedef struct {
  *                                      round every four beats
  *                   TENSION (KNOB 4)   the muscles tensed: a harder heart, more cross-modulation, narrower vessels
  *                 (no RHYTHM gate, vibrato or SPACE knob here: those knobs are the body's) */
-/* (the seventeen models added on 7 Dec, each its own algorithm: osc_models.c) */
+/* (the original model families plus the nineteen folio models, each its own algorithm: osc_models.c) */
 enum { OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA,
        OSC_COMPLEX, OSC_PHYLLO, OSC_ROOTD, OSC_BLOOM, OSC_CHEBY, OSC_RCHAOS, OSC_DUAL, OSC_ORBFM, OSC_ZODIAC,
        OSC_VECTOR, OSC_HFOLD, OSC_XMOD, OSC_MODAL, OSC_FRACTAL, OSC_HYDRO, OSC_TUBE, OSC_MPULSE, OSC_ANIMISTIC, OSC_TRIPTYCH, OSC_CASCADE, OSC_MEDICINE, OSC_RELIGION, NOSC };
