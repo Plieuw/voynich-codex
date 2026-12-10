@@ -265,14 +265,18 @@ static void filter_collective(int32_t *l, int32_t *r, uint32_t n)
         }
     for (i = 0; i < n; i++) {
         int32_t m = (l[i] + r[i]) >> 2, sl = 0, sr = 0, lp, bp, hp;
-        for (k = 0; k < NVOICE; k++) {           /* the ring: each fed by the sum and the one before it */
-            int32_t x = m + (int32_t)((int64_t)coll_y[(k + NVOICE - 1u) % NVOICE] * coup >> 15);
+        {
+            uint32_t prev = NVOICE - 1u;
+            for (k = 0; k < NVOICE; k++) {       /* the ring: each fed by the sum and the one before it */
+            int32_t x = m + (int32_t)((int64_t)coll_y[prev] * coup >> 15);
             svf_tick(&coll_c[k], coll_s[k], clamp(x, -(1 << 18), 1 << 18), &lp, &bp, &hp);
             coll_y[k] = clamp((int32_t)((int64_t)bp * coll_c[k].k >> 14), -(1 << 18), 1 << 18);
             if (k & 1u)
                 sr += coll_y[k];
             else
                 sl += coll_y[k];
+            prev = k;
+            }
         }
         sl *= 3;                                 /* (the field level with the dry) */
         sr *= 3;
