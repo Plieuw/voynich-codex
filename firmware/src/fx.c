@@ -221,6 +221,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
 {
     uint32_t i, k;
     int32_t P0, P1, P2, mix, e[8] = {0};
+    uint32_t beat_step = 0, metal_d[3] = {0, 0, 0};
     if ((uint8_t)(sys.fx_algo % NFX) != fx.next)
         fx.next = (uint8_t)(sys.fx_algo % NFX);
     if (fx.next != fx.algo) {                    /* a new hybrid: the wet away first (~23 ms) */
@@ -247,11 +248,27 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     }
     P0 = fx.p[0]; P1 = fx.p[1]; P2 = fx.p[2];
     mix = (int32_t)((int64_t)fx.p[3] * fx.fade >> 15);
+    /* Tempo and resonator periods are block controls, not sample controls.
+       Keep the integer arithmetic identical, but do the divisions once per block. */
+    if (fx.algo == FX_CONST || fx.algo == FX_FRACTAL)
+        beat_step = (uint32_t)(60u * 44118u / (uint32_t)clamp(sys.bpm, 40, 240))
+                    >> (3u - (uint32_t)(P0 * 3 >> 15));
+    if (fx.algo == FX_METAL) {
+        static const int8_t RS[3] = {0, 7, 12};
+        int32_t tune = (int32_t)sys.last_note < 128 ? (int32_t)sys.last_note : 60;
+        tune += ((P0 * 25) >> 15) - 12;
+        for (k = 0; k < 3u; k++) {
+            int32_t nn = clamp(tune + RS[k], 24, 108);
+            metal_d[k] = 0xFFFFFFFFu / (NOTE_INC[nn] >> 8);
+            if ((metal_d[k] >> 8) + 2u >= fx.rs[k].len)
+                metal_d[k] = (fx.rs[k].len - 3u) << 8;
+        }
+    }
     for (i = 0; i < n; i++) {
         int32_t xl = l[i] >> 1, xr = r[i] >> 1, x = (xl + xr) >> 1, wl = 0, wr = 0;
         switch (fx.algo) {
         case FX_CONST: {                         /* TIME: four taps on the tempo, turning round the stereo field */
-            uint32_t step = (uint32_t)(60u * 44118u / (uint32_t)clamp(sys.bpm, 40, 240)) >> (3u - (uint32_t)(P0 * 3 >> 15));   /* (1/32 .. 1/4) */
+            uint32_t step = beat_step;       /* (1/32 .. 1/4; calculated once per block) */
             int32_t fb = P1 * 30 >> 5, fbs = 0;
             for (k = 0; k < 4u; k++) {
                 uint32_t d = step * (k + 1u);
@@ -322,15 +339,11 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                                                   * filter, a small FDN */
             static const int8_t RS[3] = {0, 7, 12};
             int32_t s = 0, ol, or_, bp;
-            int32_t tune = (int32_t)sys.last_note < 128 ? (int32_t)sys.last_note : 60;
             int32_t g = 26000 + (P1 * 6600 >> 15);   /* (decay) */
             int32_t damp = 6000 + (P2 * 24000 >> 15);   /* (tone: dark .. bright) */
-            tune += ((P0 * 25) >> 15) - 12;      /* (TUNE: -12 .. +12 off the note) */
             for (k = 0; k < 3u; k++) {
-                int32_t nn = clamp(tune + RS[k], 24, 108), y;
-                uint32_t d = 0xFFFFFFFFu / (NOTE_INC[nn] >> 8);   /* (a period, samples x 256: 2^40 / inc, in 32 bits) */
-                if ((d >> 8) + 2u >= fx.rs[k].len)
-                    d = (fx.rs[k].len - 3u) << 8;
+                int32_t y;
+                uint32_t d = metal_d[k];            /* (period prepared once per block) */
                 y = ln_getq(&fx.rs[k], d);
                 fx.rz[k] += (int32_t)((int64_t)(y - fx.rz[k]) * damp >> 15);
                 ln_put(&fx.rs[k], clamp((x >> 2) + (int32_t)((int64_t)fx.rz[k] * g >> 15), -65534, 65534));
@@ -421,7 +434,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         }
         case FX_FRACTAL: {                       /* RHYTHM: eight star taps a bar's half; each repeats at half the
                                                   * distance, quieter (the fractal) */
-            uint32_t step = (uint32_t)(60u * 44118u / (uint32_t)clamp(sys.bpm, 40, 240)) >> (3u - (uint32_t)(P0 * 3 >> 15));
+            uint32_t step = beat_step;       /* (tempo division prepared once per block) */
             int32_t fb = P1 * 28 >> 5, g = 32767, sum = 0;
             ln_put(&fx.a, xl);
             ln_put(&fx.b, xr);
