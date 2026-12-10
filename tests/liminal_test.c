@@ -108,6 +108,7 @@ static void run_ms(uint32_t ms)
 static uint32_t sounding(void) { uint32_t i, n = 0; for (i = 0; i < NVOICE; i++) n += voice[i].stage != ST_OFF; return n; }
 static uint32_t held(void) { uint32_t i, n = 0; for (i = 0; i < NVOICE; i++) n += ST_HELD(voice[i].stage); return n; }
 static uint32_t key_of_c4(void) { return 60u - KEY_BASE_NOTE; }
+static uint8_t preserve_fold_reset;
 static void reset(void)
 {
     synth_kill();
@@ -116,11 +117,14 @@ static void reset(void)
     mi_r = mi_w = 0;
     out_n = 0;
     sys.octave = 0;
-    /* A clean test baseline: the first fold is selected, but its MIX starts dry. */
-    sys.fold[0] = 0;
-    sys.fold[1] = 30;
-    sys.fold[2] = 64;
-    sys.fold[3] = 0;
+    /* Keep explicitly staged fold settings for the fold atlas test only. */
+    if (!preserve_fold_reset) {
+        preserve_fold_reset = 0;
+        sys.fold[0] = 0;
+        sys.fold[1] = 30;
+        sys.fold[2] = 64;
+        sys.fold[3] = 0;
+    }
     run_ms(5);
 }
 
@@ -1410,6 +1414,7 @@ static void osc_model_tests(void)
         uint64_t dry_hash;
         uint8_t kn[4] = {64, 64, 64, 64};
         sys.fold[3] = 0;
+        preserve_fold_reset = 1;
         mt_play(CHAR_BOOT, kn, 60, 100);
         dry_hash = mt_hash;
         sys.fold[1] = 80;
