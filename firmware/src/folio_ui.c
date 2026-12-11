@@ -1486,7 +1486,10 @@ static uint32_t fu_source_folio(void)
     if (ui_mod == MOD_ARP) return 71u;
     if (ui_mod == MOD_LFO) return 85u;
     if (ui_mod == MOD_FOLD) return 49u;
-    if (ui_mod == MOD_FILTER) return 79u;
+    if (ui_mod == MOD_FILTER) {
+        static const uint8_t FW_FOLIO[NFW] = {79, 75, 79, 76, 76, 84, 88, 99, 89};
+        return FW_FOLIO[sys.filt_world % NFW];
+    }
     if (ui_mod == MOD_ORGAN) return 94u;
     if (ui_mod == MOD_FX) {
         static const uint8_t FX_FOLIO[NFX] = {
