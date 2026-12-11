@@ -1694,7 +1694,8 @@ static void fx_tests(void)
             fx_run(200, 0);
             midi_in(1, 0x80, 60, 0);
             midi_in(1, 0xB0, 123, 0);
-            decay_e[f] = fx_run(4000, 0);
+            fx_run(300, 0);                      /* finish the short voice release */
+            decay_e[f] = fx_silence_run(4000);    /* effect only, with guaranteed zero input */
             for (q = 0; q < 4u; q++)
                 for (z = 0; z < fx.fdn.ln[q].len; z++) {
                     int32_t v = fxbuf[fx.fdn.ln[q].base + z];
@@ -1702,7 +1703,7 @@ static void fx_tests(void)
                     if (av > line_max[f][q])
                         line_max[f][q] = av;
                 }
-            held_e[f] = fx_run(300, 0);
+            held_e[f] = fx_silence_run(300);  /* late effect-only tail */
         }
         printf("  (Garden probe: ordinary %lld/%lld frozen %lld/%lld lines %u,%u,%u,%u / %u,%u,%u,%u rev=%u release=%u)\n",
                (long long)decay_e[0], (long long)held_e[0], (long long)decay_e[1], (long long)held_e[1],
