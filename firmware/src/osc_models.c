@@ -834,7 +834,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     case OSC_TRIPTYCH:y = pr_sat(y * 400 / 256); break;
     case OSC_CASCADE: y = pr_sat(y * 270 / 256); break;
     case OSC_MEDICINE: y = pr_sat(y * 300 / 256); break;
-    case OSC_RELIGION: y = pr_sat(y * 300 / 256); break;
+    case OSC_RELIGION: y = pr_sat(y * 360 / 256); break;
     default: break;
     }
     return y;
