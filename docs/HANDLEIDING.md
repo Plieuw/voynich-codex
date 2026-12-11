@@ -438,6 +438,29 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.2.9**: twee nieuwe sequencers en een nieuwe arp. Je kiest ze met ALGORITHM, op de SEQ- of de ARP-pagina.
+  - **CUBE DANCE** (Douthett & Steinbach). Knoppen: STEPS, RATE, VOICE, WANDER.
+    - Drie stemmen dansen door de 24 majeur- en mineurdrieklanken en de 4 overmatige. Elke stap gaat één stem een
+      halve toon.
+    - De toets die je speelt trekt de dans naar akkoorden met die noot, zoals de Serge-toetssequencer.
+    - WANDER 0 geeft een vaste loop. Hoe hoger WANDER, hoe vaker een stap opnieuw gelopen wordt.
+    - Scherm: een rozet met 4 zonnen (de overmatige drieklanken) en 4 sterrenkringen.
+  - **TONNETZ**. Knoppen: STEPS, RATE, VOICE, WORD.
+    - Speelt neo-Riemann-transformaties als woord, één letter per stap.
+    - WORD kiest het woord: PL, PR, LR, PLR, P L R, S, N of H.
+    - Na STEPS stappen komt de loop terug bij het begin.
+    - Een toets buiten het akkoord legt het begin op de drieklank van die toets.
+    - Scherm: het rooster, het akkoord als driehoek, het pad erdoorheen.
+  - **VOICE** (bij CUBE DANCE en TONNETZ): akkoord, akkoord met bas, alleen de stem die beweegt, of gebroken.
+  - **DUAL ARP** (harmonisch dualisme, negatieve harmonie). Knoppen: MODE, RATE, AXIS, GATE.
+    - Elke noot krijgt zijn spiegel rond de as tussen grondtoon en kwint: C E G wordt C Eb G.
+    - MODE:
+      - MIRROR: elke noot met zijn spiegel.
+      - DUALISM: het akkoord omhoog, de spiegel omlaag.
+      - SHADOW: alleen de spiegel.
+      - TURN: de as schuift elke twee rondes een kwint op.
+    - AXIS: tot 10 is de laagste gehouden noot de grondtoon; daarboven kies je een vaste toon.
+  - Niet op de FM-1 getest.
 - **v0.2.8**: alle 21 FX-hybrides nagelopen op bruikbare knopbereiken. TIME op de tempo-hybrides (CONSTELLATION,
   FRACTAL ECHO, MIRROR GATE) kiest nu uit zes muzikale stappen: 1/16, 1/8-triool, 1/8, 1/4-triool, gepunte 1/8, 1/4.
   Terugkoppeling begrensd zodat elke staart uitsterft (FRACTAL CHOIR, SHIMMER WELL, ROOT MEMORY en MERCURY ENGINE

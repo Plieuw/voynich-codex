@@ -64,6 +64,7 @@ typedef struct {
     uint8_t filt_world, filt[4], org[4];         /* the filter and the ORGANISM (v0.1.5) */
     uint8_t patch;                               /* the composed sound last chosen (v0.1.8) */
     uint8_t rev_algo, rev[4];                     /* independent second FX layer (v0.1.9) */
+    uint8_t seq_algo, arp_algo;                  /* the SEQ's and the ARP's engines (v0.2.9) */
 } settings_t;
 #define FOLD_LAYOUT_MARKER 0xA5u /* saved FOLD controls reordered */
 #define FX_LAYOUT_MARKER 0xA6u   /* saved FX controls: MIX first */
@@ -95,6 +96,7 @@ static const char *knob_name(uint32_t m, uint32_t j)   /* the name of KNOB j + 1
     j &= 3u;
     return m == MOD_OSC ? CHARACTERS[sys.character % NCHAR].kn[j] : m == MOD_FX ? FX_KNOB[sys.fx_algo % NFX][j] :
            m == MOD_REVERB ? REV_KNOB[sys.rev_algo % NREV][j] :
+           m == MOD_SEQ ? SEQ_KNOB[sys.seq_algo % NSEQ][j] : m == MOD_ARP ? ARP_KNOB[sys.arp_algo % NARP][j] :
            m == MOD_FILTER ? FW_KNOB[sys.filt_world % NFW][j] : MOD_KNOB[m % NMOD][j];
 }
 static volatile uint8_t *mod_knobs(uint32_t m)
@@ -150,6 +152,10 @@ static void settings_boot(void)          /* power-on, before the audio */
             for (j = 0; j < 4u; j++)
                 sys.rev[j] = s.rev[j] & 127u;
         }
+        if (n >= (int)__builtin_offsetof(settings_t, arp_algo) + 1) {   /* (the players' engines: since v0.2.9) */
+            sys.seq_algo = (uint8_t)(s.seq_algo % NSEQ);
+            sys.arp_algo = (uint8_t)(s.arp_algo % NARP);
+        }
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
             sys.filt_world = (uint8_t)(s.filt_world % NFW);
             for (j = 0; j < 4u; j++) {
@@ -188,6 +194,8 @@ static int settings_save(void)           /* 0 = saved */
         s.filt_world = sys.filt_world;
         s.patch = sys.patch;
         s.rev_algo = sys.rev_algo;
+        s.seq_algo = sys.seq_algo;
+        s.arp_algo = sys.arp_algo;
         for (j = 0; j < 4u; j++)
             s.rev[j] = sys.rev[j];
         for (j = 0; j < 4u; j++) {
@@ -760,6 +768,8 @@ static void ui_input(void)
             ui_say(ui_mod == MOD_OSC ? CHARACTERS[sys.character % NCHAR].name :
                    ui_mod == MOD_FX ? FX_NAME[sys.fx_algo % NFX] :
                    ui_mod == MOD_REVERB ? REV_NAME[sys.rev_algo % NREV] :
+                   ui_mod == MOD_SEQ ? SEQ_ALGO_NAME[sys.seq_algo % NSEQ] :
+                   ui_mod == MOD_ARP ? ARP_ALGO_NAME[sys.arp_algo % NARP] :
                    ui_mod == MOD_FILTER ? FW_NAME[sys.filt_world % NFW] : MOD_NAME[ui_mod]);
     }
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them; the name a moment) */
@@ -782,6 +792,12 @@ static void ui_input(void)
         } else if (ui_mod == MOD_REVERB) {
             sys.rev_algo = (uint8_t)(((int32_t)sys.rev_algo + d + NREV * 8) % NREV);
             ui_say(REV_NAME[sys.rev_algo]);
+        } else if (ui_mod == MOD_SEQ) {        /* (v0.2.9: the SEQ's engine) */
+            sys.seq_algo = (uint8_t)(((int32_t)sys.seq_algo + d + NSEQ * 8) % NSEQ);
+            ui_say(SEQ_ALGO_NAME[sys.seq_algo]);
+        } else if (ui_mod == MOD_ARP) {        /* (the ARP's) */
+            sys.arp_algo = (uint8_t)(((int32_t)sys.arp_algo + d + NARP * 8) % NARP);
+            ui_say(ARP_ALGO_NAME[sys.arp_algo]);
         } else if (ui_mod == MOD_FILTER) {
             sys.filt_world = (uint8_t)(((int32_t)sys.filt_world + d + NFW * 8) % NFW);
             ui_say(FW_NAME[sys.filt_world]);

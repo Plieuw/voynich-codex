@@ -209,6 +209,33 @@ int main(int argc, char **argv)
             snprintf(name, sizeof name, "3%u_%s", m, MOD_NAME[m]);
             shot(dir, name, 1);
         }
+        {   /* v0.2.9: the walkers, a key held and the player running (keys_block before each block) */
+            static const struct { uint8_t mod, seq_algo, arp_algo; const char *name; } W[3] = {
+                {MOD_SEQ, SEQ_CUBE, 0, "39_cube_dance"}, {MOD_SEQ, SEQ_TONNETZ, 0, "39_tonnetz"}, {MOD_ARP, 0, ARP_DUAL, "39_dual_arp"}};
+            uint32_t w, b;
+            for (w = 0; w < 3u; w++) {
+                synth_kill();
+                keys_init();
+                ui_mod = W[w].mod;
+                sys.seq_algo = W[w].seq_algo; sys.arp_algo = W[w].arp_algo;
+                sys.seq[0] = W[w].mod == MOD_SEQ ? 100 : 0; sys.seq[1] = 80; sys.seq[2] = 0; sys.seq[3] = w == 1u ? 40 : 90;
+                sys.arp[0] = W[w].mod == MOD_ARP ? 60 : 0; sys.arp[2] = 0;
+                pl_take(1, 60, 100);
+                if (w == 2u) { pl_take(1, 64, 100); pl_take(1, 67, 100); }
+                for (b = 0; b < 2600u; b++) {
+                    keys_block();
+                    run_ms(0);
+                }
+                if (w == 0u) pl_take(1, 66, 100);
+                for (b = 0; b < 1200u; b++) {
+                    keys_block();
+                    run_ms(0);
+                }
+                shot(dir, W[w].name, 1);
+                pl_all_off();
+            }
+            sys.seq_algo = 0; sys.arp_algo = 0; sys.seq[0] = 90; sys.arp[0] = 0;
+        }
         {   /* the FX page: each world, a few notes through it */
             uint32_t f;
             ui_mod = MOD_FX;

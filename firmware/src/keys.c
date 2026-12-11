@@ -52,7 +52,9 @@ static void keys_all_off(void)
  * RATE: a quarter .. a 32nd (as RHYTHM). Audio ISR (keys_block), before the block renders: repeatable. */
 #define PL_MAX 16u
 static uint8_t pl_held[PL_MAX], pl_vel[PL_MAX], pl_n;   /* the notes held, in the order played */
-static uint8_t pl_on = KB_SILENT, pl_twice;      /* the note the player sounds now; a ratchet's second hit done */
+static uint8_t pl_on = KB_SILENT, pl_twice;      /* the note the player sounds now (the last of a chord); a ratchet's
+                                                  * second hit done */
+static uint8_t pl_onv[4], pl_onn;                /* every note it sounds now (a chord: CUBE DANCE, TONNETZ) */
 static uint32_t pl_last = 0xFFFFFFFFu, pl_i, pl_rnd = 0xA5A5u;
 static int8_t seq_int[16];                       /* the SEQ's pattern: an interval a step (-128: a rest) */
 static uint8_t seq_acc[16];                      /* its marks: 0..127 (under ACCENT: loud; under ACCENT / 3: twice) */
@@ -70,10 +72,272 @@ static void seq_reset(void)
 static int pl_active(void) { return sys.seq[0] >= 8u || sys.arp[0] >= 16u; }
 static void pl_off(void)
 {
-    if (pl_on != KB_SILENT) {
-        ev_note(EV_NOTE_OFF, SRC_GEN, pl_on, 0, 0xFFu);
-        pl_on = KB_SILENT;
+    uint32_t k;
+    for (k = 0; k < pl_onn; k++)
+        ev_note(EV_NOTE_OFF, SRC_GEN, pl_onv[k], 0, 0xFFu);
+    pl_onn = 0;
+    pl_on = KB_SILENT;
+}
+static int pl_sounding(uint32_t note)
+{
+    uint32_t k;
+    for (k = 0; k < pl_onn; k++)
+        if (pl_onv[k] == note)
+            return 1;
+    return 0;
+}
+static void pl_sound(uint32_t note, uint32_t vel)   /* one more note sounding (up to four) */
+{
+    uint32_t k;
+    note = (uint32_t)clamp((int32_t)note, 0, 127);
+    for (k = 0; k < pl_onn; k++)
+        if (pl_onv[k] == note)
+            return;
+    if (pl_onn >= 4u)
+        return;
+    ev_note(EV_NOTE_ON, SRC_GEN, note, vel, 0xFFu);
+    pl_onv[pl_onn++] = (uint8_t)note;
+    pl_on = (uint8_t)note;
+}
+
+/* ---------------------------------------- the harmonic walkers (v0.2.9) --- */
+/* Two more SEQ engines (ALGORITHM on the SEQ page) and one more ARP engine (ALGORITHM on the ARP page).
+ *   CUBE DANCE (Douthett & Steinbach 1998): the 24 major and minor triads and the four augmented ones, each joined
+ *       to those one voice a semitone away. The walk keeps three real voices and moves one by a semitone a step, so
+ *       it glides through the hexatonic cycles and across the augmented triads (the four hubs). The keys held pull
+ *       it: of the neighbours, those holding the last note played are taken first (as Serge's touch keys steer a
+ *       sequence). STEPS: the loop; WANDER: how often a step of the loop is walked anew (0: a fixed loop).
+ *   TONNETZ: the neo-Riemannian P, L, R (and the compound S, N, H) as a word, one letter a step, over STEPS steps,
+ *       then back to where it began: a loop through the lattice. A key played whose note is not in the chord moves
+ *       the start to the triad on it (major; minor when the key lies a minor third over the root sounding).
+ *   VOICE (both): CHORD, CHORD + BASS, the MOVING voice alone (the line the voice leading draws), BROKEN (strummed
+ *       over the step).
+ *   DUAL (the ARP): harmonic dualism and negative harmony (Riemann; Levy): every note n has a mirror 2t + 7 - n
+ *       round the axis between the tonic t and its fifth, so major turns minor and the overtone chord its undertone
+ *       chord. MODE: MIRROR (each note, then its mirror), DUALISM (the chord up, its mirror chord down), SHADOW (the
+ *       mirror alone), TURN (chord and mirror in turn, the axis a fifth on each time round). AXIS: up to 10 the
+ *       lowest note held is the tonic, past it one of the twelve. Audio ISR, before the block renders: repeatable. */
+enum { SEQ_CODEX, SEQ_CUBE, SEQ_TONNETZ, NSEQ };
+enum { ARP_CIRCLE, ARP_DUAL, NARP };
+static const char *const SEQ_ALGO_NAME[NSEQ] = {"CODEX SEQUENCE", "CUBE DANCE", "TONNETZ"};
+static const char *const ARP_ALGO_NAME[NARP] = {"CIRCLE ARP", "DUAL ARP"};
+static const char *const SEQ_KNOB[NSEQ][4] = {{"STEPS", "RATE", "ACCENT", "VARIATION"}, {"STEPS", "RATE", "VOICE", "WANDER"},
+                                              {"STEPS", "RATE", "VOICE", "WORD"}};
+static const char *const ARP_KNOB[NARP][4] = {{"MODE", "RATE", "RANGE", "GATE"}, {"MODE", "RATE", "AXIS", "GATE"}};
+static const char *const TZ_WORD_NAME[8] = {"PL", "PR", "LR", "PLR", "P L R", "S", "N", "H"};
+static const char *const TZ_WORD[8] = {"PL", "PR", "LR", "PLR", "PLRLRP", "SS", "N", "H"};   /* (letters a step) */
+static uint8_t hc_v[3];                          /* the walker's three voices (MIDI notes) */
+static uint8_t hc_loop[16][3], hc_have[16];      /* the loop: a chord a step */
+static uint8_t hc_ok, hc_key = 0xFFu, hc_moved = 0xFFu, hc_strum;   /* a chord yet; the last key seen; the voice that
+                                                  * moved last (0..2); how much of a BROKEN chord has sounded */
+static uint8_t hc_start[3];                      /* TONNETZ: where the loop begins */
+static uint32_t hc_step;                         /* TONNETZ: the letters taken */
+
+static int32_t hc_kind(const uint8_t *v)         /* the triad the voices make: root * 4 + 0 major / 1 minor / 2 aug, -1 */
+{
+    uint32_t k;
+    for (k = 0; k < 3u; k++) {
+        uint32_t r = v[k] % 12u, a = v[(k + 1u) % 3u] % 12u, b = v[(k + 2u) % 3u] % 12u, i1 = (a + 12u - r) % 12u,
+                 i2 = (b + 12u - r) % 12u;
+        if (i1 > i2) { uint32_t t = i1; i1 = i2; i2 = t; }
+        if (i1 == 4u && i2 == 7u) return (int32_t)(r * 4u);
+        if (i1 == 3u && i2 == 7u) return (int32_t)(r * 4u + 1u);
+        if (i1 == 4u && i2 == 8u) return (int32_t)((r % 4u) * 4u + 2u);   /* (four augmented triads: by r mod 4) */
     }
+    return -1;
+}
+static void hc_sort(uint8_t *v)
+{
+    uint8_t t;
+    if (v[0] > v[1]) { t = v[0]; v[0] = v[1]; v[1] = t; }
+    if (v[1] > v[2]) { t = v[1]; v[1] = v[2]; v[2] = t; }
+    if (v[0] > v[1]) { t = v[0]; v[0] = v[1]; v[1] = t; }
+}
+static void hc_triad(uint8_t *v, int32_t root, int32_t minor)   /* a triad on a note, close position round it */
+{
+    root = clamp(root, 36, 84);
+    v[0] = (uint8_t)root;
+    v[1] = (uint8_t)(root + (minor ? 3 : 4));
+    v[2] = (uint8_t)(root + 7);
+}
+static void cube_step(void)                      /* CUBE DANCE: one voice a semitone, to a triad; the keys pull */
+{
+    uint8_t cand[6][3], mv[6];
+    uint32_t n = 0, k, d, pull = pl_n ? pl_held[pl_n - 1u] % 12u : 12u, best = 0, nb = 0;
+    for (k = 0; k < 3u; k++)
+        for (d = 0; d < 2u; d++) {
+            uint8_t w[3] = {hc_v[0], hc_v[1], hc_v[2]};
+            int32_t x = (int32_t)w[k] + (d ? 1 : -1);
+            if (x < 24 || x > 108)
+                continue;
+            w[k] = (uint8_t)x;
+            if (hc_kind(w) < 0)
+                continue;
+            cand[n][0] = w[0]; cand[n][1] = w[1]; cand[n][2] = w[2]; mv[n] = (uint8_t)k;
+            n++;
+        }
+    if (!n)
+        return;
+    {
+        uint8_t pick[6];
+        for (k = 0; k < n; k++)                  /* those holding the key's note first */
+            if (pull < 12u && (cand[k][0] % 12u == pull || cand[k][1] % 12u == pull || cand[k][2] % 12u == pull))
+                pick[nb++] = (uint8_t)k;
+        if (!nb || (lcg(&pl_rnd) >> 26) == 0u)  /* (a stray step now and then, so it never sits still) */
+            for (nb = 0; nb < n; nb++)
+                pick[nb] = (uint8_t)nb;
+        best = pick[(lcg(&pl_rnd) >> 16) % nb];
+    }
+    hc_v[0] = cand[best][0]; hc_v[1] = cand[best][1]; hc_v[2] = cand[best][2];
+    hc_moved = mv[best];
+}
+static void tz_apply(uint32_t letter)             /* TONNETZ: P L R S N H on the voices; the fewest moves */
+{
+    int32_t kind = hc_kind(hc_v), r, minor, tr, tm, k, j;
+    uint8_t want[3], old[3] = {hc_v[0], hc_v[1], hc_v[2]};
+    if (kind < 0 || (kind & 3) == 2) {           /* (augmented or none: back onto a major triad) */
+        hc_triad(hc_v, hc_v[0], 0);
+        return;
+    }
+    r = kind >> 2; minor = kind & 1;
+    switch (letter) {
+    case 'P': tr = r; tm = !minor; break;
+    case 'L': tr = minor ? r + 8 : r + 4; tm = !minor; break;
+    case 'R': tr = minor ? r + 3 : r + 9; tm = !minor; break;
+    case 'S': tr = minor ? r - 1 : r + 1; tm = !minor; break;    /* SLIDE: the third stays */
+    case 'N': tr = minor ? r + 7 : r + 5; tm = !minor; break;    /* NEBENVERWANDT (RLP): to the minor subdominant */
+    default:  tr = minor ? r - 4 : r + 4; tm = !minor; break;    /* H: the hexatonic pole (LPL) */
+    }
+    tr = (tr % 12 + 12) % 12;
+    want[0] = (uint8_t)tr; want[1] = (uint8_t)((tr + (tm ? 3 : 4)) % 12); want[2] = (uint8_t)((tr + 7) % 12);
+    for (k = 0; k < 3; k++) {                    /* each voice whose note is not in the new triad: to the nearest that is
+                                                  * and is not already sounding */
+        int32_t pc = hc_v[k] % 12, in = 0, bd = 99, bx = hc_v[k];
+        for (j = 0; j < 3; j++)
+            in |= pc == want[j];
+        if (in)
+            continue;
+        for (j = 0; j < 3; j++) {
+            int32_t taken = 0, x, m, dd;
+            for (m = 0; m < 3; m++)
+                taken |= m != k && hc_v[m] % 12 == want[j];
+            if (taken)
+                continue;
+            dd = ((int32_t)want[j] - pc + 18) % 12 - 6;   /* (-6 .. 5) */
+            x = hc_v[k] + dd;
+            if ((dd < 0 ? -dd : dd) < bd) { bd = dd < 0 ? -dd : dd; bx = x; }
+        }
+        hc_v[k] = (uint8_t)clamp(bx, 24, 108);
+    }
+    hc_sort(hc_v);
+    for (k = 0; k < 3; k++)
+        if (hc_v[k] != old[k])
+            hc_moved = (uint8_t)k;
+}
+static void hc_play(uint32_t vel, uint32_t first)   /* the chord of the step, as VOICE says */
+{
+    uint32_t voice = (sys.seq[2] & 127u) * 4u / 128u;
+    if (voice == 3u) {                           /* BROKEN: the first now, the others over the step (hc_strum) */
+        if (first) { pl_sound(hc_v[0], vel); hc_strum = 1; }
+        return;
+    }
+    if (voice == 2u) {                           /* the MOVING voice alone */
+        pl_sound(hc_v[hc_moved < 3u ? hc_moved : 2u], vel);
+        return;
+    }
+    pl_sound(hc_v[0], vel * 7u / 8u);
+    pl_sound(hc_v[1], vel * 7u / 8u);
+    pl_sound(hc_v[2], vel * 7u / 8u);
+    if (voice == 1u) {                           /* CHORD + BASS: the root an octave under */
+        int32_t kind = hc_kind(hc_v), rpc = kind >= 0 && (kind & 3) != 2 ? kind >> 2 : hc_v[0] % 12,
+                b = (int32_t)hc_v[0] - (((int32_t)hc_v[0] % 12 - rpc + 12) % 12) - 12;
+        pl_sound((uint32_t)(b < 24 ? b + 12 : b), vel);
+    }
+}
+static void hc_new_step(uint32_t k, uint32_t vel)   /* a SEQ step on CUBE DANCE or TONNETZ */
+{
+    uint32_t key = pl_n ? pl_held[pl_n - 1u] : 0xFFu;
+    if (!hc_ok) {                                /* the first key: the triad on it */
+        hc_triad(hc_v, (int32_t)key, 0);
+        hc_start[0] = hc_v[0]; hc_start[1] = hc_v[1]; hc_start[2] = hc_v[2];
+        memset(hc_have, 0, sizeof hc_have);
+        hc_ok = 1; hc_key = (uint8_t)key; hc_step = 0; hc_moved = 0xFFu;
+    } else if (sys.seq_algo == SEQ_TONNETZ) {
+        if (key != hc_key) {                     /* a key played: where the loop begins (if it is not in the chord) */
+            uint32_t pc = key % 12u, in = pc == hc_v[0] % 12u || pc == hc_v[1] % 12u || pc == hc_v[2] % 12u;
+            if (!in) {
+                int32_t kind = hc_kind(hc_v), minor = kind >= 0 && (kind & 3) != 2 && (pc + 12u - (uint32_t)(kind >> 2)) % 12u == 3u;
+                hc_triad(hc_start, (int32_t)key, minor);
+                hc_step = 0;
+                memset(hc_have, 0, sizeof hc_have);
+            }
+            hc_key = (uint8_t)key;
+        }
+        if (k == 0u) {                           /* the loop: back to where it began */
+            hc_v[0] = hc_start[0]; hc_v[1] = hc_start[1]; hc_v[2] = hc_start[2];
+            hc_step = 0; hc_moved = 0xFFu;
+        } else {
+            const char *w = TZ_WORD[(sys.seq[3] & 127u) * 8u / 128u];
+            uint32_t wl = 0;
+            while (w[wl]) wl++;
+            tz_apply((uint32_t)(uint8_t)w[hc_step % wl]);
+            hc_step++;
+        }
+        hc_loop[k][0] = hc_v[0]; hc_loop[k][1] = hc_v[1]; hc_loop[k][2] = hc_v[2];   /* (the drawing's path) */
+        hc_have[k] = 1;
+    } else {                                     /* CUBE DANCE */
+        hc_key = (uint8_t)key;
+        if (hc_have[k] && (lcg(&pl_rnd) >> 25) >= (sys.seq[3] & 127u)) {   /* the loop as it was */
+            uint32_t j;
+            hc_moved = 0xFFu;
+            for (j = 0; j < 3u; j++) {
+                if (hc_loop[k][j] != hc_v[j]) hc_moved = (uint8_t)j;
+                hc_v[j] = hc_loop[k][j];
+            }
+        } else {                                 /* WANDER: walked anew */
+            cube_step();
+            hc_loop[k][0] = hc_v[0]; hc_loop[k][1] = hc_v[1]; hc_loop[k][2] = hc_v[2];
+            hc_have[k] = 1;
+        }
+    }
+    hc_play(vel, 1u);
+}
+static int32_t dual_note(uint32_t i)             /* DUAL: the i-th note, -1: none */
+{
+    uint8_t s[PL_MAX];
+    uint32_t n = pl_n, k, j, mode = ((sys.arp[0] & 127u) - 16u) * 4u / 112u, ax = sys.arp[2] & 127u, round, x;
+    int32_t t, tpc, note;
+    if (!n)
+        return -1;
+    for (k = 0; k < n; k++)
+        s[k] = pl_held[k];
+    for (k = 1; k < n; k++)
+        for (j = k; j > 0 && s[j - 1u] > s[j]; j--) { uint8_t tt = s[j]; s[j] = s[j - 1u]; s[j - 1u] = tt; }
+    tpc = ax <= 10u ? (int32_t)(s[0] % 12u) : (int32_t)((ax - 11u) * 12u / 117u);
+    round = i / (2u * n);
+    if (mode == 3u)                              /* TURN: the axis a fifth on every other round */
+        tpc = (tpc + 7 * (int32_t)((round / 2u) % 12u)) % 12;
+    t = (int32_t)s[0] - (((int32_t)s[0] - tpc) % 12 + 12) % 12;   /* the tonic at or under the lowest note */
+    switch (mode) {
+    case 0:                                      /* MIRROR: n, its mirror, the next ... */
+        x = i % (2u * n);
+        note = s[x / 2u];
+        if (x & 1u) note = 2 * t + 7 - note;
+        break;
+    case 1:                                      /* DUALISM: the chord up, its mirror chord down */
+        x = i % (2u * n);
+        note = x < n ? s[x] : 2 * t + 7 - s[x - n];
+        break;
+    case 2:                                      /* SHADOW: the mirror chord alone, up */
+        x = i % n;
+        note = 2 * t + 7 - s[n - 1u - x];
+        break;
+    default:                                     /* TURN: the chord, then its mirror, round by round */
+        x = i % (2u * n);
+        note = x < n ? s[x] : 2 * t + 7 - s[n - 1u - (x - n)];
+        break;
+    }
+    return clamp(note, 0, 127);
 }
 static void pl_take(uint32_t on, uint32_t note, uint32_t vel)   /* a note played while a player is on */
 {
@@ -97,7 +361,7 @@ static void play_note(uint32_t on, uint32_t src, uint32_t note, uint32_t vel, ui
 {
     if (pl_active()) {
         pl_take(on, note, vel);
-        if (!on && ev_held[note & 127u] && pl_on != (note & 127u))   /* (sounding from before the player came on) */
+        if (!on && ev_held[note & 127u] && !pl_sounding(note & 127u))   /* (sounding from before the player came on) */
             ev_note(EV_NOTE_OFF, src, note, 0u, key);
     } else
         ev_note(on ? EV_NOTE_ON : EV_NOTE_OFF, src, note, on ? vel : 0u, key);
@@ -136,6 +400,8 @@ static void player_block(void)
         pl_off();
         pl_n = 0;
         pl_last = 0xFFFFFFFFu;
+        hc_ok = 0;
+        hc_strum = 0;
         return;
     }
     rate = seq ? sys.seq[1] & 127u : sys.arp[1] & 127u;
@@ -147,6 +413,14 @@ static void player_block(void)
         pl_last = pos;
         pl_off();
         pl_twice = 0;
+        if (seq && sys.seq_algo != SEQ_CODEX) {   /* CUBE DANCE, TONNETZ */
+            uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u;
+            if (pl_n)
+                hc_new_step(pos % len, (uint32_t)vel);
+            else
+                hc_ok = 0;                       /* (nothing held: it waits, and starts again on the next key) */
+            return;
+        }
         if (seq) {
             uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u, k = pos % len;
             if (k == 0u && (lcg(&pl_rnd) >> 25) < (sys.seq[3] & 127u)) {   /* VARIATION: a step changes, each round */
@@ -159,15 +433,24 @@ static void player_block(void)
                 vel = seq_acc[k] < (sys.seq[2] & 127u) ? 127 : 80;   /* ACCENT: the red marks */
             }
         } else {
-            note = arp_note(pl_i);
+            note = sys.arp_algo == ARP_DUAL ? dual_note(pl_i) : arp_note(pl_i);
             if (pl_n)
                 pl_i++;
             else
                 pl_i = 0;
         }
-        if (note >= 0) {
-            ev_note(EV_NOTE_ON, SRC_GEN, (uint32_t)note, (uint32_t)vel, 0xFFu);
-            pl_on = (uint8_t)note;
+        if (note >= 0)
+            pl_sound((uint32_t)note, (uint32_t)vel);
+        return;
+    }
+    if (seq && sys.seq_algo != SEQ_CODEX) {      /* the chord walkers: BROKEN strums on; gate 3/4 */
+        if (hc_strum && hc_strum < 3u && frac >= (uint32_t)hc_strum * 0x40000000u) {
+            pl_sound(hc_v[hc_strum], pl_n ? pl_vel[pl_n - 1u] : 100u);
+            hc_strum++;
+        }
+        if (pl_onn && frac >= 0xC0000000u) {
+            pl_off();
+            hc_strum = 0;
         }
         return;
     }
@@ -177,8 +460,7 @@ static void player_block(void)
         if (seq_acc[k] < (sys.seq[2] & 127u) / 3u) {
             uint8_t n = pl_on;
             pl_off();
-            ev_note(EV_NOTE_ON, SRC_GEN, n, 127u, 0xFFu);
-            pl_on = n;
+            pl_sound(n, 127u);
         }
         pl_twice = 1;
     }
@@ -261,6 +543,9 @@ static void keys_init(void)
     pl_last = 0xFFFFFFFFu;
     pl_i = 0;
     pl_rnd = 0xA5A5u;
+    pl_onn = 0;
+    hc_ok = 0; hc_strum = 0; hc_step = 0; hc_key = 0xFFu; hc_moved = 0xFFu;
+    memset(hc_have, 0, sizeof hc_have);
     seq_reset();
     ev_init();
 }

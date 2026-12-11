@@ -1844,6 +1844,152 @@ static void fx_range_tests(void)
     reset();
 }
 
+/* v0.2.9: the harmonic walkers. CUBE DANCE moves one voice a semitone to a triad each step; TONNETZ's P L R are
+ * the textbook ones and its loop comes home; DUAL mirrors round the tonic and its fifth (C E G -> C Eb G). */
+static uint32_t walk_notes(uint8_t *got, uint32_t max, uint32_t blocks)   /* (the notes the player starts) */
+{
+    uint32_t b, k, n = 0;
+    uint8_t was[4] = {0}, wasn = 0;
+    for (b = 0; b < blocks; b++) {
+        block();
+        for (k = 0; k < pl_onn; k++) {
+            uint32_t j, seen = 0;
+            for (j = 0; j < wasn; j++)
+                seen |= was[j] == pl_onv[k];
+            if (!seen && n < max)
+                got[n++] = pl_onv[k];
+        }
+        wasn = pl_onn;
+        for (k = 0; k < pl_onn; k++)
+            was[k] = pl_onv[k];
+    }
+    return n;
+}
+static void walker_tests(void)
+{
+    uint8_t keep_seq[4], keep_arp[4], keep_sa = sys.seq_algo, keep_aa = sys.arp_algo, keep_bpm = sys.bpm;
+    uint32_t k;
+    for (k = 0; k < 4u; k++) { keep_seq[k] = sys.seq[k]; keep_arp[k] = sys.arp[k]; }
+    {   /* TONNETZ's moves, on C major and A minor */
+        static const struct { uint8_t v[3]; char l; int32_t want; } T[] = {
+            {{60, 64, 67}, 'P', 0 * 4 + 1}, {{60, 64, 67}, 'L', 4 * 4 + 1}, {{60, 64, 67}, 'R', 9 * 4 + 1},
+            {{57, 60, 64}, 'P', 9 * 4}, {{57, 60, 64}, 'L', 5 * 4}, {{57, 60, 64}, 'R', 0 * 4},
+            {{60, 64, 67}, 'S', 1 * 4 + 1}, {{60, 64, 67}, 'N', 5 * 4 + 1}, {{60, 64, 67}, 'H', 4 * 4 + 1}};
+        uint32_t ok = 1, moved_ok = 1;
+        for (k = 0; k < sizeof T / sizeof T[0]; k++) {
+            int32_t far = 0, j;
+            hc_v[0] = T[k].v[0]; hc_v[1] = T[k].v[1]; hc_v[2] = T[k].v[2];
+            tz_apply((uint32_t)(uint8_t)T[k].l);
+            if (hc_kind(hc_v) != T[k].want) {
+                ok = 0;
+                printf("  (TONNETZ %c on %u %u %u: %d, not %d)\n", T[k].l, T[k].v[0], T[k].v[1], T[k].v[2], hc_kind(hc_v), T[k].want);
+            }
+            for (j = 0; j < 3; j++)
+                far += hc_v[j] > T[k].v[j] ? hc_v[j] - T[k].v[j] : T[k].v[j] - hc_v[j];
+            if (far > 4)
+                moved_ok = 0;
+        }
+        check("TONNETZ: P L R S N H land on the textbook triads", ok);
+        check("TONNETZ: by the fewest semitones (the voices stay close)", moved_ok);
+    }
+    {   /* CUBE DANCE: every step one voice by one semitone, onto a triad, over a long walk */
+        uint32_t ok = 1, b, augs = 0;
+        uint8_t prev[3];
+        reset();
+        sys.seq_algo = SEQ_CUBE; sys.arp[0] = 0;
+        sys.seq[0] = 127; sys.seq[1] = 80; sys.seq[2] = 0; sys.seq[3] = 127;   /* (16 steps, CHORD, all wandering) */
+        sys.bpm = 200;
+        midi_in(1, 0x90, 60, 100);
+        block();
+        prev[0] = 0;
+        for (b = 0; b < 30000u; b++) {
+            block();
+            if (hc_ok && (prev[0] == 0 || hc_v[0] != prev[0] || hc_v[1] != prev[1] || hc_v[2] != prev[2])) {
+                int32_t kind = hc_kind(hc_v), d = 0, j;
+                if (prev[0])
+                    for (j = 0; j < 3; j++)
+                        d += hc_v[j] > prev[j] ? hc_v[j] - prev[j] : prev[j] - hc_v[j];
+                if (kind < 0 || (prev[0] && d != 1))
+                    ok = 0;
+                augs += kind >= 0 && (kind & 3) == 2;
+                prev[0] = hc_v[0]; prev[1] = hc_v[1]; prev[2] = hc_v[2];
+            }
+        }
+        check("CUBE DANCE: each step a triad, one voice a semitone from the last", ok);
+        check("CUBE DANCE: the walk passes through the augmented triads (the hubs)", augs > 0);
+        midi_in(1, 0x80, 60, 0);
+        block();
+    }
+    {   /* CUBE DANCE: WANDER 0 makes a fixed loop: the second time round sounds as the first */
+        uint8_t a[64], c[64];
+        uint32_t na, nc;
+        reset();
+        sys.seq_algo = SEQ_CUBE; sys.arp[0] = 0;
+        sys.seq[0] = 8 + 3 * 119 / 15 + 1; sys.seq[1] = 80; sys.seq[2] = 70; sys.seq[3] = 0;   /* (4 steps, the MOVING voice) */
+        sys.bpm = 120;
+        midi_in(1, 0x90, 62, 100);
+        walk_notes(a, 64, 1);
+        {   /* (a step is 1/8 at RATE 80: 2 x 4 steps = one bar = 2 s at 120) */
+            uint32_t bar = 2u * FS / CTL;
+            walk_notes(a, 64, bar);              /* (the first round, which walks the loop) */
+            na = walk_notes(a, 64, bar);
+            nc = walk_notes(c, 64, bar);
+        }
+        check("CUBE DANCE: WANDER at 0 repeats its loop", na == nc && na > 0 && !memcmp(a, c, na));
+        midi_in(1, 0x80, 62, 0);
+        block();
+    }
+    {   /* TONNETZ: PL over 6 steps comes home (the hexatonic cycle), and a key re-roots it */
+        uint32_t b, home = 1, steps = 0;
+        int32_t first = -1;
+        reset();
+        sys.seq_algo = SEQ_TONNETZ; sys.arp[0] = 0;
+        sys.seq[0] = 8 + 5 * 119 / 15 + 1; sys.seq[1] = 80; sys.seq[2] = 0; sys.seq[3] = 0;   /* (6 steps, CHORD, PL) */
+        sys.bpm = 200;
+        midi_in(1, 0x90, 60, 100);
+        for (b = 0; b < 20000u; b++) {
+            uint32_t was = pl_last;
+            block();
+            if (pl_last != was && hc_ok) {
+                uint32_t k6 = pl_last % 6u;
+                if (k6 == 0u) {
+                    if (first < 0) first = hc_kind(hc_v);
+                    else if (hc_kind(hc_v) != first) home = 0;
+                }
+                steps++;
+            }
+        }
+        check("TONNETZ: the loop comes back to the triad it began on", home && first == 0 && steps > 12u);
+        midi_in(1, 0x90, 66, 100);               /* F#: not in C major */
+        for (b = 0; b < 4000u; b++)
+            block();
+        check("TONNETZ: a key outside the chord moves the start to its triad", hc_kind(hc_start) == 6 * 4);
+        midi_in(1, 0x80, 66, 0); midi_in(1, 0x80, 60, 0);
+        block();
+    }
+    {   /* DUAL: C E G held, the axis on the lowest note: SHADOW plays the mirror chord C Eb G */
+        uint8_t got[16];
+        uint32_t n, j, has63 = 0, has64 = 0;
+        reset();
+        sys.seq[0] = 0; sys.arp_algo = ARP_DUAL;
+        sys.arp[0] = 16 + 2 * 112 / 4 + 1; sys.arp[1] = 80; sys.arp[2] = 0; sys.arp[3] = 80;   /* SHADOW */
+        sys.bpm = 160;
+        midi_in(1, 0x90, 60, 100); midi_in(1, 0x90, 64, 100); midi_in(1, 0x90, 67, 100);
+        n = walk_notes(got, 16, 3u * FS / CTL);
+        for (j = 0; j < n; j++) { has63 |= got[j] == 63; has64 |= got[j] == 64; }
+        check("DUAL: SHADOW turns C major into its negative, C minor (Eb, no E)", n >= 3u && has63 && !has64);
+        sys.arp[0] = 16 + 0 * 112 / 4 + 1;       /* MIRROR: both */
+        n = walk_notes(got, 16, 3u * FS / CTL);
+        for (j = has63 = has64 = 0; j < n; j++) { has63 |= got[j] == 63; has64 |= got[j] == 64; }
+        check("DUAL: MIRROR plays each note and its mirror", has63 && has64);
+        midi_in(1, 0x80, 60, 0); midi_in(1, 0x80, 64, 0); midi_in(1, 0x80, 67, 0);
+        block();
+    }
+    sys.seq_algo = keep_sa; sys.arp_algo = keep_aa; sys.bpm = keep_bpm;
+    for (k = 0; k < 4u; k++) { sys.seq[k] = keep_seq[k]; sys.arp[k] = keep_arp[k]; }
+    reset();
+}
+
 /* FX delay memory: every active line must fit in the 160 KiB pool and regions must not overlap. */
 static void fx_memory_layout_tests(void)
 {
@@ -2233,6 +2379,7 @@ int main(int argc, char **argv)
     folio_tests();
     module_tests();
     fx_tests();
+    walker_tests();
     startup_init_test();
     reverb_tests();
     osc_model_tests();

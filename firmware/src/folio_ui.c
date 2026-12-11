@@ -819,6 +819,236 @@ static void mod_vca(uint32_t t)
     (void)nv;
 }
 
+/* ------------------------------------------- the harmonic walkers (v0.2.9) --- */
+/* CUBE DANCE, as a cosmological roundel (after f68r, f57v): the four augmented triads are four suns at the
+ * quarters, between each two a ring of six stars, a hexatonic cycle (majors toward one sun, minors toward the other);
+ * the lines are the semitone steps. The chord sounding a lit star with a halo, the loop's chords small marks, the
+ * stars holding the key played tinted (where the dance is pulled). WANDER: the outer rim's script stirs. */
+static void hc_node_xy(int32_t kind, int32_t *x, int32_t *y)   /* (px) where a triad sits in the roundel */
+{
+    int32_t r = kind >> 2, q = kind & 3, j = r % 4, pos, a6;
+    uint32_t a;
+    if (q == 2) {                                /* a sun: at the quarter j */
+        a = (uint32_t)j * 0x40000000u - 0x40000000u;
+        *x = 120 + (fu_cos(a, 92 << 4) >> 4);
+        *y = 120 + (fu_sin(a, 92 << 4) >> 4);
+        return;
+    }
+    /* the ring of H_j between sun j (its majors) and sun j - 1 (its minors), at the eighth j - 1/2 */
+    a = (uint32_t)j * 0x40000000u - 0x40000000u - 0x20000000u;
+    pos = (r / 4) % 3;                           /* (the three roots of the cycle: j, j + 4, j + 8) */
+    a6 = 2 * ((3 - pos) % 3) + q;                /* (round the ring as the cycle goes: C c Ab ab E e, P and L in turn) */
+    {
+        int32_t cx = 120 + (fu_cos(a, 62 << 4) >> 4), cy = 120 + (fu_sin(a, 62 << 4) >> 4);
+        uint32_t b = a + 0x40000000u + (uint32_t)a6 * (0xFFFFFFFFu / 6u) + 0x15555555u;
+        *x = cx + (fu_cos(b, 26 << 4) >> 4);
+        *y = cy + (fu_sin(b, 26 << 4) >> 4);
+    }
+}
+static int hc_holds(int32_t kind, uint32_t pc)    /* does the triad hold the pitch class */
+{
+    int32_t r = kind >> 2, q = kind & 3, i;
+    static const int8_t IV[3][3] = {{0, 4, 7}, {0, 3, 7}, {0, 4, 8}};
+    for (i = 0; i < 3; i++)
+        if ((uint32_t)((r + IV[q][i]) % 12) == pc)
+            return 1;
+    return 0;
+}
+static void mod_cube(uint32_t t)
+{
+    int32_t k, kind_now = hc_ok ? hc_kind(hc_v) : -1, len = sys.seq[0] >= 8u ? 1 + (sys.seq[0] - 8) * 15 / 119 : 0;
+    uint32_t pull = pl_n ? pl_held[pl_n - 1u] % 12u : 12u;
+    int32_t wander = sys.seq[3];
+    fu_ellipse(120 << 4, 120 << 4, 112 << 4, 112 << 4, 64, T_THEME);   /* the rim, and its script stirring (WANDER) */
+    fu_ellipse(120 << 4, 120 << 4, 104 << 4, 104 << 4, 64, T_MID);
+    for (k = 0; k < 24; k++) {
+        uint32_t a = (uint32_t)k * (0xFFFFFFFFu / 24u) + (uint32_t)wander * (t / 64u) * 400u;
+        fu_glyph(120 + (fu_cos(a, 108 << 4) >> 4) - 2, 120 + (fu_sin(a, 108 << 4) >> 4) - 3,
+                 fu_hash((uint32_t)k * 131u + (wander > 20 ? t / 1500u : 0u)) % 8u, T_DIM);
+    }
+    for (k = 0; k < 28; k++) {                   /* the semitone steps: each triad to its neighbours */
+        int32_t kind = k < 24 ? (k >> 1) * 4 + (k & 1) : (k - 24) * 4 + 2, x0, y0, x1, y1, rr = kind >> 2;
+        if (kind & 2)
+            continue;
+        hc_node_xy(kind, &x0, &y0);
+        {   /* P and L in the ring; the step to its sun */
+            int32_t p = (kind & 1) ? rr * 4 : rr * 4 + 1;
+            int32_t l = (kind & 1) ? ((rr + 8) % 12) * 4 : ((rr + 4) % 12) * 4 + 1;
+            int32_t sun = (kind & 1) ? (((rr + 11) % 12) % 4) * 4 + 2 : (rr % 4) * 4 + 2;
+            hc_node_xy(p, &x1, &y1); fu_line(x0 << 4, y0 << 4, x1 << 4, y1 << 4, T_TINT);
+            hc_node_xy(l, &x1, &y1); fu_line(x0 << 4, y0 << 4, x1 << 4, y1 << 4, T_TINT);
+            hc_node_xy(sun, &x1, &y1); fu_line(x0 << 4, y0 << 4, x1 << 4, y1 << 4, T_DIM);
+        }
+    }
+    for (k = 0; k < 4; k++) {                    /* the four suns: faces with rays */
+        int32_t x, y, j;
+        hc_node_xy(k * 4 + 2, &x, &y);
+        fu_ellipse(x << 4, y << 4, 9 << 4, 9 << 4, 16, kind_now == k * 4 + 2 ? T_ACCENT : T_THEME);
+        for (j = 0; j < 8; j++) {
+            uint32_t a = (uint32_t)j * 0x20000000u + t * 9000u;
+            fu_line((x << 4) + fu_cos(a, 11 << 4), (y << 4) + fu_sin(a, 11 << 4), (x << 4) + fu_cos(a, 15 << 4),
+                    (y << 4) + fu_sin(a, 15 << 4), kind_now == k * 4 + 2 ? T_ACCENT : T_MID);
+        }
+        fu_dot(x - 3, y - 2, 1, T_MID);
+        fu_dot(x + 3, y - 2, 1, T_MID);
+    }
+    for (k = 0; k < 24; k++) {                   /* the stars: majors larger, minors smaller */
+        int32_t kind = (k >> 1) * 4 + (k & 1), x, y, s = (k & 1) ? 3 : 4;
+        uint16_t c = kind == kind_now ? T_ACCENT : pull < 12u && hc_holds(kind, pull) ? T_TEXT : T_MID;
+        hc_node_xy(kind, &x, &y);
+        fu_line((x - s) << 4, y << 4, (x + s) << 4, y << 4, c);
+        fu_line(x << 4, (y - s) << 4, x << 4, (y + s) << 4, c);
+        if (!(k & 1))
+            fu_ellipse(x << 4, y << 4, 2 << 4, 2 << 4, 8, c);
+        if (kind == kind_now)                    /* the halo: breathing slowly */
+            fu_ellipse(x << 4, y << 4, (8 << 4) + fu_sin(t * 300000u, 20), (8 << 4) + fu_sin(t * 300000u, 20), 16, T_ACCENT);
+    }
+    for (k = 0; k < len && k < 16; k++)          /* the loop: a small mark by each of its chords */
+        if (hc_have[k]) {
+            int32_t kind = hc_kind(hc_loop[k]), x, y;
+            if (kind < 0)
+                continue;
+            hc_node_xy(kind, &x, &y);
+            fu_dot(x + 6, y + 5, 1, T_ACCENT);
+        }
+}
+
+/* TONNETZ, as a lattice of cells (after the rosettes, f86v): the pitch classes on a lattice of fifths across and
+ * thirds up; each triangle a triad (pointing up: major, down: minor). The chord sounding washed, the loop's path
+ * drawn through the cells it passes (WORD), where it begins a small star; the note of the key played ringed */
+#define TZ_D 30
+static void tz_xy(int32_t i, int32_t j, int32_t *x, int32_t *y)   /* (px) lattice node i (thirds up), j (fifths) */
+{
+    *x = 120 + j * TZ_D + i * TZ_D / 2;
+    *y = 120 - i * TZ_D * 26 / 30;
+}
+static int32_t tz_pc(int32_t i, int32_t j) { return ((7 * j + 4 * i) % 12 + 24) % 12; }
+static void tz_cell(int32_t kind, int32_t nx, int32_t ny, int32_t *cx, int32_t *cy, int32_t *ci, int32_t *cj)
+{   /* the triangle of a triad nearest (nx, ny): its centre, and its root node */
+    int32_t i, j, best = 1 << 30, r = kind >> 2;
+    *cx = 120; *cy = 120; *ci = 0; *cj = 0;
+    for (i = -4; i <= 4; i++)
+        for (j = -6; j <= 6; j++) {
+            int32_t x0, y0, x1, y1, x2, y2, mx, my, d;
+            if (tz_pc(i, j) != r)
+                continue;
+            tz_xy(i, j, &x0, &y0);
+            tz_xy(i, j + 1, &x1, &y1);
+            if (kind & 1) tz_xy(i - 1, j + 1, &x2, &y2);
+            else tz_xy(i + 1, j, &x2, &y2);
+            mx = (x0 + x1 + x2) / 3; my = (y0 + y1 + y2) / 3;
+            d = (mx - nx) * (mx - nx) + (my - ny) * (my - ny);
+            if (d < best) { best = d; *cx = mx; *cy = my; *ci = i; *cj = j; }
+        }
+}
+static void mod_tonnetz(uint32_t t)
+{
+    int32_t i, j, k, len = sys.seq[0] >= 8u ? 1 + (sys.seq[0] - 8) * 15 / 119 : 0, px = 120, py = 120, cx, cy, ci, cj;
+    int32_t kind_now = hc_ok ? hc_kind(hc_v) : -1;
+    uint32_t pull = pl_n ? pl_held[pl_n - 1u] % 12u : 12u;
+    for (i = -4; i <= 4; i++)                    /* the lattice: fifths, major thirds, minor thirds */
+        for (j = -6; j <= 5; j++) {
+            int32_t x0, y0, x1, y1;
+            tz_xy(i, j, &x0, &y0);
+            tz_xy(i, j + 1, &x1, &y1); fu_line(x0 << 4, y0 << 4, x1 << 4, y1 << 4, T_TINT);
+            tz_xy(i + 1, j, &x1, &y1); fu_line(x0 << 4, y0 << 4, x1 << 4, y1 << 4, T_TINT);
+            tz_xy(i + 1, j - 1, &x1, &y1); fu_line(x0 << 4, y0 << 4, x1 << 4, y1 << 4, T_TINT);
+        }
+    if (kind_now >= 0 && (kind_now & 3) != 2) {  /* the chord sounding: its cell washed and outlined */
+        int32_t x0, y0, x1, y1, x2, y2;
+        tz_cell(kind_now, 120, 120, &cx, &cy, &ci, &cj);
+        tz_xy(ci, cj, &x0, &y0);
+        tz_xy(ci, cj + 1, &x1, &y1);
+        if (kind_now & 1) tz_xy(ci - 1, cj + 1, &x2, &y2);
+        else tz_xy(ci + 1, cj, &x2, &y2);
+        fu_wash(cx, cy, 9, 7, fu_green_wash());
+        fu_line(x0 << 4, y0 << 4, x1 << 4, y1 << 4, T_ACCENT);
+        fu_line(x1 << 4, y1 << 4, x2 << 4, y2 << 4, T_ACCENT);
+        fu_line(x2 << 4, y2 << 4, x0 << 4, y0 << 4, T_ACCENT);
+        px = cx; py = cy;
+    }
+    {   /* the loop's path, from where it begins, each cell the nearest to the one before */
+        int32_t lx = -1, ly = -1, k0 = hc_kind(hc_start);
+        if (hc_ok && k0 >= 0) {
+            tz_cell(k0, px, py, &lx, &ly, &ci, &cj);
+            fu_line((lx - 4) << 4, ly << 4, (lx + 4) << 4, ly << 4, T_ACCENT);   /* (its star) */
+            fu_line(lx << 4, (ly - 4) << 4, lx << 4, (ly + 4) << 4, T_ACCENT);
+        }
+        for (k = 1; k < len && k < 16 && lx >= 0; k++) {
+            int32_t kind = hc_have[k] ? hc_kind(hc_loop[k]) : -1, nx, ny;
+            if (kind < 0 || (kind & 3) == 2)
+                break;
+            tz_cell(kind, lx, ly, &nx, &ny, &ci, &cj);
+            fu_line(lx << 4, ly << 4, nx << 4, ny << 4, T_THEME);
+            fu_dot(nx, ny, 1, T_THEME);
+            lx = nx; ly = ny;
+        }
+    }
+    for (i = -4; i <= 4; i++)                    /* the nodes: small rosettes, turning very slowly */
+        for (j = -6; j <= 6; j++) {
+            int32_t x, y, pc = tz_pc(i, j), in = kind_now >= 0 && hc_holds(kind_now, (uint32_t)pc);
+            uint32_t a = t * 2000u + (uint32_t)pc * 0x15555555u;
+            tz_xy(i, j, &x, &y);
+            if (x < -8 || x > 248 || y < -8 || y > 248)
+                continue;
+            fu_line((x << 4) + fu_cos(a, 3 << 4), (y << 4) + fu_sin(a, 3 << 4), (x << 4) - fu_cos(a, 3 << 4),
+                    (y << 4) - fu_sin(a, 3 << 4), in ? T_ACCENT : T_MID);
+            fu_line((x << 4) - fu_sin(a, 3 << 4), (y << 4) + fu_cos(a, 3 << 4), (x << 4) + fu_sin(a, 3 << 4),
+                    (y << 4) - fu_cos(a, 3 << 4), in ? T_ACCENT : T_MID);
+            if ((uint32_t)pc == pull)
+                fu_ellipse(x << 4, y << 4, 5 << 4, 5 << 4, 12, T_MID);
+        }
+}
+
+/* DUAL (the ARP), after the zodiac roundels with their two figures: the circle of fifths, the axis between the tonic
+ * and its fifth across it, a sun above it (the overtones, major) and a moon below (the undertones, minor). The notes
+ * held stand on the circle, their mirrors across the axis, a thread from each to its mirror; the note sounding lit */
+static uint32_t dual_angle(int32_t pc, int32_t tpc)   /* on the circle of fifths, the axis upright */
+{
+    int32_t f = ((pc - tpc) * 7 % 12 + 12) % 12;   /* (fifths from the tonic: 0 the tonic, 1 its fifth) */
+    return (uint32_t)f * (0xFFFFFFFFu / 12u) - 0x40000000u - 0xFFFFFFFFu / 24u + 0x80000000u;
+}
+static void mod_dual(uint32_t t)
+{
+    int32_t k, on = sys.arp[0] >= 16u, ax = sys.arp[2], tpc, lo = 127;
+    int32_t cx = 120 << 4, cy = 120 << 4;
+    for (k = 0; k < (int32_t)pl_n; k++)
+        if (pl_held[k] < lo) lo = pl_held[k];
+    tpc = ax <= 10 ? (lo < 127 ? lo % 12 : 0) : (ax - 11) * 12 / 117;
+    fu_ellipse(cx, cy, 98 << 4, 98 << 4, 64, T_THEME);
+    fu_ellipse(cx, cy, 86 << 4, 86 << 4, 64, T_MID);
+    for (k = 0; k < 12; k++) {                   /* the twelve: a small glyph each */
+        uint32_t a = dual_angle(k, 0) + 0xFFFFFFFFu / 24u;
+        fu_line(cx + fu_cos(a, 86 << 4), cy + fu_sin(a, 86 << 4), cx + fu_cos(a, 98 << 4), cy + fu_sin(a, 98 << 4), T_MID);
+    }
+    {   /* the axis, upright, between the tonic and its fifth; it turns as AXIS or the lowest note moves */
+        fu_line(120 << 4, 12 << 4, 120 << 4, 228 << 4, T_ACCENT);
+        fu_ellipse(120 << 4, 22 << 4, 10 << 4, 10 << 4, 16, T_ACCENT);   /* the sun: overtones */
+        for (k = 0; k < 8; k++) {
+            uint32_t a = (uint32_t)k * 0x20000000u + t * 6000u;
+            fu_line((120 << 4) + fu_cos(a, 12 << 4), (22 << 4) + fu_sin(a, 12 << 4), (120 << 4) + fu_cos(a, 16 << 4),
+                    (22 << 4) + fu_sin(a, 16 << 4), T_ACCENT);
+        }
+        fu_ellipse(120 << 4, 218 << 4, 10 << 4, 10 << 4, 16, T_THEME);   /* the moon: undertones */
+        fu_ellipse(124 << 4, 216 << 4, 8 << 4, 8 << 4, 14, T_BG);
+    }
+    for (k = 0; k < (int32_t)pl_n; k++) {        /* the notes held and their mirrors, a thread between */
+        int32_t pc = pl_held[k] % 12, mpc = ((2 * tpc + 7 - pc) % 12 + 12) % 12;
+        uint32_t a = dual_angle(pc, tpc), b = dual_angle(mpc, tpc);
+        int32_t x0 = cx + fu_cos(a, 74 << 4), y0 = cy + fu_sin(a, 74 << 4), x1 = cx + fu_cos(b, 74 << 4), y1 = cy + fu_sin(b, 74 << 4);
+        fu_line(x0, y0, x1, y1, T_TINT);
+        fu_figure(x0, y0 + (7 << 4), 7, 20, T_TEXT);   /* (the note: a figure; its mirror, arms the other way) */
+        fu_figure(x1, y1 + (7 << 4), 7, -20, T_MID);
+    }
+    if (on && pl_on != KB_SILENT) {              /* the note sounding: a lit star, a hand from the middle */
+        uint32_t a = dual_angle(pl_on % 12, tpc);
+        int32_t x = cx + fu_cos(a, 74 << 4), y = cy + fu_sin(a, 74 << 4);
+        fu_line(cx, cy, x, y, T_ACCENT);
+        fu_ellipse(x, y, 6 << 4, 6 << 4, 12, T_ACCENT);
+    }
+    fu_ellipse(cx, cy, 12 << 4, 12 << 4, 16, T_ACCENT);
+}
+
 /* SEQ, after the recipe pages (f103r - f116r): lines of script, a star in the margin of each: the steps. The star
  * sounding now lit, red marks for the accents (two: a ratchet), a rest a faint star; the script after it the step's
  * interval; VARIATION rewrites it as it plays */
@@ -1588,8 +1818,8 @@ static void folio_scene(uint32_t t)
     switch (ui_mod) {                            /* (a module page open: its drawing) */
     case MOD_ADSR: mod_adsr(t); return;
     case MOD_VCA: mod_vca(t); return;
-    case MOD_SEQ: mod_seq(t); return;
-    case MOD_ARP: mod_arp(t); return;
+    case MOD_SEQ: if (sys.seq_algo == SEQ_CUBE) mod_cube(t); else if (sys.seq_algo == SEQ_TONNETZ) mod_tonnetz(t); else mod_seq(t); return;
+    case MOD_ARP: if (sys.arp_algo == ARP_DUAL) mod_dual(t); else mod_arp(t); return;
     case MOD_LFO: mod_lfo(t); return;
     case MOD_FX: fx_scene(t); return;
     case MOD_REVERB: rev_scene(t); return;
@@ -1644,7 +1874,8 @@ static uint32_t fu_page_layout(void)
     uint32_t side = ((uint32_t)sys.character + (uint32_t)ui_mod) & 1u;   /* (recto, verso) */
     switch (ui_mod) {
     case MOD_ADSR: case MOD_VCA: case MOD_FOLD: case MOD_ORGAN: return LAY_HERBAL_L + side;
-    case MOD_SEQ: case MOD_FILTER: return LAY_BATH;
+    case MOD_SEQ: return sys.seq_algo != SEQ_CODEX ? LAY_ROUND : LAY_BATH;   /* (the walkers: roundels) */
+    case MOD_FILTER: return LAY_BATH;
     case MOD_OSC: break;
     default: return LAY_ROUND;                   /* ARP LFO FX REVERB */
     }
@@ -1723,6 +1954,8 @@ static const char *fu_module_rubric(void)
     if (ui_mod == MOD_FX) return FX_NAME[sys.fx_algo % NFX];
     if (ui_mod == MOD_REVERB) return REV_NAME[sys.rev_algo % NREV];
     if (ui_mod == MOD_FILTER) return FW_NAME[sys.filt_world % NFW];
+    if (ui_mod == MOD_SEQ && sys.seq_algo) return SEQ_ALGO_NAME[sys.seq_algo % NSEQ];
+    if (ui_mod == MOD_ARP && sys.arp_algo) return ARP_ALGO_NAME[sys.arp_algo % NARP];
     if (ui_mod == MOD_OSC) return 0;
     return MOD_NAME[ui_mod % NMOD];
 }
@@ -1732,7 +1965,8 @@ static void draw_folio(const char *say)
     uint32_t half, t = fm1_ms / 2u;              /* (calm: the drawings move at half the speed they were written at) */
     uint32_t seed = (uint32_t)sys.character * 97u + (uint32_t)ui_mod * 41u +
                     (uint32_t)CHARACTERS[sys.character % NCHAR].osc * 13u +
-                    (uint32_t)sys.fx_algo * 7u + (uint32_t)sys.rev_algo * 11u + (uint32_t)sys.filt_world * 3u;
+                    (uint32_t)sys.fx_algo * 7u + (uint32_t)sys.rev_algo * 11u + (uint32_t)sys.filt_world * 3u +
+                    (uint32_t)sys.seq_algo * 17u + (uint32_t)sys.arp_algo * 19u;
     const fu_layout_t *L = &FU_LAYOUT[fu_page_layout()];
     fu_vis_settle();
     fu_seal_x = L->seal_x;

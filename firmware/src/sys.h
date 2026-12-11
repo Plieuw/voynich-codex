@@ -25,6 +25,8 @@ static volatile struct {
     uint8_t lfo[4];              /* synth.c: RATE DEPTH SPREAD SHAPE, 0..127 (the LFO page: on the folio's knobs) */
     uint8_t arp[4];              /* keys.c: MODE RATE RANGE GATE, 0..127 (the ARP page; MODE 0..15: off) */
     uint8_t seq[4];              /* keys.c: STEPS RATE ACCENT VARIATION, 0..127 (the SEQ page; STEPS 0: off) */
+    uint8_t seq_algo;            /* keys.c: the SEQ's engine: CODEX, CUBE DANCE, TONNETZ (ALGORITHM on its page; v0.2.9) */
+    uint8_t arp_algo;            /* keys.c: the ARP's engine: CIRCLE, DUAL (negative harmony) (v0.2.9) */
     uint8_t fx_algo;             /* fx.c: the hybrid playing (FX_*; 0: off; the FX page: PRESETS) */
     uint8_t fx[4];               /* FX controls: MIX, then the three effect-specific parameters */
     uint8_t rev_algo;            /* fx.c: the second, serial reverb layer (REV_*; always one of four spaces) */
