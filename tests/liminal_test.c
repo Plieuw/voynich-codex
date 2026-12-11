@@ -165,6 +165,7 @@ static uint64_t passage(int mode, uint32_t ch)
     }
     fm1_in.notes = 0;
     c1_mode = 0;
+    sys.adsr[3] = keep_release;
     sys.character = 0;
     sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
     sys.lvl[3] = 64;
@@ -1619,8 +1620,10 @@ static void fx_tests(void)
 {
     uint32_t a, ok_range = 1, ok_heard = 1, k;
     uint8_t keep[5] = {sys.fx_algo, sys.fx[0], sys.fx[1], sys.fx[2], sys.fx[3]};
+    uint8_t keep_release = sys.adsr[3];
     int64_t dry;
     reset();
+    sys.adsr[3] = 0;                           /* a short release isolates the FX tail from the voice envelope */
     sys.character = 2;                           /* (ROSETTA: a plain string, struck again on the tempo) */
     for (k = 0; k < 4u; k++)
         sys.lvl[k] = CHARACTERS[2].lvl[k];
@@ -1651,58 +1654,26 @@ static void fx_tests(void)
         midi_in(1, 0xB0, 123, 0);
     }
     check("FX: every hybrid at full MIX stays in range and sounds", ok_range && ok_heard);
-    /* INFINITE GARDEN: FREEZE holds the sound after the notes are gone; below FREEZE it dies away */
+    /* INFINITE GARDEN: FREEZE holds the sound after the notes are gone; below FREEZE it fades */
     {
-        int64_t held_e[2], late_e[2];
-        uint32_t f, vi, active, max_env, max_stage, q, line_max[4], line_w[4], line_base[4], line_len[4];
+        int64_t held_e[2];
+        uint32_t f;
         for (f = 0; f < 2u; f++) {
             sys.fx_algo = FX_GARDEN;
             sys.fx[0] = 80; sys.fx[1] = 20; sys.fx[2] = f ? 127 : 40; sys.fx[3] = 127;
             synth_kill();
-            sys.fx[2] = 40;                      /* (in first, then frozen) */
+            sys.fx[2] = 40;                      /* build the same garden before the freeze switch */
             midi_in(1, 0x90, 60, 110);
             fx_run(600, 0);
             sys.fx[2] = f ? 127 : 40;
             fx_run(200, 0);
             midi_in(1, 0x80, 60, 0);
             midi_in(1, 0xB0, 123, 0);
-            late_e[f] = fx_run(4000, 0);          /* after the nominal decay interval */
-            for (q = 0; q < 4u; q++) {
-                uint32_t z, top = 0;
-                for (z = 0; z < fx.fdn.ln[q].len; z++) {
-                    int32_t v = fxbuf[fx.fdn.ln[q].base + z];
-                    uint32_t av = (uint32_t)(v < 0 ? -v : v);
-                    if (av > top)
-                        top = av;
-                }
-                line_max[q] = top;
-                line_w[q] = fx.fdn.ln[q].w;
-                line_base[q] = fx.fdn.ln[q].base;
-                line_len[q] = fx.fdn.ln[q].len;
-            }
+            fx_run(4000, 0);                     /* the ordinary feedback should have decayed by now */
             held_e[f] = fx_run(300, 0);
-            active = max_env = max_stage = 0;
-            for (vi = 0; vi < NVOICE; vi++) {
-                if (voice[vi].stage != ST_OFF)
-                    active++;
-                if ((uint32_t)voice[vi].env > max_env)
-                    max_env = (uint32_t)voice[vi].env;
-                if (voice[vi].stage > max_stage)
-                    max_stage = voice[vi].stage;
-            }
-            printf("  (Garden f=%u late=%lld tail=%lld latch=%u P2=%d held=%u arp=%u active=%u env=%u stage=%u lines=%u,%u,%u,%u ptr=%u/%u/%u,%u/%u/%u,%u/%u/%u,%u/%u/%u clear=%u algo=%u sys=%u z=%d,%d,%d,%d g=%d in=%d,%d ex=%d write=%d,%d,%d,%d vis=%d,%d,%d,%d,%d input=%d)\n",
-                   f, (long long)late_e[f], (long long)held_e[f], fx.freeze, fx.p[2],
-                   held(), pl_n, active, max_env, max_stage, line_max[0], line_max[1], line_max[2], line_max[3],
-                   line_base[0], line_len[0], line_w[0], line_base[1], line_len[1], line_w[1],
-                   line_base[2], line_len[2], line_w[2], line_base[3], line_len[3], line_w[3],
-                   fx.clear, fx.algo, sys.fx_algo, fx.fdn.z[0], fx.fdn.z[1], fx.fdn.z[2], fx.fdn.z[3],
-                   fx.fdn.dbg_g, fx.fdn.dbg_in_l, fx.fdn.dbg_in_r, fx.fdn.dbg_extra,
-                   fx.fdn.dbg_write[0], fx.fdn.dbg_write[1], fx.fdn.dbg_write[2], fx.fdn.dbg_write[3],
-                   fx.vis[0], fx.vis[1], fx.vis[2], fx.vis[3], fx.vis[4], fx.vis[7]);
         }
-        printf("  (INFINITE GARDEN tail: no-freeze %lld, freeze %lld)\n",
-               (long long)held_e[0], (long long)held_e[1]);
-        check("FX: INFINITE GARDEN's FREEZE holds the sound; without it, it fades", held_e[1] > 50 && held_e[0] * 8 < held_e[1]);
+        check("FX: INFINITE GARDEN's FREEZE holds the sound; without it, it fades",
+              held_e[1] > 50 && held_e[0] * 8 < held_e[1]);
         check("... and frozen, it stays in range", peak <= 32767);
     }
     /* CELESTIAL VOICE: an octave and a twelfth over the note: the wet is higher than the dry */
