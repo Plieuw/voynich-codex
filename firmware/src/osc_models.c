@@ -591,10 +591,10 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             g[n < 4u ? 0 : n < 10u ? 1 : 2] += (sn * o->rc[n] + cn * o->rs[n]) >> 15;
             t = ((c2 * sn + 8192) >> 14) - sp;
             sp = sn;
-            sn = clamp(t, -32767, 32767);
+            sn = t;                              /* (no clamps: the recursion stays within its rounding) */
             t = ((c2 * cn + 8192) >> 14) - cp;
             cp = cn;
-            cn = clamp(t, -32767, 32767);
+            cn = t;
         }
         {
             int32_t a = pf_sine(clamp(g[0], -32767, 32767), o->q[0]);

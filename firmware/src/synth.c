@@ -430,6 +430,8 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
             sum = 4096;
         for (n = 0; n < STR_MODES; n++)
             o->mamp[n] = exc[n] * (v->mdec[n] >> 1) / (sum >> 1);
+        while (o->nm > 1u && o->mamp[o->nm - 1u] < 6 && o->mamp[o->nm - 1u] > -6)
+            o->nm--;                             /* (the modes that have died away: not computed, v0.2.7) */
         break;
     }
     case OSC_BALNEA: {
@@ -549,7 +551,7 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
             if (n & 1u) odd += part; else even += part;
             t = ((c2 * sn + 8192) >> 14) - sp;
             sp = sn;
-            sn = clamp(t, -32767, 32767);
+            sn = t;                              /* (no clamp: the recursion stays within its rounding, ~1 %) */
         }
         v->cph += cinc;
         {
@@ -637,8 +639,9 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         }
         c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i, vid);   /* (ORGANISM's
                                                   * feedback in the frequency) */
-        xmod_capture(vid, i, c);                 /* every folio can feed the next CROSS-MOD voice */
-        if (1) {                                  /* ten living fold types; there is no bypass/OFF world */
+        if (blk.ch->osc == OSC_XMOD)              /* (only CROSS-MOD reads the voices' history: one model at a time) */
+            xmod_capture(vid, i, c);
+        if (blk.fold_mix) {                       /* ten living fold types; DRY at 0 skips the work (v0.2.7) */
             int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
             f = clamp(f, -32767, 32767);
             v->fold_fb = f;

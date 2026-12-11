@@ -438,6 +438,13 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.2.7**: minder CPU, zonder dat de klank van de modellen verandert (behalve de FOLD-noot hieronder): de FOLD
+  rekent niet als DRY op 0 staat, en de sine fold gebruikt zijn dure deling (ADAA) alleen bij veel drive; de stemmen
+  bewaren hun klank alleen voor ROSETTA CROSS-MOD als dat model speelt; de reverb rekent niet als hij helemaal droog
+  staat; ROSETTA rekent uitgestorven modi niet meer; ROSETTA en HARMONIC FOLD zonder begrenzing per partiaal. Op de
+  computer gemiddeld zo'n 2× minder per stem; de zwaarste blijven ROSETTA HARMONIC FOLD, MODAL ARCHITECTURE en
+  ROSETTA. BLOOM MULTIPLIER is weer een echte plant naar de herbariumbladen: een knol, een krans bladeren, een stengel
+  met knoppen en een waaier blauwe bloembladen in een kelk, die opengaat bij elke noot. Niet op de FM-1 gemeten.
 - **v0.2.6**: een nieuw openingsscherm van ~8,5 s: een leren band met een goudlijn die zichzelf tekent, het boek
   dat opengaat, grote Voynich-letters die één voor één uit een vonkje verschijnen, VOYNICH CODEX dat zichzelf schrijft
   en een rank die langs de voet groeit. Na 6,8 s kun je het met een toets of knop overslaan. Tekeningen rustiger en

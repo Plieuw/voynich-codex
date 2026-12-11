@@ -5,11 +5,12 @@
  * not by a generic overlay. */
 
 /* a leaf: from (x, y) at angle ang, L long, w its half width (of L, Q15), Q4 */
+static uint16_t fu_leaf_wash_c;                  /* (0: the green wash; else this colour: blue petals) */
 static void fu_leaf(int32_t x, int32_t y, uint32_t ang, int32_t L, int32_t w, uint16_t c)
 {
     int32_t dx = fu_cos(ang, L), dy = fu_sin(ang, L), nx = -dy * w >> 15, ny = dx * w >> 15, u, f;
     int32_t ax = x, ay = y, bx = x, by = y;
-    uint16_t wash = fu_green_wash();
+    uint16_t wash = fu_leaf_wash_c ? fu_leaf_wash_c : fu_green_wash();
     for (f = -3; f <= 3; f++) {                  /* (the green wash: strokes along the leaf, inside its edges) */
         int32_t px = x, py = y;
         for (u = 1; u <= 6; u++) {
@@ -125,29 +126,67 @@ static void mo_rootd(uint32_t t)
  * far as BLOOM DEPTH, SPREAD the petals' width, BLOOM TIME how slowly they close */
 static void mo_bloom(uint32_t t)
 {
-    /* f9v: a whole plant, its flower head opening at each note: a stem from the ground, two leaves, and round the
-     * head 1..4 rings of petals (STAGES); BLOOM DEPTH how far they open, SPREAD their width, BLOOM TIME how slowly
-     * they close. Turned slowly, never with the oscillator's own phase (that jumps from frame to frame) */
+    /* f9v, as the herbal pages draw a plant: a bulbous root under the ground line, a crown of broad washed leaves at
+     * its foot, a stem rising with two side shoots ending in buds, and at the top the flower: a cup (calyx) and a fan
+     * of blue petals. STAGES the rows of petals in the fan, BLOOM DEPTH how far they open at each note, SPREAD their
+     * width, BLOOM TIME how slowly they close again. Still, apart from a slow sway */
     const voice_t *v = fu_loudest();
-    int32_t rings = 1 + sys.lvl[0] * 3 / 127, b = v ? v->bloom : 0, r, k, hx = 120, hy = 92;
-    int32_t open = 20 + (b >> 9) * sys.lvl[1] / 127 + fu_lvl(v) / 16;   /* (0 .. ~100: how far open) */
-    uint32_t turn = t * (uint32_t)(4000 + sys.lvl[3] * 60);
-    fu_ground(214);
-    fu_line(hx << 4, 214 << 4, hx << 4, (hy + 8) << 4, T_THEME);   /* the stem */
-    fu_line((hx + 1) << 4, 214 << 4, (hx + 1) << 4, (hy + 8) << 4, T_THEME);
-    fu_leaf(hx << 4, 176 << 4, 0xD8000000u, 46 << 4, 9000, T_THEME);   /* two leaves on it */
-    fu_leaf(hx << 4, 160 << 4, 0xA8000000u, 40 << 4, 9000, T_THEME);
-    for (r = rings; r >= 1; r--) {               /* the petals, the outer ring first: each from the head outward */
-        int32_t np = 5 + r * 2, L = (14 + r * 9) * (40 + open) / 100;
-        for (k = 0; k < np; k++) {
-            uint32_t a = (uint32_t)k * (0xFFFFFFFFu / (uint32_t)np) + (uint32_t)r * 0x0C000000u +
-                         (r & 1 ? turn : 0u - turn);
-            fu_leaf(hx << 4, hy << 4, a, L << 4, 5000 + sys.lvl[2] * 80, r == rings ? T_ACCENT : T_THEME);
+    int32_t rows = 1 + sys.lvl[0] * 3 / 127, b = v ? v->bloom : 0, r, k, hx, hy = 78, gy = 196;
+    int32_t open = 30 + (b >> 9) * sys.lvl[1] / 127 + fu_lvl(v) / 12;   /* (~30 .. ~110: how far open) */
+    int32_t sway = fu_sin(t * 6000u, 4 << 4);
+    hx = 120 + (sway >> 4);
+    /* the root: a tuber below the ground line, rootlets from it */
+    fu_wash(120, gy + 14, 14, 9, ux_mix(T_BG, T_THEME, 22));
+    fu_ellipse(120 << 4, (gy + 14) << 4, 14 << 4, 9 << 4, 24, T_THEME);
+    for (k = 0; k < 5; k++)
+        fu_line((112 + k * 4) << 4, (gy + 21) << 4, (104 + k * 8) << 4, (gy + 36) << 4, T_MID);
+    fu_ground(gy);
+    /* the crown of leaves at the foot: broad, washed green */
+    for (k = 0; k < 4; k++) {
+        static const uint32_t ANG[4] = {0x9C000000u, 0xB6000000u, 0xCA000000u, 0xE4000000u};
+        fu_leaf(120 << 4, (gy - 2) << 4, ANG[k], (44 - (k == 1 || k == 2 ? 8 : 0)) << 4, 12000, T_THEME);
+    }
+    /* the stem, curving with the sway; two side shoots with buds */
+    {
+        int32_t i, px = 120 << 4, py = (gy - 4) << 4;
+        for (i = 1; i <= 12; i++) {
+            int32_t y = gy - 4 - i * (gy - 4 - hy - 12) / 12, x = (120 << 4) + sway * i * i / 144;
+            fu_line(px, py, x, y << 4, T_THEME);
+            fu_line(px + 16, py, x + 16, y << 4, T_THEME);
+            if (i == 5 || i == 8) {              /* a side shoot and its bud */
+                int32_t side = i == 5 ? -1 : 1, bx = (x >> 4) + side * 22, by = y - 14;
+                fu_line(x, y << 4, bx << 4, by << 4, T_THEME);
+                fu_wash(bx, by - 3, 3, 5, fu_green_wash());
+                fu_ellipse(bx << 4, (by - 3) << 4, 3 << 4, 5 << 4, 12, T_THEME);
+                fu_leaf(x, y << 4, side > 0 ? 0xF0000000u : 0x90000000u, 16 << 4, 9000, T_THEME);
+            }
+            px = x;
+            py = y << 4;
         }
     }
-    fu_wash(hx, hy, 7, 7, fu_green_wash());
-    fu_ellipse(hx << 4, hy << 4, 7 << 4, 7 << 4, 16, T_ACCENT);
-    fu_voice_dots(hx << 4, hy << 4, 4 << 4, t);
+    /* the flower: a fan of blue petals rising out of the cup, the rows behind each other, open with the bloom */
+    fu_leaf_wash_c = ux_mix(T_BG, FU_BLUE, 48);
+    for (r = rows; r >= 1; r--) {
+        int32_t np = 5 + r * 2, L = (18 + r * 12) * open / 70;
+        for (k = 0; k < np; k++) {                /* (from left to right across the top half) */
+            uint32_t a = 0x88000000u + (uint32_t)k * (0x70000000u / (uint32_t)(np - 1)) + (uint32_t)(r & 1) * 0x04000000u;
+            fu_leaf(hx << 4, hy << 4, a, L << 4, 5000 + sys.lvl[2] * 70, r == 1 ? T_ACCENT : T_THEME);
+        }
+    }
+    fu_leaf_wash_c = 0;
+    {   /* the cup under the fan */
+        int32_t i, px = (hx - 14) << 4, py = hy << 4;
+        fu_wash(hx, hy + 3, 13, 7, fu_green_wash());
+        for (i = 1; i <= 8; i++) {
+            uint32_t a = (uint32_t)i * 0x10000000u;   /* (half a turn: the bowl) */
+            int32_t x = (hx << 4) - fu_cos(a, 14 << 4), y = (hy << 4) + fu_sin(a, 10 << 4);
+            fu_line(px, py, x, y, T_THEME);
+            px = x;
+            py = y;
+        }
+        fu_line((hx - 14) << 4, hy << 4, (hx + 14) << 4, hy << 4, T_THEME);
+    }
+    fu_voice_dots(hx << 4, (hy + 4) << 4, 6 << 4, t);
 }
 
 /* CHEBYSHEV BLOOM (f53r): eight pairs of leaves up the stem, each a polynomial's weight as the synth makes it

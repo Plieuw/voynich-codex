@@ -762,6 +762,12 @@ static void rev_block(int32_t *l, int32_t *r, uint32_t n)
     rev.fade = rev.fade + 768 > 32767 ? 32767 : rev.fade + 768;
     for (k = 0; k < 4u; k++)
         rev.p[k] += ((int32_t)(sys.rev[k] & 127u) * 258 - rev.p[k]) / 8;
+    if (!(sys.rev[0] & 127u) && rev.p[0] < 64) {   /* fully dry and settled: no work (v0.2.7); it fades in again */
+        rev.fade = 0;
+        for (k = 0; k < 4u; k++)
+            rev.vis[k] -= rev.vis[k] >> 3;
+        return;
+    }
     if (!rev.fade) {
         for (k = 0; k < 4u; k++)
             rev.vis[k] -= rev.vis[k] >> 3;
