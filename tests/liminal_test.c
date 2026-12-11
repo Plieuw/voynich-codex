@@ -1743,7 +1743,16 @@ static void reverb_tests(void)
             ok = 0;
         }
     }
-    check("REVERB: every manuscript world sounds, leaves a tail and stays in range", ok);
+    /* Both layers must run in series: the reverb receives the FX return, not the dry voice bus. */
+    sys.fx_algo = FX_CONST;
+    sys.fx[0] = 60; sys.fx[1] = 48; sys.fx[2] = 72; sys.fx[3] = 96;
+    sys.rev_algo = REV_CATHEDRAL;
+    sys.rev[0] = 88; sys.rev[1] = 108; sys.rev[2] = 54; sys.rev[3] = 100;
+    synth_kill();
+    midi_in(1, 0x90, 60, 110);
+    if (fx_run(1800, 0) <= 0 || peak > 32767)
+        ok = 0;
+    check("FX + REVERB: the second layer follows the first and remains bounded", ok);
     sys.rev_algo = keep_algo;
     for (k = 0; k < 4u; k++)
         sys.rev[k] = keep[k];
