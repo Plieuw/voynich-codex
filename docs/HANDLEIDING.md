@@ -378,11 +378,11 @@ hybride. Modulatie vanuit de ADSR, LFO en SEQ naar de FX zit er nog niet in (zie
 
 De FX-atlas blijft de eerste laag. Daar direct achter staat nu een zelfstandige reverb:
 **oscillators → filter → FX-atlas → REVERB → VCA/output**. Beide lagen kunnen tegelijk werken en hebben hun eigen
-keuze en vier knoppen. De reverb staat standaard uit; bestaande FX-presets en hun instellingen blijven behouden.
+keuze en vier knoppen. De reverb heeft geen OFF-algoritme: KNOB 1 op 0% is volledig dry en klinkt exact alsof de reverb uitstaat. De gekozen ruimte blijft geselecteerd, zodat je de reverb met één draai kunt openen. De bestaande FX-presets en hun instellingen blijven behouden.
 
 Druk op **FX** om de bestaande FX-pagina te openen. Druk nogmaals op **FX** om naar de reverbpagina te gaan; een
 derde druk keert terug naar de folio. SELECT kan ook door de volledige modulelijst bladeren. Op de reverbpagina
-kiest **ALGORITHM** de ruimte en KNOB 1–4 bedienen SIZE, DECAY, DAMPING en MIX.
+kiest **ALGORITHM** de ruimte. KNOB 1 is **DRY/WET** (0% = volledig dry, 100% = volledig wet); KNOB 2 **SIZE**, KNOB 3 **DECAY** (of **SHIMMER** bij ASCENSION) en KNOB 4 **DAMPING**.
 
 | Wereld | Karakter | Beeld |
 | --- | --- | --- |
