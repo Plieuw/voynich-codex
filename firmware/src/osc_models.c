@@ -369,7 +369,7 @@ static inline int32_t mo_level_trim(int32_t x, uint32_t gain)
     int32_t a = v < 0 ? -v : v;
     if (a > 24576) {
         int32_t over = a - 24576;
-        a = 24576 + ((over * 3) >> 5);
+        a = 29500 + (over >> 5);
     }
     return v < 0 ? -a : a;
 }
@@ -714,6 +714,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     case OSC_HYDRO:
     case OSC_TUBE:
     case OSC_MPULSE:
+    case OSC_XMOD:
     case OSC_COMPLEX:
         y = mo_level_trim(y, 2u);
         break;
