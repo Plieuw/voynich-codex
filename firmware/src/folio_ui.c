@@ -38,21 +38,9 @@ static uint32_t fu_hash(uint32_t x)
  * so the line has the weight of a nib */
 static void fu_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
 {
-    int32_t dx = x1 - x0, dy = y1 - y0, L = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
-    if (L > 160) {                               /* (longer than 10 px: bowed, up to 1/40 of its length) */
-        uint32_t h = fu_hash((uint32_t)(x0 >> 5) * 73856093u ^ (uint32_t)(y0 >> 5) * 19349663u ^
-                             (uint32_t)(x1 >> 5) * 83492791u ^ (uint32_t)(y1 >> 5) * 2654435761u);
-        int32_t b = ((int32_t)(h & 255u) - 128) * (L / 40) / 128, mx, my;
-        mx = ((x0 + x1) >> 1) - dy * b / L;
-        my = ((y0 + y1) >> 1) + dx * b / L;
-        cv_aline(x0, y0, mx, my, c);
-        cv_aline(mx, my, x1, y1, c);
-        cv_aline(x0 + 7, y0 + 5, mx + 7, my + 5, c);
-        cv_aline(mx + 7, my + 5, x1 + 7, y1 + 5, c);
-        return;
-    }
+    /* One antialiased stroke, shared endpoints: no jittered bends or offset twin
+       strokes. Polylines and manuscript contours therefore meet cleanly. */
     cv_aline(x0, y0, x1, y1, c);
-    cv_aline(x0 + 7, y0 + 5, x1 + 7, y1 + 5, c);
 }
 /* a wash of colour inside an ellipse (cx, cy, rx, ry in px), as the manuscript's pools and plants are painted:
  * a pale water blue or a pale green over the vellum; the ink outline goes on top afterwards */
@@ -1346,62 +1334,6 @@ static void rev_scene(uint32_t t)
 
 #include "folio_models_ui.c"                     /* (the seventeen models of v0.1.4, the FOLD module) */
 
-/* THE CONICAL FIELD: one continuous depth-current beneath every folio. Four unequal spirals
- * narrow into a live aperture; pitch shifts its centre, envelope opens it, and motion follows SPACE.
- * It is drawn in full-screen coordinates even though the canvas is blitted in two strips. */
-static void fu_conical_field(uint32_t t)
-{
-    int32_t i, j, note = 60, env = 0, cx, cy, aperture, drift, warp;
-    uint32_t phase_a = t * 370000u, phase_b = t * 190000u;
-    for (i = 0; i < (int32_t)NVOICE; i++)
-        if (voice[i].stage != ST_OFF && (int32_t)(voice[i].env >> 16) >= env) {
-            env = voice[i].env >> 16;
-            note = voice[i].note;
-            phase_a = voice[i].pa;
-            phase_b = voice[i].pb;
-        }
-    /* The throat follows the sounding oscillator, not just its note and envelope:
-       A turns the whole current; B bends the smaller eddies across it. */
-    cx = 120 + fu_sin(phase_a + t * (31000u + (uint32_t)sys.lvl[2] * 1700u) +
-                      (uint32_t)note * 0x031C71C7u, 7 + sys.lvl[3] / 18);
-    cy = 120 + fu_sin(phase_b + t * 19000u + (uint32_t)note * 0x01800000u, 4 + env / 48);
-    aperture = 7 + env / 28 + sys.lvl[1] / 22;
-    drift = (int32_t)sys.lvl[0] - 64;
-    warp = 2 + sys.lvl[2] / 20;
-    /* The spirals are not a frame or a V: they are four continuous currents seen down a living throat. */
-    for (j = 0; j < 4; j++) {
-        int32_t px = 0, py = 0;
-        for (i = 0; i <= 48; i++) {
-            int32_t f = i * 32767 / 48;
-            int32_t radius = aperture + (112 - aperture) * (32767 - f) / 32767;
-            uint32_t a = (uint32_t)f * (0xFFFFFFFFu / 32767u) * 2u +
-                         (uint32_t)j * 0x40000000u + phase_a +
-                         t * (uint32_t)(9000 + sys.lvl[3] * 1100);
-            int32_t ripple = fu_sin(a * 3u + phase_b + t * 17000u,
-                                    warp + (drift < 0 ? -drift : drift) / 24);
-            int32_t x = cx + fu_cos(a, radius * 16) + fu_cos(a * 2u + phase_b, ripple << 4);
-            int32_t y = cy + fu_sin(a, radius * 13) + fu_sin(a * 3u + phase_b, ripple << 4);
-            if (i)
-                fu_line(px, py, x, y, j == 0 ? T_TINT : T_DIM);
-            px = x;
-            py = y;
-        }
-    }
-    /* A few nested depth contours keep the throat legible when no note is held. */
-    for (j = 1; j <= 3; j++) {
-        int32_t radius = aperture + j * (12 + sys.lvl[1] / 18), px = 0, py = 0;
-        for (i = 0; i <= 24; i++) {
-            uint32_t a = (uint32_t)i * 0x0AAAAAAAu + phase_a +
-                         t * (uint32_t)(3000 + sys.lvl[3] * 500);
-            int32_t x = cx + fu_cos(a, radius * 16);
-            int32_t y = cy + fu_sin(a + phase_b, radius * 13);
-            if (i) fu_line(px, py, x, y, T_DIM);
-            px = x; py = y;
-        }
-    }
-    fu_ellipse(cx << 4, cy << 4, (aperture + 2) << 4, (aperture * 3 / 4 + 2) << 4, 18, T_TINT);
-}
-
 /* the folio playing now, drawn over the whole screen in two strips (the canvas holds 240 x 124 at most) */
 static uint32_t fu_hash_kept[2][CV_NBAND], fu_key_kept[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
 static void folio_scene(uint32_t t)
@@ -1440,7 +1372,6 @@ static void draw_folio(const char *say)
         cv_begin(240, half ? 116u : 124u, T_BG);
         cv_oy = half ? -124 : 0;
         fu_vellum();
-        fu_conical_field(t);
         folio_scene(t);
         fu_page_script(half, seed);              /* Voynichese margin script on every page, like the original */
         cv_oy = 0;
