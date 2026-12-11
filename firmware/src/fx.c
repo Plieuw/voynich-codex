@@ -99,12 +99,15 @@ static inline int32_t ps_run(fxps_t *s, const fxline_t *L, uint32_t ratio_q12)
 typedef struct { fxline_t ln[4]; int32_t z[4]; } fxfdn_t;
 static const uint16_t FDN_LEN[4] = {1499, 1877, 2129, 2539};
 static void fdn_run(fxfdn_t *f, int32_t in_l, int32_t in_r, int32_t size_q8, int32_t g_q15, int32_t damp_q15,
-                    uint32_t mod, int32_t *out_l, int32_t *out_r, int32_t extra)
+                    uint32_t mod, int32_t *out_l, int32_t *out_r, int32_t extra, uint8_t hold)
 {
     int32_t y[4], h[4], k;
     for (k = 0; k < 4; k++) {
         uint32_t d = (uint32_t)(FDN_LEN[k] * size_q8 >> 8);
-        uint32_t dq = (d << 8) + (uint32_t)(fu_sin_fx(mod + (uint32_t)k * 0x40000000u, 3 << 8) + (3 << 8));   /* (orbit) */
+        /* A frozen FDN must not keep moving its read heads: even a tiny fractional
+           delay change interpolates away high-frequency energy on every circuit. */
+        uint32_t dq = hold ? (d << 8) :
+            (d << 8) + (uint32_t)(fu_sin_fx(mod + (uint32_t)k * 0x40000000u, 3 << 8) + (3 << 8));
         if ((dq >> 8) + 2u >= f->ln[k].len)
             dq = (f->ln[k].len - 3u) << 8;
         y[k] = ln_getq(&f->ln[k], dq);
@@ -114,9 +117,16 @@ static void fdn_run(fxfdn_t *f, int32_t in_l, int32_t in_r, int32_t size_q8, int
     h[2] = (y[0] + y[1] - y[2] - y[3]) >> 1;
     h[3] = (y[0] - y[1] - y[2] + y[3]) >> 1;
     for (k = 0; k < 4; k++) {
-        f->z[k] += (int32_t)((int64_t)(h[k] - f->z[k]) * damp_q15 >> 15);   /* (damping: a one-pole low-pass) */
-        ln_put(&f->ln[k], clamp(((k & 1) ? in_r : in_l) + extra + (int32_t)((int64_t)f->z[k] * g_q15 >> 15),
-                                -65534, 65534));
+        if (hold)
+            f->z[k] = h[k];                  /* unity, lossless state in the frozen loop */
+        else
+            f->z[k] += (int32_t)((int64_t)(h[k] - f->z[k]) * damp_q15 >> 15);   /* (damping: a one-pole low-pass) */
+        {
+            int32_t feedback = hold ? f->z[k] :
+                (int32_t)((int64_t)f->z[k] * g_q15 >> 15);
+            ln_put(&f->ln[k], clamp(((k & 1) ? in_r : in_l) + extra + feedback,
+                                    -65534, 65534));
+        }
     }
     *out_l = (y[0] + y[2]) >> 1;
     *out_r = (y[1] + y[3]) >> 1;
@@ -159,6 +169,7 @@ static struct {
     int32_t rz[3], lp[2];
     int32_t vis[8];                              /* for the drawing: energies (taps, lines, grains ...), Q15-ish */
     uint8_t freeze;
+    uint16_t freeze_size;
 } fx;
 
 static void fx_layout(uint32_t algo)             /* where each block's lines lie in the shared memory */
@@ -207,6 +218,7 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
     fx.ps[1].p = 0x800000u;
     fx.lp[0] = fx.lp[1] = 0;
     fx.freeze = 0;
+    fx.freeze_size = 0;
 }
 
 static void fx_reset(void)                       /* (power-on, tests: silence, the playing hybrid from scratch) */
@@ -299,7 +311,11 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         space_size = 96 + (P0 >> 7);
         space_ratio = space_is_choir ? fx_ratio(((P1 * 25) >> 15) - 12) : 8192u;
         space_freeze = (uint8_t)(!space_is_choir && P2 > 28000);
-        if (!space_is_choir) fx.freeze = space_freeze;
+        if (!space_is_choir) {                   /* (FREEZE latched: the size it was frozen at is held) */
+            if (space_freeze && !fx.freeze)
+                fx.freeze_size = (uint16_t)space_size;
+            fx.freeze = space_freeze;
+        }
         space_g = space_freeze ? 32750 : 16000 + (P2 >> 1);
     }
     if (fx.algo == FX_BOTAN || fx.algo == FX_ALCH || fx.algo == FX_REVERSE) {
@@ -380,6 +396,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     }
     for (i = 0; i < n; i++) {
         int32_t xl = l[i] >> 1, xr = r[i] >> 1, x = (xl + xr) >> 1, wl = 0, wr = 0;
+        e[7] += (xl < 0 ? -xl : xl) + (xr < 0 ? -xr : xr); /* stereo input energy; avoid L/R cancellation */
         switch (fx.algo) {
         case FX_TAPE: {                          /* TAPE ORBIT: modulated tape heads, cross-feedback and saturation */
             uint32_t wob = (uint32_t)((int32_t)tape_delay + fu_sin_fx(fx.mod, tape_depth)) << 8;
@@ -445,13 +462,19 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         }
         case FX_CHOIR: case FX_GARDEN: {         /* SPACE: the FDN, a shifter in its feedback (choir: any interval;
                                                   * garden: an octave up, the shimmer) */
-            int32_t ol, or_, sh, in_l = space_freeze ? 0 : xl, in_r = space_freeze ? 0 : xr;
+            int32_t ol, or_, sh, in_l = fx.freeze ? 0 : xl, in_r = fx.freeze ? 0 : xr;
+            int32_t size = !space_is_choir && fx.freeze ? fx.freeze_size : space_size;   /* (FREEZE holds the geometry) */
             sh = ps_run(&fx.ps[0], &fx.sl, space_ratio);
-            fdn_run(&fx.fdn, in_l, in_r, space_size, clamp(space_g, 0, 32750), 20000, fx.mod, &ol, &or_,
-                    space_is_choir ? sh >> 1 : (int32_t)((int64_t)sh * P1 >> 16));
+            fdn_run(&fx.fdn, in_l, in_r, size, clamp(space_g, 0, 32750), !space_is_choir && fx.freeze ? 32767 : 20000,
+                    fx.mod, &ol, &or_, space_is_choir ? sh >> 1 : 0, (uint8_t)(!space_is_choir && fx.freeze));
             ln_put(&fx.sl, (ol + or_) >> 1);
             wl = ol;
             wr = or_;
+            if (fx.algo == FX_GARDEN) {           /* the one-octave shimmer is a parallel return, not extra loop gain */
+                int32_t shimmer = (int32_t)((int64_t)sh * P1 >> 16);
+                wl += shimmer;
+                wr += shimmer;
+            }
             for (k = 0; k < 4u; k++) {
                 int32_t y = ln_get(&fx.fdn.ln[k], 2u);
                 e[k] += y < 0 ? -y : y;
@@ -461,7 +484,6 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         }
         case FX_METAL: {                         /* MATTER: three combs on the note and its fifth and octave, a
                                                   * filter, a small FDN */
-            static const int8_t RS[3] = {0, 7, 12};
             int32_t s = 0, ol, or_, bp;
             for (k = 0; k < 3u; k++) {
                 int32_t y;
@@ -473,7 +495,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 e[k] += y < 0 ? -y : y;
             }
             bp = svf_bp(&fx.sv[0], s, metal_sv_f, 12000);
-            fdn_run(&fx.fdn, bp >> 1, bp >> 1, 40, 20000, 24000, fx.mod, &ol, &or_, 0);
+            fdn_run(&fx.fdn, bp >> 1, bp >> 1, 40, 20000, 24000, fx.mod, &ol, &or_, 0, 0);
             wl = (s >> 1) + ol;
             wr = (s >> 1) + or_;
             e[3] += ol < 0 ? -ol : ol;
@@ -536,7 +558,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         case FX_ROOT: { int32_t y0=ln_get(&fx.rs[0],root_d[0]),y1=ln_get(&fx.rs[1],root_d[1]),y2=ln_get(&fx.rs[2],root_d[2]); int32_t m01=(y0+y1)>>1,m12=(y1+y2)>>1,cross=(y0-y2)>>2; ln_put(&fx.rs[0],fx_soft(xl+(int32_t)((int64_t)(y1+(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m12*root_couple>>15))); ln_put(&fx.rs[1],fx_soft(x+(int32_t)((int64_t)(y0+y2)*root_fb>>16)+(int32_t)((int64_t)m01*root_couple>>15))); ln_put(&fx.rs[2],fx_soft(xr+(int32_t)((int64_t)(y1-(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m01*root_couple>>15))); wl=y0+(y1>>1); wr=y2+(y1>>1); e[0]+=fx_abs(y0); e[1]+=fx_abs(y1); e[2]+=fx_abs(y2); break; }
         case FX_MERCURY: { int32_t v[3],sum=0,coupling; for(k=0;k<3u;k++){v[k]=ln_getq(&fx.rs[k],mercury_d[k]);sum+=v[k];} coupling=fx_soft((v[0]-v[2])>>2); for(k=0;k<3u;k++){int32_t peer=(sum-v[k])/2; fx.rz[k]+=(int32_t)((int64_t)(v[k]-fx.rz[k])*(9000+(P2*18000>>15))>>15); ln_put(&fx.rs[k],fx_soft((x>>2)+(int32_t)((int64_t)fx.rz[k]*mercury_g>>15)+(peer>>2)+(k==1?coupling>>1:0))); e[k]+=fx_abs(v[k]);} wl=(v[0]+v[1])>>1; wr=(v[2]+v[1])>>1; break; }
         case FX_GRAVITY: { uint32_t d0=(uint32_t)((int32_t)gravity_d+fu_sin_fx(fx.mod,(int32_t)(P2*gravity_d>>16))); uint32_t d1=(uint32_t)((int32_t)(gravity_d*3u/2u)+fu_sin_fx(fx.mod*3u/2u,(int32_t)(P2*gravity_d>>17))); int32_t a0=ln_get(&fx.a,d0),a1=ln_get(&fx.a,d1),b0=ln_get(&fx.b,d0+173u),b1=ln_get(&fx.b,d1+251u),fold=fx_soft((a0+a1+b0+b1)>>1); ln_put(&fx.a,fx_soft(xl+(int32_t)((int64_t)(b1+fold/3)*gravity_fb>>15))); ln_put(&fx.b,fx_soft(xr+(int32_t)((int64_t)(a1-fold/3)*gravity_fb>>15))); wl=a0+(a1>>1)+(fold*gravity_warp>>16); wr=b0+(b1>>1)-(fold*gravity_warp>>16); e[0]+=fx_abs(a0); e[1]+=fx_abs(a1); e[2]+=fx_abs(b0); e[3]+=fx_abs(b1); break; }
-        case FX_ORGANISM: { int32_t ol,or_,a1,a2,b1,b2; fdn_run(&fx.fdn,fx_soft(xl),fx_soft(xr),space_size,organism_g,18000,fx.mod,&ol,&or_,0); a1=svf_bp(&fx.sv[0],ol,1200+(P0*5000>>15),9000); a2=svf_bp(&fx.sv[1],ol,4200+(P0*9000>>15),11000); b1=svf_bp(&fx.sv[2],or_,1200+(P0*5000>>15),9000); b2=svf_bp(&fx.sv[3],or_,4200+(P0*9000>>15),11000); wl=fx_soft((int32_t)((int64_t)(a1+a2)*organism_drive>>16)); wr=fx_soft((int32_t)((int64_t)(b1+b2)*organism_drive>>16)); e[0]+=fx_abs(a1);e[1]+=fx_abs(a2);e[2]+=fx_abs(b1);e[3]+=fx_abs(b2); break; }
+        case FX_ORGANISM: { int32_t ol,or_,a1,a2,b1,b2; fdn_run(&fx.fdn,fx_soft(xl),fx_soft(xr),space_size,organism_g,18000,fx.mod,&ol,&or_,0,0); a1=svf_bp(&fx.sv[0],ol,1200+(P0*5000>>15),9000); a2=svf_bp(&fx.sv[1],ol,4200+(P0*9000>>15),11000); b1=svf_bp(&fx.sv[2],or_,1200+(P0*5000>>15),9000); b2=svf_bp(&fx.sv[3],or_,4200+(P0*9000>>15),11000); wl=fx_soft((int32_t)((int64_t)(a1+a2)*organism_drive>>16)); wr=fx_soft((int32_t)((int64_t)(b1+b2)*organism_drive>>16)); e[0]+=fx_abs(a1);e[1]+=fx_abs(a2);e[2]+=fx_abs(b1);e[3]+=fx_abs(b2); break; }
         case FX_GLASS: {
             uint32_t ph_l = fx.mod * (uint32_t)glass_rate;
             uint32_t ph_r = ph_l + 0x80000000u;
@@ -552,7 +574,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             int32_t ol, or_, sh;
             sh = ps_run(&fx.ps[0], &fx.sl, shimmer_ratio);
             fdn_run(&fx.fdn, xl, xr, space_size, shimmer_fb, 21000, fx.mod, &ol, &or_,
-                    (int32_t)((int64_t)sh * (7000 + (P2 >> 1)) >> 15));
+                    (int32_t)((int64_t)sh * (7000 + (P2 >> 1)) >> 15), 0);
             ln_put(&fx.sl, (ol + or_) >> 1);
             /* Keep the octave-up voice audible as a distinct layer, not only
                buried in the FDN feedback input. The shared mono shifter is
@@ -610,7 +632,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         }
         case FX_ORGANIC: {                       /* TEXTURE: an FDN through two formant filters and a drive */
             int32_t ol, or_, a1, a2, b1, b2;
-            fdn_run(&fx.fdn, xl, xr, 64 + (P1 >> 8), 18000 + (P1 >> 2), 22000, fx.mod, &ol, &or_, 0);
+            fdn_run(&fx.fdn, xl, xr, 64 + (P1 >> 8), 18000 + (P1 >> 2), 22000, fx.mod, &ol, &or_, 0, 0);
             a1 = svf_bp(&fx.sv[0], ol, organic_f1, 9000);
             a2 = svf_bp(&fx.sv[1], ol, organic_f2, 9000);
             b1 = svf_bp(&fx.sv[2], or_, organic_f1, 9000);
@@ -676,4 +698,118 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                         fx.algo == FX_HARMONIC ? 10000u + (uint32_t)P2 * 100u : fx.algo == FX_ROOT ? 9000u+(uint32_t)P1*180u : fx.algo == FX_MERCURY ? 7000u+(uint32_t)P2*120u : fx.algo == FX_GRAVITY ? 5000u+(uint32_t)P2*150u : fx.algo == FX_ORGANISM ? 11000u+(uint32_t)P1*120u : 25000u;
         fx.mod += rate * n / CTL * 16u;          /* (the slow motion inside: orbits, rotation, the FDN's wobble) */
     }
+}
+
+
+/* --------------------------------------------------------- reverb layer ---
+ * A second, serial stage after the FX atlas. It reuses the DP/4-inspired FDN,
+ * Hadamard diffusion, damping, modulated delay reads and the same pitch
+ * shifter. Its own pool memory keeps it independent of the first FX layer. */
+#define REVN 16384u
+static int16_t revbuf[REVN] FX_POOL;
+enum { REV_VESSEL, REV_CATHEDRAL, REV_SILVER, REV_ASCENSION, NREV };
+static const char *const REV_NAME[NREV] = {"VESSEL", "CATHEDRAL", "SILVER PLATE", "ASCENSION"};
+static const char *const REV_KNOB[NREV][4] = {
+    {"DRY/WET", "SIZE", "DECAY", "DAMPING"},
+    {"DRY/WET", "SIZE", "DECAY", "DAMPING"},
+    {"DRY/WET", "SIZE", "DECAY", "DAMPING"},
+    {"DRY/WET", "SIZE", "SHIMMER", "DAMPING"}
+};
+static struct {
+    uint8_t algo;
+    int32_t p[4], fade;
+    uint32_t mod;
+    fxfdn_t fdn;
+    fxline_t pitch;
+    fxps_t ps;
+    int32_t vis[4];
+} rev;
+
+static void rev_reset(void)
+{
+    uint32_t i, k, base = 0;
+    for (i = 0; i < REVN; i++)
+        revbuf[i] = 0;
+    for (k = 0; k < 4u; k++) {
+        rev.fdn.ln[k].base = base;
+        rev.fdn.ln[k].len = 3000u;
+        rev.fdn.ln[k].w = 0;
+        rev.fdn.z[k] = 0;
+        base += 3000u;
+    }
+    rev.pitch.base = 12000u;
+    rev.pitch.len = 4096u;
+    rev.pitch.w = 0;
+    rev.ps.p = 0;
+    rev.algo = (uint8_t)(sys.rev_algo % NREV);
+    rev.fade = 0;
+    rev.mod = 0;
+    for (k = 0; k < 4u; k++) {
+        rev.p[k] = (int32_t)(sys.rev[k] & 127u) * 258;
+        rev.vis[k] = 0;
+    }
+}
+
+static void rev_block(int32_t *l, int32_t *r, uint32_t n)
+{
+    uint32_t i, k;
+    int32_t size, decay, damp, mix;
+    uint8_t algo = (uint8_t)(sys.rev_algo % NREV);
+    if (algo != rev.algo) {
+        rev.algo = algo;
+        rev.fade = 0;
+    }
+    rev.fade = rev.fade + 768 > 32767 ? 32767 : rev.fade + 768;
+    for (k = 0; k < 4u; k++)
+        rev.p[k] += ((int32_t)(sys.rev[k] & 127u) * 258 - rev.p[k]) / 8;
+    if (!rev.fade) {
+        for (k = 0; k < 4u; k++)
+            rev.vis[k] -= rev.vis[k] >> 3;
+        return;
+    }
+    mix = (int32_t)((int64_t)rev.p[0] * rev.fade >> 15); /* 0 = fully dry / equivalent to reverb off */
+    size = 160 + (rev.p[1] * 352 >> 15);          /* 0.625 .. 2.0 */
+    decay = rev.p[2];
+    damp = rev.p[3];
+    for (i = 0; i < n; i++) {
+        int32_t xl = l[i] >> 1, xr = r[i] >> 1, in_l = xl, in_r = xr;
+        int32_t ol, or_, wet_l, wet_r, g, tone, extra = 0;
+        if (algo == REV_ASCENSION) {
+            ln_put(&rev.pitch, (xl + xr) >> 1);
+            extra = (int32_t)((int64_t)ps_run(&rev.ps, &rev.pitch, 8192u) * rev.p[2] >> 15);
+            in_l += extra >> 1;
+            in_r += extra >> 1;
+        }
+        /* Each world has its own feedback law and damping character. */
+        if (algo == REV_VESSEL) {
+            g = 19000 + (decay * 6500 >> 15);
+            tone = 8000 + (damp * 23000 >> 15);
+        } else if (algo == REV_CATHEDRAL) {
+            g = 24500 + (decay * 7200 >> 15);
+            tone = 5000 + (damp * 24500 >> 15);
+        } else if (algo == REV_SILVER) {
+            g = 22500 + (decay * 6800 >> 15);
+            tone = 14000 + (damp * 18000 >> 15);
+        } else if (algo == REV_ASCENSION) {
+            g = 29600;                            /* the pitch-shift send, not decay, is its second control */
+            tone = 7000 + (damp * 21000 >> 15);
+        } else {
+            g = 23500 + (decay * 6900 >> 15);
+            tone = 7000 + (damp * 21000 >> 15);
+        }
+        fdn_run(&rev.fdn, in_l, in_r, size, g, tone, rev.mod, &ol, &or_, 0, 0);
+        wet_l = ol;
+        wet_r = or_;
+        if (algo == REV_SILVER) {                 /* a brighter, denser plate-like return */
+            wet_l += (ol + or_) >> 3;
+            wet_r += (or_ + ol) >> 3;
+        }
+        l[i] += (int32_t)((int64_t)(wet_l - xl) * mix >> 15) * 2;
+        r[i] += (int32_t)((int64_t)(wet_r - xr) * mix >> 15) * 2;
+        rev.vis[0] += ((ol < 0 ? -ol : ol) - rev.vis[0]) >> 5;
+        rev.vis[1] += ((or_ < 0 ? -or_ : or_) - rev.vis[1]) >> 5;
+        rev.vis[2] += ((extra < 0 ? -extra : extra) - rev.vis[2]) >> 5;
+        rev.vis[3] += ((wet_l < 0 ? -wet_l : wet_l) - rev.vis[3]) >> 5;
+    }
+    rev.mod += (18000u + (uint32_t)rev.p[1] * 2u) * n / CTL * 16u;
 }

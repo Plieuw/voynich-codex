@@ -63,6 +63,7 @@ typedef struct {
     uint8_t fold[4];                             /* the FOLD module (v0.1.4) */
     uint8_t filt_world, filt[4], org[4];         /* the filter and the ORGANISM (v0.1.5) */
     uint8_t patch;                               /* the composed sound last chosen (v0.1.8) */
+    uint8_t rev_algo, rev[4];                     /* independent second FX layer (v0.1.9) */
 } settings_t;
 #define FOLD_LAYOUT_MARKER 0xA5u /* saved FOLD controls reordered */
 #define FX_LAYOUT_MARKER 0xA6u   /* saved FX controls: MIX first */
@@ -80,25 +81,27 @@ static void character_load(uint32_t ch)          /* its levels (the knobs then c
 
 /* the module pages (VOYNICH CODEX): the folio (OSC), ADSR, VCA, SEQ, ARP, LFO. SELECT turns through them; ENV,
  * SEQ, ARP, LFO open theirs (again: back to the folio). The four knobs act on the page open */
-enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, MOD_FILTER, MOD_ORGAN, NMOD };
+enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, MOD_FILTER, MOD_ORGAN, MOD_REVERB, NMOD };
 /* (FOLD: v0.1.4, EDIT; FILTER and ORGANISM: v0.1.5, SCL) */
-static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD", "FILTER", "ORGANISM"};
+static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD", "FILTER", "ORGANISM", "REVERB"};
 static uint8_t ui_mod;
 static const char *const MOD_KNOB[NMOD][4] = {   /* (the module pages' knobs; FOLIO, FX, FILTER: their own) */
     {"", "", "", ""}, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"LEVEL", "CURVE", "VELOCITY", "DRIVE"},
     {"STEPS", "RATE", "ACCENT", "VARIATION"}, {"MODE", "RATE", "RANGE", "GATE"}, {"RATE", "DEPTH", "SPREAD", "SHAPE"},
-    {"", "", "", ""}, {"DRY", "DRIVE", "BIAS", "TYPE"}, {"", "", "", ""}, {"FEEDBACK", "VCM", "CROSS", "HARMONIC"}};
+    {"", "", "", ""}, {"DRY", "DRIVE", "BIAS", "TYPE"}, {"", "", "", ""}, {"FEEDBACK", "VCM", "CROSS", "HARMONIC"},
+    {"", "", "", ""}};   /* (REVERB: REV_KNOB, fx.c) */
 static const char *knob_name(uint32_t m, uint32_t j)   /* the name of KNOB j + 1 on page m */
 {
     j &= 3u;
     return m == MOD_OSC ? CHARACTERS[sys.character % NCHAR].kn[j] : m == MOD_FX ? FX_KNOB[sys.fx_algo % NFX][j] :
+           m == MOD_REVERB ? REV_KNOB[sys.rev_algo % NREV][j] :
            m == MOD_FILTER ? FW_KNOB[sys.filt_world % NFW][j] : MOD_KNOB[m % NMOD][j];
 }
 static volatile uint8_t *mod_knobs(uint32_t m)
 {
     return m == MOD_ADSR ? sys.adsr : m == MOD_VCA ? sys.vca : m == MOD_SEQ ? sys.seq : m == MOD_ARP ? sys.arp :
            m == MOD_LFO ? sys.lfo : m == MOD_FX ? sys.fx : m == MOD_FOLD ? sys.fold : m == MOD_FILTER ? sys.filt :
-           m == MOD_ORGAN ? sys.org : sys.lvl;
+           m == MOD_ORGAN ? sys.org : m == MOD_REVERB ? sys.rev : sys.lvl;
 }
 
 static void settings_boot(void)          /* power-on, before the audio */
@@ -142,6 +145,11 @@ static void settings_boot(void)          /* power-on, before the audio */
         }
         if (n >= (int)__builtin_offsetof(settings_t, patch) + 1)   /* (the composed sound: since v0.1.8) */
             sys.patch = (uint8_t)(s.patch % NPATCH);
+        if (n >= (int)__builtin_offsetof(settings_t, rev) + 4) {
+            sys.rev_algo = (uint8_t)(s.rev_algo % NREV);
+            for (j = 0; j < 4u; j++)
+                sys.rev[j] = s.rev[j] & 127u;
+        }
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
             sys.filt_world = (uint8_t)(s.filt_world % NFW);
             for (j = 0; j < 4u; j++) {
@@ -151,6 +159,7 @@ static void settings_boot(void)          /* power-on, before the audio */
         }
     }
     }
+    rev_reset();                              /* initialise the second FX layer before the audio IRQ starts */
 }
 
 static int settings_save(void)           /* 0 = saved */
@@ -178,6 +187,9 @@ static int settings_save(void)           /* 0 = saved */
             s.fold[j] = sys.fold[j];
         s.filt_world = sys.filt_world;
         s.patch = sys.patch;
+        s.rev_algo = sys.rev_algo;
+        for (j = 0; j < 4u; j++)
+            s.rev[j] = sys.rev[j];
         for (j = 0; j < 4u; j++) {
             s.filt[j] = sys.filt[j];
             s.org[j] = sys.org[j];
@@ -325,55 +337,74 @@ static void ui_draw(void)
     }
 }
 
-/* SPLASH (f1r): an opening folio, not a title card. A living initial grows from a seed:
- * the central stem tapers into a rosette, its six paired leaves widen towards the foot;
- * two manuscript columns and a short rubric keep the page's textual character. */
-static void draw_splash(void)
+/* BOOT BOOK: a gilded cover, then the codex opens onto its first folio.
+ * The short page-turn is drawn in five complete frames before audio starts. */
+static void splash_book_frame(uint32_t frame)
 {
-    uint32_t half, k;
+    uint32_t half;
+    const uint16_t cover = 0x2924u, gold = 0xD5A5u, gold_dim = 0x8B6Bu;
+    const uint16_t paper = 0xE6D7u, ink = 0x5943u, spine = 0xB69Au;
     for (half = 0; half < 2u; half++) {
-        cv_begin(240, half ? 116u : 124u, T_BG);
+        int32_t spread = frame ? 22 + (int32_t)frame * 21 : 0;
+        cv_begin(240, half ? 116u : 124u, frame ? cover : cover);
         cv_oy = half ? -124 : 0;
-        fu_vellum();
-
-        /* The opening initial: a narrow upper crown opening into a broad botanical cone. */
-        fu_wash(120, 132, 42, 72, fu_green_wash());
-        fu_line(120 << 4, 210 << 4, 120 << 4, 70 << 4, T_THEME);
-        fu_line(123 << 4, 210 << 4, 123 << 4, 70 << 4, T_THEME);
-        for (k = 0; k < 6u; k++) {
-            int32_t y = 92 + (int32_t)k * 19;
-            int32_t span = 10 + (int32_t)k * 6;
-            int32_t L = 16 + (int32_t)k * 3;
-            uint32_t left = 0xD0000000u + k * 0x01800000u;
-            uint32_t right = 0x30000000u - k * 0x01800000u;
-            fu_line(120 << 4, y << 4, (120 - span) << 4, (y - 7) << 4, T_MID);
-            fu_line(123 << 4, y << 4, (123 + span) << 4, (y - 7) << 4, T_MID);
-            fu_leaf((120 - span) << 4, (y - 7) << 4, left, L << 4, 5600, k & 1u ? T_MID : T_THEME);
-            fu_leaf((123 + span) << 4, (y - 7) << 4, right, L << 4, 5600, k & 1u ? T_THEME : T_MID);
+        if (!frame) {
+            /* Deep leather, double gilt rule and a restrained illuminated medallion. */
+            cv_rect(7, 7, 226, 226, gold_dim);
+            cv_rect(10, 10, 220, 220, cover);
+            cv_rect(14, 14, 212, 212, gold);
+            cv_rect(17, 17, 206, 206, cover);
+            cv_rect(21, 21, 198, 198, gold_dim);
+            cv_rect(23, 23, 194, 194, cover);
+            fu_ellipse(120 << 4, 118 << 4, 47 << 4, 67 << 4, 64, gold_dim);
+            fu_ellipse(120 << 4, 118 << 4, 42 << 4, 61 << 4, 64, gold);
+            fu_ellipse(120 << 4, 118 << 4, 34 << 4, 53 << 4, 64, gold_dim);
+            fu_script_block(29, 42, 48, 3, 0xC0DEu, gold_dim);
+            fu_script_block(163, 42, 48, 3, 0xF011u, gold_dim);
+            cv_text(ink_in(&AF_L, "VOYNICH", 240), 83, &AF_L, "VOYNICH", gold_dim);
+            cv_text(ink_in(&AF_L, "VOYNICH", 240), 81, &AF_L, "VOYNICH", gold);
+            cv_text(ink_in(&AF_M, "CODEX", 240), 119, &AF_M, "CODEX", gold);
+            cv_text(ink_in(&AF_S, "by plieuwski", 240), 165, &AF_S, "by plieuwski", gold);
+            fu_ellipse(120 << 4, 190 << 4, 22 << 4, 5 << 4, 24, gold_dim);
+            fu_dot(120, 190, 2, gold);
+        } else {
+            /* Pages emerge from the central binding and widen until the book lies open. */
+            cv_rect(120 - spread, 25, spread, 190, paper);
+            cv_rect(120, 25, spread, 190, paper);
+            cv_rect(120 - spread, 25, spread, 2, gold_dim);
+            cv_rect(120, 25, spread, 2, gold_dim);
+            cv_rect(120 - spread, 213, spread, 2, gold_dim);
+            cv_rect(120, 213, spread, 2, gold_dim);
+            cv_rect(120 - spread, 25, 2, 190, gold_dim);
+            cv_rect(120 + spread - 2, 25, 2, 190, gold_dim);
+            cv_rect(118, 25, 4, 190, spine);
+            cv_rect(119, 25, 2, 190, gold_dim);
+            if (frame >= 2u) {
+                fu_script_block(120 - spread + 7, 48, spread - 14, 5, 0xF1A1u, ink);
+                fu_script_block(127, 48, spread - 14, 5, 0xF1B2u, ink);
+            }
+            if (frame >= 3u) {
+                cv_text(ink_in(&AF_M, "VOYNICH CODEX", 240), 34, &AF_M, "VOYNICH CODEX", ink);
+                fu_ellipse(120 << 4, 132 << 4, 28 << 4, 43 << 4, 36, gold_dim);
+                fu_ellipse(120 << 4, 132 << 4, 21 << 4, 35 << 4, 36, ink);
+            }
+            if (frame == 4u) {
+                fu_script_block(120 - spread + 8, 177, spread - 16, 2, 0xF1C3u, ink);
+                fu_script_block(128, 177, spread - 16, 2, 0xF1D4u, ink);
+            }
         }
-        /* The root and seed close the cone; the crown opens as a small rosette. */
-        for (k = 0; k < 5u; k++) {
-            uint32_t a = k * 0x33333333u + 0x10000000u;
-            fu_line(121 << 4, 204 << 4, (121 << 4) + fu_cos(a, (10 + (int32_t)k * 4) << 4),
-                    (218 << 4) + fu_sin(a, 6 << 4), T_MID);
-        }
-        fu_wash(121, 68, 10, 8, fu_green_wash());
-        for (k = 0; k < 8u; k++) {
-            uint32_t a = k * 0x20000000u;
-            fu_leaf(121 << 4, 69 << 4, a, 17 << 4, 4600, k & 1u ? T_THEME : T_ACCENT);
-        }
-        fu_ellipse(121 << 4, 69 << 4, 5 << 4, 5 << 4, 12, T_ACCENT);
-
-        /* Manuscript text is part of the opening folio, not a modern title overlay:
-           uneven columns frame the plant and a short rubric occupies the upper field. */
-        fu_script_block(7, 28, 42, 6, 0xF1A1u, T_DIM);
-        fu_script_block(191, 28, 42, 6, 0xF1B2u, T_DIM);
-        fu_script_block(83, 8, 74, 3, 0xF1E5u, T_THEME);
-        fu_script_block(91, 48, 58, 1, 0xF1E6u, T_DIM);
-        fu_script_block(8, 205, 58, 2, 0xF1C3u, T_DIM);
-        fu_script_block(174, 205, 58, 2, 0xF1D4u, T_DIM);
         cv_oy = 0;
         cv_blit(0, half ? 124u : 0u);
+    }
+    lcd_sync();
+}
+
+static void draw_splash(void)
+{
+    uint32_t frame;
+    splash_book_frame(0u);
+    for (frame = 1u; frame <= 4u; frame++) {
+        splash_book_frame(frame);
     }
 }
 
@@ -431,7 +462,7 @@ static void ui_leds(void)
     led_on(nl, panel.btn[sys.page != PAGE_MORPHIC ? B_GLO : B_HOME]);
     if (ble_app_status() == BLE_APP_ST_READY)            /* PLAY (red): a BLE MIDI peer is connected */
         led_on(nl, panel.btn[B_PLAY]);
-    if (ui_mod == MOD_FX || sys.fx_algo)                 /* FX: lit while open or playing */
+    if (ui_mod == MOD_FX || ui_mod == MOD_REVERB || sys.fx_algo || sys.rev_algo) /* both FX layers share the FX lamp */
         led_on(nl, panel.btn[B_FX]);
     if (ui_mod == MOD_FILTER || ui_mod == MOD_ORGAN || sys.filt_world || sys.org[0] || sys.org[1] || sys.org[2])
         led_on(nl, panel.btn[B_SCL]);                    /* SCL (FILTER, ORGANISM): lit while open or acting */
@@ -548,8 +579,12 @@ static void ui_input(void)
         if ((d = ui_enc(EN_SELECT)) != 0)
             ui_mod = (uint8_t)(((int32_t)ui_mod + d + NMOD * 8) % NMOD);
         for (j = 0; j < 6u; j++)
-            if (pressed & btn_bit(BTN[j][0]))
-                ui_mod = ui_mod == BTN[j][1] ? MOD_OSC : BTN[j][1];
+            if (pressed & btn_bit(BTN[j][0])) {
+                if (BTN[j][1] == MOD_FX)
+                    ui_mod = ui_mod == MOD_FX ? MOD_REVERB : ui_mod == MOD_REVERB ? MOD_OSC : MOD_FX;
+                else
+                    ui_mod = ui_mod == BTN[j][1] ? MOD_OSC : BTN[j][1];
+            }
         if (pressed & btn_bit(B_SCL))            /* SCL: FILTER, again ORGANISM, again back to the folio */
             ui_mod = ui_mod == MOD_FILTER ? MOD_ORGAN : ui_mod == MOD_ORGAN ? MOD_OSC : MOD_FILTER;
         if (pressed & btn_bit(B_HOME))             /* HOME is always a direct return to the living folio */
@@ -557,6 +592,7 @@ static void ui_input(void)
         if (ui_mod != was)
             ui_say(ui_mod == MOD_OSC ? CHARACTERS[sys.character % NCHAR].name :
                    ui_mod == MOD_FX ? FX_NAME[sys.fx_algo % NFX] :
+                   ui_mod == MOD_REVERB ? REV_NAME[sys.rev_algo % NREV] :
                    ui_mod == MOD_FILTER ? FW_NAME[sys.filt_world % NFW] : MOD_NAME[ui_mod]);
     }
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them; the name a moment) */
@@ -576,6 +612,9 @@ static void ui_input(void)
         else if (ui_mod == MOD_FX) {
             sys.fx_algo = (uint8_t)(((int32_t)sys.fx_algo + d + NFX * 8) % NFX);
             ui_say(FX_NAME[sys.fx_algo]);
+        } else if (ui_mod == MOD_REVERB) {
+            sys.rev_algo = (uint8_t)(((int32_t)sys.rev_algo + d + NREV * 8) % NREV);
+            ui_say(REV_NAME[sys.rev_algo]);
         } else if (ui_mod == MOD_FILTER) {
             sys.filt_world = (uint8_t)(((int32_t)sys.filt_world + d + NFW * 8) % NFW);
             ui_say(FW_NAME[sys.filt_world]);

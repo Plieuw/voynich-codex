@@ -27,6 +27,8 @@ static volatile struct {
     uint8_t seq[4];              /* keys.c: STEPS RATE ACCENT VARIATION, 0..127 (the SEQ page; STEPS 0: off) */
     uint8_t fx_algo;             /* fx.c: the hybrid playing (FX_*; 0: off; the FX page: PRESETS) */
     uint8_t fx[4];               /* FX controls: MIX, then the three effect-specific parameters */
+    uint8_t rev_algo;            /* fx.c: the second, serial reverb layer (REV_*; always one of four spaces) */
+    uint8_t rev[4];              /* fx.c: DRY/WET SIZE DECAY/SHIMMER DAMPING, 0..127 */
     uint8_t fold[4];             /* FOLD controls: DRY DRIVE BIAS TYPE, each 0..127 */
     uint8_t filt_world;          /* filter.c: the filter world (FW_*; 0 off; the FILTER page: PRESETS) */
     uint8_t filt[4];             /* filter.c: its four knobs, 0..127 */
@@ -35,5 +37,5 @@ static volatile struct {
 } sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 120, .coupling = 100,
          .lvl = {0, 0, 0, 64},
          .adsr = {10, 40, 127, 80}, .vca = {100, 64, 100, 0}, .lfo = {40, 0, 32, 0}, .arp = {0, 60, 0, 80},
-         .seq = {0, 60, 40, 20}, .fx_algo = 0, .fx = {64, 50, 50, 50}, .fold = {127, 30, 64, 0}, .filt_world = 0, .filt = {90, 30, 0, 40}, .org = {0, 0, 0, 40},
+         .seq = {0, 60, 40, 20}, .fx_algo = 0, .fx = {64, 50, 50, 50}, .rev_algo = 0, .rev = {0, 64, 72, 64}, .fold = {127, 30, 64, 0}, .filt_world = 0, .filt = {90, 30, 0, 40}, .org = {0, 0, 0, 40},
          .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0};

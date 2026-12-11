@@ -38,21 +38,9 @@ static uint32_t fu_hash(uint32_t x)
  * so the line has the weight of a nib */
 static void fu_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
 {
-    int32_t dx = x1 - x0, dy = y1 - y0, L = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
-    if (L > 160) {                               /* (longer than 10 px: bowed, up to 1/40 of its length) */
-        uint32_t h = fu_hash((uint32_t)(x0 >> 5) * 73856093u ^ (uint32_t)(y0 >> 5) * 19349663u ^
-                             (uint32_t)(x1 >> 5) * 83492791u ^ (uint32_t)(y1 >> 5) * 2654435761u);
-        int32_t b = ((int32_t)(h & 255u) - 128) * (L / 40) / 128, mx, my;
-        mx = ((x0 + x1) >> 1) - dy * b / L;
-        my = ((y0 + y1) >> 1) + dx * b / L;
-        cv_aline(x0, y0, mx, my, c);
-        cv_aline(mx, my, x1, y1, c);
-        cv_aline(x0 + 7, y0 + 5, mx + 7, my + 5, c);
-        cv_aline(mx + 7, my + 5, x1 + 7, y1 + 5, c);
-        return;
-    }
+    /* One antialiased stroke, shared endpoints: no jittered bends or offset twin
+       strokes. Polylines and manuscript contours therefore meet cleanly. */
     cv_aline(x0, y0, x1, y1, c);
-    cv_aline(x0 + 7, y0 + 5, x1 + 7, y1 + 5, c);
 }
 /* a wash of colour inside an ellipse (cx, cy, rx, ry in px), as the manuscript's pools and plants are painted:
  * a pale water blue or a pale green over the vellum; the ink outline goes on top afterwards */
@@ -279,6 +267,7 @@ static void fu_page_script(uint32_t half, uint32_t seed)
             fu_script_block(6, 62, 42, 3, seed ^ 0xA411u, c);
             fu_script_block(192, 62, 42, 3, seed ^ 0xA412u, c);
             break;
+        case MOD_REVERB:                         /* the reverb spaces: glosses as on the FX folios */
         case MOD_FX:                             /* each effect keeps its own folio, with a quiet top rubric */
         default:
             fu_script_block(7, 10, 50, 2, seed ^ 0xA501u, c);
@@ -1491,6 +1480,7 @@ static uint32_t fu_source_folio(void)
         return FW_FOLIO[sys.filt_world % NFW];
     }
     if (ui_mod == MOD_ORGAN) return 94u;
+    if (ui_mod == MOD_REVERB) return sys.rev_algo == REV_ASCENSION || sys.rev_algo == REV_CATHEDRAL ? 85u : 88u;
     if (ui_mod == MOD_FX) {
         static const uint8_t FX_FOLIO[NFX] = {
             71,68,85,84,86,84,107,86,79,57,68,68,85,79,84,49,85,69,84
@@ -1573,6 +1563,69 @@ static void fu_folio_seal(uint32_t t)
     for (i = 0; i < 3u; i++)
         fu_glyph(102 + (int32_t)i * 8, 39, (f >> (i * 3u)) & 15u, ink);
 }
+
+/* The second FX folio: four pharmaceutical/astronomical spaces, drawn as living
+ * manuscript illustrations rather than a panel of controls. */
+static void rev_scene(uint32_t t)
+{
+    int32_t cx = 120 << 4, cy = 112 << 4;
+    int32_t wet = sys.rev[0], size = 10 + sys.rev[1] * 42 / 127;
+    int32_t tail = 8 + sys.rev[2] * 70 / 127, k;
+    uint32_t ph = t * (9000u + (uint32_t)sys.rev[3] * 1700u);
+    if (sys.rev_algo == REV_VESSEL) {             /* VESSEL: three vessels, their fluid is the reverb tail */
+        for (k = 0; k < 3; k++) {
+            int32_t x = 70 + k * 50, h = 38 + tail / 3 + fu_sin(ph + (uint32_t)k * 0x55555555u, 5);
+            fu_wash(x, 132, 18, h / 2, fu_water_wash());
+            fu_line((x - 18) << 4, 84 << 4, (x - 14) << 4, 178 << 4, T_THEME);
+            fu_line((x + 18) << 4, 84 << 4, (x + 14) << 4, 178 << 4, T_THEME);
+            fu_ellipse(x << 4, 84 << 4, 18 << 4, 6 << 4, 18, T_MID);
+            fu_ellipse(x << 4, (132 + h / 2) << 4, 14 << 4, 4 << 4, 18, T_ACCENT);
+            fu_line((x - 14) << 4, (132 + h / 2) << 4, (x + 14) << 4, (132 + h / 2) << 4, T_TINT);
+            fu_dot(x + fu_sin(ph + (uint32_t)k * 0x55555555u, 12), 132 - h / 2, 2, T_ACCENT);
+        }
+        fu_line(52 << 4, 184 << 4, 188 << 4, 184 << 4, T_DIM);
+    } else if (sys.rev_algo == REV_CATHEDRAL) {   /* CATHEDRAL: nested vaults and a long diffuse tail */
+        for (k = 0; k < 7; k++) {
+            int32_t rx = (size + k * 10) << 4, ry = (tail + k * 8) << 4;
+            fu_ellipse(cx, 174 << 4, rx, ry, 36, k < 2 ? T_THEME : T_DIM);
+            fu_line((120 - size - k * 10) << 4, 174 << 4, 120 << 4, (36 + k * 4) << 4, T_MID);
+            fu_line((120 + size + k * 10) << 4, 174 << 4, 120 << 4, (36 + k * 4) << 4, T_MID);
+        }
+        for (k = 0; k < 12; k++) {
+            uint32_t a = ph + (uint32_t)k * 0x15555555u;
+            fu_dot(120 + fu_cos(a, 74), 110 + fu_sin(a, 56), 1 + (wet > 96), T_ACCENT);
+        }
+    } else if (sys.rev_algo == REV_SILVER) {      /* SILVER: a struck plate, its modes spread as rings */
+        for (k = 0; k < 9; k++) {
+            int32_t rx = (size + k * (5 + sys.rev[1] / 18)) << 4;
+            int32_t ry = (size / 2 + k * (4 + sys.rev[1] / 22)) << 4;
+            fu_ellipse(cx, cy, rx, ry, 32, (k & 1) ? T_DIM : T_THEME);
+        }
+        for (k = 0; k < 8; k++) {
+            uint32_t a = ph + (uint32_t)k * 0x20000000u;
+            fu_line(120 << 4, 112 << 4, (120 + fu_cos(a, 92)) << 4,
+                    (112 + fu_sin(a, 62)) << 4, T_MID);
+            fu_dot(120 + fu_cos(a, 92), 112 + fu_sin(a, 62), 2, T_ACCENT);
+        }
+    } else {                                      /* ASCENSION: shimmer rises through a spiral of harmonics */
+        int32_t px = 120, py = 208;
+        for (k = 0; k < 64; k++) {
+            uint32_t a = ph + (uint32_t)k * 0x04000000u;
+            int32_t radius = 4 + k * (size + 8) / 64;
+            int32_t x = 120 + fu_cos(a, radius * 2), y = 206 - k * 3;
+            if (k) fu_line(px << 4, py << 4, x << 4, y << 4, T_THEME);
+            if ((k & 7) == 0) fu_dot(x, y, 2, T_ACCENT);
+            px = x; py = y;
+        }
+        for (k = 0; k < 5; k++) {
+            uint32_t a = ph * (k + 1u) + (uint32_t)k * 0x33333333u;
+            fu_ellipse(cx, (150 - k * 22) << 4, (size + k * 7) << 4, (6 + k * 2) << 4, 24, T_MID);
+            fu_dot(120 + fu_cos(a, size + k * 7), 150 - k * 22, 2, T_ACCENT);
+        }
+    }
+}
+
+
 /* the folio playing now, drawn over the whole screen in two strips (the canvas holds 240 x 124 at most) */
 static uint32_t fu_hash_kept[2][CV_NBAND], fu_key_kept[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
 static void folio_scene(uint32_t t)
@@ -1584,6 +1637,7 @@ static void folio_scene(uint32_t t)
     case MOD_ARP: mod_arp(t); return;
     case MOD_LFO: mod_lfo(t); return;
     case MOD_FX: fx_scene(t); return;
+    case MOD_REVERB: rev_scene(t); return;
     case MOD_FOLD: mod_fold(t); return;
     case MOD_FILTER: filt_scene(t); return;
     case MOD_ORGAN: mod_organ(t); return;
@@ -1686,7 +1740,7 @@ static void draw_folio(const char *say)
     uint32_t half, t = fm1_ms;
     uint32_t seed = (uint32_t)sys.character * 97u + (uint32_t)ui_mod * 41u +
                     (uint32_t)CHARACTERS[sys.character % NCHAR].osc * 13u +
-                    (uint32_t)sys.fx_algo * 7u + (uint32_t)sys.filt_world * 3u;
+                    (uint32_t)sys.fx_algo * 7u + (uint32_t)sys.rev_algo * 11u + (uint32_t)sys.filt_world * 3u;
     for (half = 0; half < 2u; half++) {
         uint32_t i;
         cv_begin(240, half ? 116u : 124u, T_BG);

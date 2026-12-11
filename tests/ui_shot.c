@@ -186,6 +186,8 @@ int main(int argc, char **argv)
             sys.fold[0] = m == MOD_FOLD ? 60 : 0;   /* (FOLD: a buchla-like fold) */
             sys.filt_world = m == MOD_FILTER ? 1 : 0;   /* (FILTER: LIVING; ORGANISM: all three on) */
             sys.org[0] = sys.org[1] = sys.org[2] = m == MOD_ORGAN ? 90 : 0;
+            sys.rev_algo = m == MOD_REVERB ? REV_CATHEDRAL : REV_VESSEL;
+            sys.rev[0] = 96; sys.rev[1] = 82; sys.rev[2] = 112; sys.rev[3] = 56;
             sys.fold[1] = m == MOD_FOLD ? 50 : 30;
             synth_note_on(48, 100, ZONE_ALL);
             synth_note_on(64, 60, ZONE_ALL);
@@ -212,6 +214,22 @@ int main(int argc, char **argv)
                 shot(dir, name, 1);
             }
             sys.fx_algo = 0;
+        }
+        {   /* the second FX layer: every manuscript reverb */
+            uint32_t v;
+            ui_mod = MOD_REVERB;
+            sys.rev[0] = 110; sys.rev[1] = 82; sys.rev[2] = 112; sys.rev[3] = 56;
+            for (v = 0; v < NREV; v++) {
+                char name[40];
+                sys.rev_algo = (uint8_t)v;
+                synth_kill();
+                synth_note_on(57, 110, ZONE_ALL);
+                synth_note_on(64, 110, ZONE_ALL);
+                run_ms(500);
+                snprintf(name, sizeof name, "6%u_reverb_%s", v, REV_NAME[v]);
+                shot(dir, name, 1);
+            }
+            sys.rev_algo = REV_VESSEL;
         }
         {   /* the FILTER page: each world */
             uint32_t w;
@@ -242,14 +260,18 @@ int main(int argc, char **argv)
     edges = btn_bit(B_GLO);                      /* back to the folio */
     ui_input();
     sys.octave = 2; sys.bpm = 97; sys.coupling = 33;
+    sys.rev_algo = REV_ASCENSION; sys.rev[0] = 88; sys.rev[1] = 99; sys.rev[2] = 111; sys.rev[3] = 77;
     edges = btn_bit(B_SAVE);
     ui_input();
     {
         int8_t o = sys.octave;
         uint8_t c = sys.character, l0 = sys.lvl[0], b = sys.bpm, cp = sys.coupling;
+        uint8_t ra = sys.rev_algo, r0 = sys.rev[0], r1 = sys.rev[1], r2 = sys.rev[2], r3 = sys.rev[3];
         sys.octave = 0; sys.bpm = 120; sys.coupling = 0;
+        sys.rev_algo = REV_VESSEL; sys.rev[0] = sys.rev[1] = sys.rev[2] = sys.rev[3] = 0;
         settings_boot();
-        bad += !(sys.octave == o && sys.character == c && sys.lvl[0] == l0 && sys.bpm == b && sys.coupling == cp);
+        bad += !(sys.octave == o && sys.character == c && sys.lvl[0] == l0 && sys.bpm == b && sys.coupling == cp &&
+                 sys.rev_algo == ra && sys.rev[0] == r0 && sys.rev[1] == r1 && sys.rev[2] == r2 && sys.rev[3] == r3);
         printf("settings round trip %s\n", bad ? "FAIL" : "ok");
     }
     printf("nothing off the screen %s\n", off_screen ? "FAIL" : "ok");

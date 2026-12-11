@@ -374,6 +374,28 @@ is ongeveer even luid als het droge signaal.
 **Modulatie via MIDI**: CC 16–19 zijn de vier knoppen van de folio, CC 20–23 de vier FX-knoppen, CC 24 kiest de
 hybride. Modulatie vanuit de ADSR, LFO en SEQ naar de FX zit er nog niet in (zie hieronder).
 
+## REVERB: de tweede FX-laag (FX-knop, tweede druk)
+
+De FX-atlas blijft de eerste laag. Daar direct achter staat nu een zelfstandige reverb:
+**oscillators → filter → FX-atlas → REVERB → VCA/output**. Beide lagen kunnen tegelijk werken en hebben hun eigen
+keuze en vier knoppen. De reverb heeft geen OFF-algoritme: KNOB 1 op 0% is volledig dry en klinkt exact alsof de reverb uitstaat. De gekozen ruimte blijft geselecteerd, zodat je de reverb met één draai kunt openen. De bestaande FX-presets en hun instellingen blijven behouden.
+
+Druk op **FX** om de bestaande FX-pagina te openen. Druk nogmaals op **FX** om naar de reverbpagina te gaan; een
+derde druk keert terug naar de folio. SELECT kan ook door de volledige modulelijst bladeren. Op de reverbpagina
+kiest **ALGORITHM** de ruimte. KNOB 1 is **DRY/WET** (0% = volledig dry, 100% = volledig wet); KNOB 2 **SIZE**, KNOB 3 **DECAY** (of **SHIMMER** bij ASCENSION) en KNOB 4 **DAMPING**.
+
+| Wereld | Karakter | Beeld |
+| --- | --- | --- |
+| VESSEL | korte, warme, organische ruimte | drie apothekersvaten met bewegende vloeistof |
+| CATHEDRAL | lange, brede, diffuse staart | opeenvolgende gewelven en uitdijende reflecties |
+| SILVER PLATE | heldere, dichte resonantie | een aangeslagen plaat met concentrische modi |
+| ASCENSION | pitch-shiftende shimmer in de feedback | een spiraal van opstijgende harmonischen |
+
+De reverb gebruikt dezelfde Ensoniq DP/4-geïnspireerde bouwstenen als de FX-atlas: vier delaylijnen, Hadamard/FDN-diffusie,
+gedempte en gemoduleerde feedback en de bestaande pitch-shifter voor ASCENSION. Het is een eigen tweede signaaltrap
+met eigen geheugen; de eerste FX blijft dus actief en wordt niet vervangen. Dit is een eigen implementatie met
+Ensoniq-achtige architectuur, geen exacte DP/4-emulatie.
+
 ## Het scherm: de folio als levende tekening
 
 Sinds v0.1.7 is het scherm getekend zoals het manuscript: **perkament** als achtergrond (met vlekjes en een
@@ -416,6 +438,11 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.2.4** voegt de branches samen: beta/0.1.9, experiment/serge-cross-multiply, beta/0.2.3 en
+  experiment/voynich-reverb-layer (de tweede FX-laag REVERB, de de-click bij noot- en modelwissels, de FREEZE van
+  INFINITE GARDEN die vasthoudt, het opstartboek). Waar beide hetzelfde deden is de nieuwste keuze genomen: de
+  knoppen MIX-eerst (FX) en DRY-eerst / TYPE-laatst (FOLD) van beta/0.2.3, en zijn volume-afstemming van de modellen
+  (niet die van de reverb-branch erbovenop, anders klinken ze dubbel zo luid). Op de computer getest; niet op de FM-1.
 - **Nieuw in v0.1.8**: PRESETS met 128 samengestelde klanken (ook via MIDI program change), ALGORITHM kiest het model
   (op de FX-pagina de hybride, op de FILTER-pagina de wereld), het tempo op HOME + ALGORITHM, VCA LEVEL tot 4×. Op de
   computer getest: elke klank klinkt met een akkoord, geen klank zit aan de grens, twee cores gelijk. Alleen gemeten,

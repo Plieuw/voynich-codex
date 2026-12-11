@@ -209,6 +209,8 @@ typedef struct {
     uint32_t fph;                                /* filter.c: FORMANT's wandering */
     uint32_t serge_phase;                         /* shared Serge cross-multiplier orbit: all oscillator families */
     uint16_t pw;                                 /* filter.c: PIPE's write place */
+    int32_t last_out, xfade_from;                  /* de-click state at note/model boundaries */
+    uint8_t xfade_left;                            /* 32-sample transition from the previous output */
 } voice_t;
 static voice_t voice[NVOICE];
 static uint32_t voice_clock;
@@ -599,6 +601,8 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
     osc_t o;
     filt_t fi;
     if (v->model_id != blk.ch->osc) {          /* a live voice may outlast a folio change */
+        v->xfade_from = v->last_out;
+        v->xfade_left = 32u;
         model_clear(v);
         v->model_id = blk.ch->osc;
         model_strike(v);
@@ -651,6 +655,15 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
             e += blk.vca_curve >= 0 ? (e2 - e) * blk.vca_curve / 63 : (e - e2) * -blk.vca_curve / 64;
             a = ((((c * e) >> 15) * g) >> 7) * v->gate_g >> 15;
         }
+        /* A model reset, retrigger or voice steal must not step the DAC from an
+           unrelated old sample to a new oscillator value. Blend over 32 samples. */
+        if (v->xfade_left) {
+            uint32_t left = v->xfade_left;
+            a = (v->xfade_from * (int32_t)left + a * (int32_t)(32u - left)) / 32;   /* (32-bit: the FM-1 has no
+                                                  * 64-bit division; |a| < 2^16, so it fits) */
+            v->xfade_left--;
+        }
+        v->last_out = a;
         l[i] += (a * (32767 - pan)) >> 15;
         r[i] += (a * pan) >> 15;
     }
@@ -795,6 +808,11 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
     {
         voice_t *v = &voice[pick];
         uint32_t j;
+        /* Also cover an active voice stolen for a new note: fade from its last
+           emitted sample and restart the new note's envelope from silence. */
+        v->xfade_from = v->last_out;
+        v->xfade_left = 32u;
+        v->env = 0;
         if (v->stage == ST_OFF) {                /* (a voice taken over keeps its phases: no click) */
             v->cph = 0;
             v->gate_g = 0;
@@ -849,6 +867,7 @@ static void synth_all_off(void)
 }
 
 static void fx_reset(void);                      /* (fx.c, below) */
+static void rev_reset(void);                     /* (the second FX layer, fx.c) */
 static void synth_kill(void)                     /* silence at once: shared by boot and tests */
 {
     uint32_t k;
@@ -856,6 +875,12 @@ static void synth_kill(void)                     /* silence at once: shared by b
     for (k = 0; k < NVOICE; k++) {
         voice[k].stage = ST_OFF;
         voice[k].env = 0;
+        /* Test reset must also clear the de-click history: otherwise a
+           previous render leaks into the next seeded render and makes
+           one-core/two-core comparisons depend on test order. */
+        voice[k].last_out = 0;
+        voice[k].xfade_from = 0;
+        voice[k].xfade_left = 0;
         voice[k].ya = voice[k].yb = 0;
         voice[k].pluck = 0xFFFFFFFFu;
         for (j = 0; j < BODY_AP; j++)
@@ -875,6 +900,7 @@ static void synth_kill(void)                     /* silence at once: shared by b
     }
     lfo_rnd = 0x51A5u;
     fx_reset();
+    rev_reset();
     beat_count = 0;
 }
 
@@ -937,7 +963,8 @@ static void synth_render(int32_t *out, uint32_t n)
         xbus[i] = clamp((l[i] + r[i]) >> 2, -32767, 32767);
     xmod_advance();                              /* publish this block only after both cores have finished */
     filter_collective(l, r, n);                  /* (COLLECTIVE RESONANCE: the shared field, core 0) */
-    fx_block(l, r, n);                           /* the FX (core 0, after both cores' voices) */
+    fx_block(l, r, n);                           /* first layer: the FX atlas */
+    rev_block(l, r, n);                           /* second layer: reverb over the complete FX return */
     {
         int32_t lv = (int32_t)(sys.vca[0] & 127u), m;   /* VCA LEVEL: 100 is as it was; above it up to 4 x (v0.1.8) */
         m = sys.master_q12 * (lv <= 100 ? lv : 100 + (lv - 100) * 300 / 27) / 100;

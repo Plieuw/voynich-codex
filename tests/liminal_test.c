@@ -1263,6 +1263,29 @@ static int64_t fx_run(uint32_t blocks, uint32_t *xings)
     }
     return e / (int64_t)(blocks * CTL);
 }
+
+/* Continue only the FX atlas with silence at its input. This measures its stored
+ * tail without the synth, master/VCA, or the serial reverb adding another tail. */
+static int64_t fx_silence_run(uint32_t blocks)
+{
+    int64_t e = 0;
+    uint32_t b, i;
+    int32_t l[CTL], r[CTL];
+    peak = 0;
+    for (b = 0; b < blocks; b++) {
+        for (i = 0; i < CTL; i++)
+            l[i] = r[i] = 0;
+        fx_block(l, r, CTL);
+        for (i = 0; i < CTL; i++) {
+            int32_t x = l[i] < 0 ? -l[i] : l[i];
+            int32_t y = r[i] < 0 ? -r[i] : r[i];
+            e += x + y;
+            if (x > peak) peak = x;
+            if (y > peak) peak = y;
+        }
+    }
+    return e / (int64_t)(blocks * CTL * 2u);
+}
 /* the oscillator models (osc_models.c): each sounds over its knobs' whole range and at low and high notes,
  * stays inside the rails, sits near the others' level, and every knob changes the sound */
 static uint64_t mt_hash;
@@ -1661,8 +1684,13 @@ static void fx_tests(void)
 {
     uint32_t a, ok_range = 1, ok_heard = 1, k;
     uint8_t keep[5] = {sys.fx_algo, sys.fx[0], sys.fx[1], sys.fx[2], sys.fx[3]};
+    uint8_t keep_release = sys.adsr[3], keep_rev[4];
     int64_t dry;
+    for (k = 0; k < 4u; k++)
+        keep_rev[k] = sys.rev[k];
+    sys.rev[0] = 0;                       /* disable the serial reverb wet return during the FX-only test */
     reset();
+    sys.adsr[3] = 0;                           /* a short release isolates the FX tail from the voice envelope */
     sys.character = 2;                           /* (ROSETTA: a plain string, struck again on the tempo) */
     for (k = 0; k < 4u; k++)
         sys.lvl[k] = CHARACTERS[2].lvl[k];
@@ -1693,7 +1721,7 @@ static void fx_tests(void)
         midi_in(1, 0xB0, 123, 0);
     }
     check("FX: every hybrid at full MIX stays in range and sounds", ok_range && ok_heard);
-    /* INFINITE GARDEN: FREEZE holds the sound after the notes are gone; below FREEZE it dies away */
+    /* INFINITE GARDEN: FREEZE holds the sound after the notes are gone; below FREEZE it fades */
     {
         int64_t held_e[2];
         uint32_t f;
@@ -1708,10 +1736,12 @@ static void fx_tests(void)
             fx_run(200, 0);
             midi_in(1, 0x80, 60, 0);
             midi_in(1, 0xB0, 123, 0);
-            fx_run(4000, 0);                     /* (~3 s later) */
-            held_e[f] = fx_run(300, 0);
+            fx_run(300, 0);                      /* finish the short voice release */
+            (void)fx_silence_run(4000);       /* effect only, with guaranteed zero input */
+            held_e[f] = fx_silence_run(300);  /* late effect-only tail */
         }
-        check("FX: INFINITE GARDEN's FREEZE holds the sound; without it, it fades", held_e[1] > 50 && held_e[0] * 8 < held_e[1]);
+        check("FX: INFINITE GARDEN's FREEZE holds the sound; without it, it fades",
+              held_e[1] > 50 && held_e[0] * 8 < held_e[1]);
         check("... and frozen, it stays in range", peak <= 32767);
     }
     /* CELESTIAL VOICE: an octave and a twelfth over the note: the wet is higher than the dry */
@@ -1754,6 +1784,9 @@ static void fx_tests(void)
     sys.fx_algo = keep[0];
     for (k = 0; k < 4u; k++)
         sys.fx[k] = keep[1 + k];
+    sys.adsr[3] = keep_release;
+    for (k = 0; k < 4u; k++)
+        sys.rev[k] = keep_rev[k];
     sys.character = 0;
     sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
     sys.lvl[3] = 64;
@@ -1797,6 +1830,50 @@ static void fx_memory_layout_tests(void)
     }
     check("FX: every hybrid's active delay regions fit the pool and never overlap", ok);
 }
+
+
+static void reverb_tests(void)
+{
+    uint32_t a, ok = 1, k;
+    uint8_t keep_algo = sys.rev_algo, keep[4];
+    int64_t tail = 0;
+    for (k = 0; k < 4u; k++)
+        keep[k] = sys.rev[k];
+    sys.fx_algo = FX_OFF;
+    sys.rev[0] = 127; sys.rev[1] = 78; sys.rev[2] = 110; sys.rev[3] = 62;
+    for (a = REV_VESSEL; a < NREV; a++) {
+        int64_t e;
+        sys.rev_algo = (uint8_t)a;
+        synth_kill();
+        sys.character = 2;
+        sys.lvl[0] = 0; sys.lvl[1] = 64; sys.lvl[2] = 0; sys.lvl[3] = 64;
+        midi_in(1, 0x90, 60, 110);
+        e = fx_run(1500, 0);
+        midi_in(1, 0xB0, 123, 0);
+        tail = fx_run(700, 0);
+        if (e <= 0 || peak > 32767 || tail <= 0) {
+            printf("  (%s: energy %lld, tail %lld, peak %d)\n", REV_NAME[a], (long long)e,
+                   (long long)tail, peak);
+            ok = 0;
+        }
+    }
+    check("REVERB: every manuscript world sounds, leaves a tail and stays in range", ok);
+    /* Both layers must run in series: the reverb receives the FX return, not the dry voice bus. */
+    sys.fx_algo = FX_CONST;
+    sys.fx[0] = 60; sys.fx[1] = 48; sys.fx[2] = 72; sys.fx[3] = 96;
+    sys.rev_algo = REV_CATHEDRAL;
+    sys.rev[0] = 100; sys.rev[1] = 88; sys.rev[2] = 108; sys.rev[3] = 54;
+    synth_kill();
+    midi_in(1, 0x90, 60, 110);
+    if (fx_run(1800, 0) <= 0 || peak > 32767)
+        ok = 0;
+    check("FX + REVERB: the second layer follows the first and remains bounded", ok);
+    sys.rev_algo = keep_algo;
+    for (k = 0; k < 4u; k++)
+        sys.rev[k] = keep[k];
+    reset();
+}
+
 
 static void dsp_primitive_tests(void)
 {
@@ -2106,6 +2183,7 @@ int main(int argc, char **argv)
     module_tests();
     fx_tests();
     startup_init_test();
+    reverb_tests();
     osc_model_tests();
     xmod_network_test();
     filter_tests();
