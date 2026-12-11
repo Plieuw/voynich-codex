@@ -1646,7 +1646,7 @@ static void fx_tests(void)
     int64_t dry;
     for (k = 0; k < 4u; k++)
         keep_rev[k] = sys.rev[k];
-    sys.rev_algo = REV_OFF;
+    sys.rev[0] = 0;                       /* disable the serial reverb wet return during the FX-only test */
     reset();
     sys.adsr[3] = 0;                           /* a short release isolates the FX tail from the voice envelope */
     sys.character = 2;                           /* (ROSETTA: a plain string, struck again on the tempo) */
