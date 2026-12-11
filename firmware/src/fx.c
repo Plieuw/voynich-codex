@@ -261,6 +261,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     mix = (int32_t)((int64_t)fx.p[3] * fx.fade >> 15);
     for (i = 0; i < n; i++) {
         int32_t xl = l[i] >> 1, xr = r[i] >> 1, x = (xl + xr) >> 1, wl = 0, wr = 0;
+        e[7] += x < 0 ? -x : x;              /* diagnostic: input energy into this FX layer */
         switch (fx.algo) {
         case FX_CONST: {                         /* TIME: four taps on the tempo, turning round the stereo field */
             uint32_t step = (uint32_t)(60u * 44118u / (uint32_t)clamp(sys.bpm, 40, 240)) >> (3u - (uint32_t)(P0 * 3 >> 15));   /* (1/32 .. 1/4) */
