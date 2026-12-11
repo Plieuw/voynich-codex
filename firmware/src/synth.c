@@ -233,6 +233,8 @@ static struct {
     int32_t herb_slot;                           /* HERBARIUM: which of herb_mem sounds now (-1: none yet; the screen) */
     int32_t heart;                               /* BALNEA: the heart now (lub-dub on the beat), 0..32767 */
     uint32_t round;                              /* BALNEA: the meridian's round (a turn every four beats) */
+    uint32_t slope_dest;                         /* SLOPE: where it goes (SL_*), and how far now, in knob units Q8 */
+    int32_t slope_q8;
 } blk;
 static uint32_t synth_beat;                      /* the beat's phase (2^32 a beat): RHYTHM's grid */
 static uint8_t synth_max = NVOICE;               /* the CPU guard (audio.c): voices allowed now, 4..NVOICE */
@@ -343,6 +345,20 @@ static uint32_t rosetta_pos(int32_t lvl) { return 1u + (uint32_t)clamp(lvl, 0, 1
 
 #include "dsp_prim.h"                            /* (the shared small functions: phases, folds, Chebyshev) */
 #include "osc_models.c"                          /* (the seventeen models of 7 Dec) */
+/* the SLOPE's places and its knob readers (the rest of it: before synth_settle) */
+enum { SL_FILT_A, SL_FILT_B, SL_FX_A, SL_FX_B, SL_FX_C, SL_FX_MIX, SL_FOLD, SL_ORGAN, NSL };
+enum { SLOPE_GATE, SLOPE_TRIG, SLOPE_CYCLE, SLOPE_FOLLOW, NSLOPE };
+static const char *const SLOPE_DEST_NAME[NSL] = {"FILTER A", "FILTER B", "FX A", "FX B", "FX C", "FX MIX", "FOLD DRIVE",
+                                                 "ORGANISM"};
+static const char *const SLOPE_ALGO_NAME[NSLOPE] = {"SLOPE GATE", "SLOPE TRIGGER", "SLOPE CYCLE", "SLOPE FOLLOW"};
+static int32_t slope_knob_q8(uint32_t knob, uint32_t dest)   /* a knob as the SLOPE moves it, 0 .. 127 << 8 */
+{
+    int32_t v = (int32_t)(knob & 127u) << 8;
+    if (blk.slope_dest == dest)
+        v += blk.slope_q8;
+    return clamp(v, 0, 127 << 8);
+}
+static int32_t slope_knob(uint32_t knob, uint32_t dest) { return (slope_knob_q8(knob, dest) + 128) >> 8; }
 #include "filter.c"                              /* (the filter's five worlds and the ORGANISM, 8 Dec) */
 
 static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint32_t *steps)
@@ -729,6 +745,55 @@ static void lfo_advance(uint32_t n)              /* (core 0, after the block) */
     }
 }
 
+/* the SLOPE (v0.3.0, the user's wish 11 Dec): a second envelope after Serge's slope generators, a rise and a fall,
+ * sent to one place the knobs of the other modules cannot reach while they play: the filter's first two knobs, the
+ * FX's three and its MIX, the FOLD's drive, the ORGANISM's feedback. ALGORITHM: GATE (up while a key is held, down
+ * after: AR), TRIGGER (a note starts a whole rise and fall: AD), CYCLE (rising and falling on its own: a slow
+ * oscillator), FOLLOW (it slews toward the last note's pitch: the keyboard, glided). RISE and FALL ~1 ms .. ~7 s;
+ * DEPTH: 64 none, under it down, over it up (a whole knob each way); DEST: one of eight. It moves once a block on
+ * core 0 (slope_advance, after the block); synth_settle hands the offset to both cores in blk. Readers take their
+ * knob through slope_knob_q8 */
+static int32_t slope_v;                          /* now, 0..32767 */
+static uint8_t slope_up;                         /* TRIGGER, CYCLE: rising */
+static uint32_t slope_trig, slope_seen;          /* note ons counted (synth_note_on); those the SLOPE has seen */
+static uint8_t slope_note = 60;                  /* the last note played (FOLLOW) */
+static int32_t slope_step(uint32_t knob, uint32_t n)   /* full scale per block: ~1 ms .. ~7 s, exponential */
+{
+    uint32_t k = knob & 127u, len = 44u << (k / 10u);
+    len += len * (k % 10u) / 10u;
+    return (int32_t)clamp((int32_t)(32767u * n / len), 1, 32767);
+}
+static void slope_advance(uint32_t n)            /* (core 0, after the block) */
+{
+    uint32_t k, gate = 0, trig = slope_trig != slope_seen;
+    int32_t up = slope_step(sys.slope[0], n), dn = slope_step(sys.slope[1], n), target;
+    slope_seen = slope_trig;
+    for (k = 0; k < NVOICE; k++)
+        gate |= voice[k].stage != ST_OFF && voice[k].stage != ST_REL;
+    switch (sys.slope_algo % NSLOPE) {
+    case SLOPE_GATE:
+        target = gate ? 32767 : 0;
+        break;
+    case SLOPE_TRIG:
+        if (trig)
+            slope_up = 1;
+        if (slope_up && slope_v >= 32767)
+            slope_up = 0;
+        target = slope_up ? 32767 : 0;
+        break;
+    case SLOPE_CYCLE:
+        if (slope_v >= 32767) slope_up = 0;
+        else if (slope_v <= 0) slope_up = 1;
+        target = slope_up ? 32767 : 0;
+        break;
+    default:                                     /* FOLLOW: two octaves under C4 .. two over, as 0 .. 1 */
+        target = clamp(((int32_t)slope_note - 36) * 32767 / 48, 0, 32767);
+        break;
+    }
+    slope_v = slope_v < target ? (slope_v + up > target ? target : slope_v + up)
+                               : (slope_v - dn < target ? target : slope_v - dn);
+}
+
 /* the block's shared values from the knobs (core 0, before the split); also at a note on */
 static void synth_settle(void)
 {
@@ -748,9 +813,11 @@ static void synth_settle(void)
     blk.vca_curve = (int32_t)(sys.vca[1] & 127u) - 64;
     blk.vca_velo = sys.vca[2] & 127u;
     pr_zero = (int32_t)(sys.master_q12 >> 15);   /* (always 0: dsp_prim.h PR_OPAQUE) */
+    blk.slope_dest = (sys.slope[3] & 127u) * NSL / 128u;   /* SLOPE: DEPTH 64 none, a whole knob each way */
+    blk.slope_q8 = slope_v * (((int32_t)(sys.slope[2] & 127u) - 64) * 512) / 32768;   /* (32 bits: |x| < 2^30) */
     blk.filt_world = sys.filt_world < NFW ? sys.filt_world : 0u;
     blk.fold_type = (sys.fold[3] & 127u) * 10u / 128u;   /* ten folds, no OFF slot */
-    blk.fold_g = 256 + (int32_t)(sys.fold[1] & 127u) * 28;   /* DRIVE: 1 .. ~15 x */
+    blk.fold_g = 256 + slope_knob_q8(sys.fold[1], SL_FOLD) * 28 / 256;   /* DRIVE: 1 .. ~15 x */
     blk.fold_bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
     blk.fold_mix = (int32_t)(sys.fold[0] & 127u) * 258;
     lfo_settle();
@@ -785,6 +852,8 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
 {
     uint32_t k, pick = NVOICE, oldest = 0xFFFFFFFFu;
     note &= 127u;
+    slope_trig++;                                /* (the SLOPE's TRIGGER; FOLLOW's note) */
+    slope_note = (uint8_t)note;
     synth_settle();
     for (k = 0; k < NVOICE; k++)                 /* the same note again: its voice (never two of one note) */
         if (voice[k].stage != ST_OFF && voice[k].note == note) {
@@ -904,6 +973,7 @@ static void synth_kill(void)                     /* silence at once: shared by b
     lfo_rnd = 0x51A5u;
     fx_reset();
     rev_reset();
+    slope_v = 0; slope_up = 0; slope_trig = slope_seen = 0; slope_note = 60;   /* (the SLOPE: from rest) */
     beat_count = 0;
 }
 
@@ -996,4 +1066,5 @@ static void synth_render(int32_t *out, uint32_t n)
         beat_count += synth_beat < was;          /* (a beat passed: HERBARIUM's steps, BALNEA's meridian count them) */
     }
     lfo_advance(n);
+    slope_advance(n);
 }

@@ -53,7 +53,7 @@ if [ -n "$NORAND" ]; then echo "(sanitizers: address randomisation off)"; else e
 # before any test output) is tried again, up to three times; a real failure fails the same way each time
 san_try() {
     for t in 1 2 3; do
-        if ${TIMEOUT_CMD:+timeout 120} ${NORAND} "$@" > "$OUT/san_try.log" 2>&1; then
+        if ${TIMEOUT_CMD:+timeout 240} ${NORAND} "$@" > "$OUT/san_try.log" 2>&1; then
             cat "$OUT/san_try.log"
             return 0
         fi

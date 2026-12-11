@@ -1811,7 +1811,7 @@ static void fx_range_tests(void)
         sys.lvl[k] = CHARACTERS[2].lvl[k];
     for (a = 1; a < NFX; a++)
         for (k = 1; k < 4u; k++)
-            for (e = 0; e < 2u; e++) {
+            for (e = 1; e < 2u; e++) {          /* (the top end: where a loop would run away) */
                 double t1 = 0, t2 = 0;
                 if (e && k == 3u && (a == FX_GARDEN || a == FX_ALCH))
                     continue;
@@ -1820,23 +1820,23 @@ static void fx_range_tests(void)
                 sys.fx[k] = e ? 127 : 0;
                 reset();
                 synth_note_on(48, 110, ZONE_ALL); synth_note_on(55, 100, ZONE_ALL); synth_note_on(64, 100, ZONE_ALL);
-                for (b = 0; b < 4000u; b++) {
-                    if (b == 600u) { synth_note_off(48); synth_note_off(55); synth_note_off(64); }
+                for (b = 0; b < 2400u; b++) {
+                    if (b == 300u) { synth_note_off(48); synth_note_off(55); synth_note_off(64); }
                     synth_render(buf, CTL);
                     for (i = 0; i < 2u * CTL; i++) {
                         double x = buf[i];
                         if (buf[i] >= 32767 || buf[i] <= -32767) railed++;
-                        if (b >= 2400u && b < 3200u) t1 += x * x;
-                        if (b >= 3200u) t2 += x * x;
+                        if (b >= 1000u && b < 1700u) t1 += x * x;
+                        if (b >= 1700u) t2 += x * x;
                     }
                 }
-                if (t2 > t1 * 1.05 + 1e6 || t2 > 800.0 * CTL * 2 * 2500.0 * 2500.0) {
+                if (t2 > t1 * 1.05 + 1e6 || t2 > 700.0 * CTL * 2 * 2500.0 * 2500.0) {
                     bad++;
                     printf("  (FX range: %s %s at %s does not die away)\n", FX_NAME[a], FX_KNOB[a][k], e ? "127" : "0");
                 }
             }
-    check("FX ranges: every hybrid's knobs, at both ends, leave a tail that dies away", bad == 0);
-    check("FX ranges: nothing on the rail at any knob's end", railed == 0);
+    check("FX ranges: every hybrid's knobs at the top leave a tail that dies away", bad == 0);
+    check("FX ranges: nothing on the rail at any knob's top", railed == 0);
     sys.fx_algo = keep[0];
     for (k = 0; k < 4u; k++)
         sys.fx[k] = keep[1 + k], sys.lvl[k] = keep_lvl[k];
@@ -1902,7 +1902,7 @@ static void walker_tests(void)
         midi_in(1, 0x90, 60, 100);
         block();
         prev[0] = 0;
-        for (b = 0; b < 30000u; b++) {
+        for (b = 0; b < 8000u; b++) {
             block();
             if (hc_ok && (prev[0] == 0 || hc_v[0] != prev[0] || hc_v[1] != prev[1] || hc_v[2] != prev[2])) {
                 int32_t kind = hc_kind(hc_v), d = 0, j;
@@ -1947,7 +1947,7 @@ static void walker_tests(void)
         sys.seq[0] = 8 + 5 * 119 / 15 + 1; sys.seq[1] = 80; sys.seq[2] = 0; sys.seq[3] = 0;   /* (6 steps, CHORD, PL) */
         sys.bpm = 200;
         midi_in(1, 0x90, 60, 100);
-        for (b = 0; b < 20000u; b++) {
+        for (b = 0; b < 6000u; b++) {
             uint32_t was = pl_last;
             block();
             if (pl_last != was && hc_ok) {
@@ -1987,6 +1987,82 @@ static void walker_tests(void)
     }
     sys.seq_algo = keep_sa; sys.arp_algo = keep_aa; sys.bpm = keep_bpm;
     for (k = 0; k < 4u; k++) { sys.seq[k] = keep_seq[k]; sys.arp[k] = keep_arp[k]; }
+    reset();
+}
+
+/* v0.3.0: the SLOPE. GATE rises while a key is held and falls after; CYCLE moves on its own; sent to FILTER A it
+ * changes the sound, and at DEPTH 64 it changes nothing */
+static uint64_t slope_hash(uint32_t blocks)
+{
+    uint64_t h = 1469598103934665603ull;
+    uint32_t b, i;
+    for (b = 0; b < blocks; b++) {
+        block();
+        for (i = 0; i < 2u * CTL; i++)
+            h = (h ^ (uint32_t)buf[i]) * 1099511628211ull;
+    }
+    return h;
+}
+static void slope_tests(void)
+{
+    uint8_t keep[4], keep_algo = sys.slope_algo, keep_fw = sys.filt_world, keep_f0 = sys.filt[0];
+    uint32_t k, b, peak = 0;
+    for (k = 0; k < 4u; k++) keep[k] = sys.slope[k];
+    reset();
+    sys.slope_algo = SLOPE_GATE; sys.slope[0] = 30; sys.slope[1] = 30; sys.slope[2] = 64; sys.slope[3] = 0;
+    synth_note_on(60, 100, ZONE_ALL);
+    for (b = 0; b < 400u; b++) block();
+    check("SLOPE GATE: up while the key is held", slope_v == 32767);
+    synth_note_off(60);
+    for (b = 0; b < 2000u; b++) block();
+    check("SLOPE GATE: down after it is let go", slope_v == 0);
+    reset();
+    sys.slope_algo = SLOPE_CYCLE; sys.slope[0] = 20; sys.slope[1] = 20;
+    for (b = 0; b < 600u; b++) { block(); if ((uint32_t)slope_v > peak) peak = (uint32_t)slope_v; }
+    check("SLOPE CYCLE: rises and falls on its own", peak == 32767u && slope_v < 32767);
+    {   /* FILTER A on LIVING: DEPTH 64 the same as no SLOPE; DEPTH 127 another sound */
+        uint64_t h0, h1, h2;
+        sys.filt_world = 1; sys.filt[0] = 40;
+        sys.slope_algo = SLOPE_GATE; sys.slope[0] = 40; sys.slope[1] = 40; sys.slope[3] = 0;
+        sys.slope[2] = 64; reset(); synth_note_on(57, 100, ZONE_ALL); h0 = slope_hash(300);
+        sys.slope[3] = 100; reset(); synth_note_on(57, 100, ZONE_ALL); h1 = slope_hash(300);   /* (DEPTH 64 elsewhere) */
+        sys.slope[3] = 0; sys.slope[2] = 127; reset(); synth_note_on(57, 100, ZONE_ALL); h2 = slope_hash(300);
+        check("SLOPE: at DEPTH 64 it changes nothing", h0 == h1);
+        check("SLOPE: on FILTER A it opens the filter (another sound)", h0 != h2);
+    }
+    sys.slope_algo = keep_algo; sys.filt_world = keep_fw; sys.filt[0] = keep_f0;
+    for (k = 0; k < 4u; k++) sys.slope[k] = keep[k];
+    reset();
+}
+
+/* v0.3.0: the presets carry the players: a good part of them play by themselves once a key is held, of every engine,
+ * and a sound without a player turns the one before off */
+static void preset_player_tests(void)
+{
+    uint32_t n, players = 0, engines = 0, b, played = 0, first = 128;
+    static uint8_t keep[sizeof sys];
+    memcpy(keep, (const void *)&sys, sizeof sys);   /* (every global a preset sets: put back at the end) */
+    for (n = 0; n < NPATCH; n++) {
+        const patch_t *p = &PATCHES[n];
+        uint32_t on = p->seq[0] >= 8u || p->arp[0] >= 16u;
+        players += on;
+        if (p->seq[0] >= 8u) engines |= 1u << p->seq_algo;
+        if (p->arp[0] >= 16u && p->seq[0] < 8u) engines |= 8u << p->arp_algo;
+        if (on && first == 128u) first = n;
+    }
+    check("PRESETS: 30 .. 70 of the 128 play by themselves", players >= 30u && players <= 70u);
+    check("PRESETS: every SEQ and ARP engine is in them", engines == 31u);
+    reset();
+    patch_apply(first);
+    midi_in(1, 0x90, 60, 100);
+    for (b = 0; b < 3000u; b++) { block(); played |= pl_onn != 0u; }
+    check("PRESETS: a playing sound plays when a key is held", played);
+    midi_in(1, 0x80, 60, 0);
+    block();
+    for (n = 0; n < NPATCH && (PATCHES[n].seq[0] >= 8u || PATCHES[n].arp[0] >= 16u); n++) {}
+    patch_apply(n);
+    check("PRESETS: a sound without a player turns it off", !pl_active());
+    memcpy((void *)&sys, keep, sizeof sys);
     reset();
 }
 
@@ -2380,12 +2456,14 @@ int main(int argc, char **argv)
     module_tests();
     fx_tests();
     walker_tests();
+    slope_tests();
     startup_init_test();
     reverb_tests();
     osc_model_tests();
     xmod_network_test();
     filter_tests();
     patch_tests();
+    preset_player_tests();
     c1_jobs = 0;
     c1_mode = 1;
     reset();

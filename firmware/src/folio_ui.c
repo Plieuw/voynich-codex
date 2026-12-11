@@ -1049,6 +1049,80 @@ static void mod_dual(uint32_t t)
     fu_ellipse(cx, cy, 12 << 4, 12 << 4, 16, T_ACCENT);
 }
 
+/* SLOPE (v0.3.0), after the hills and pipes of the bathing pages: a hill drawn as RISE and FALL make it (the longer
+ * the time, the gentler and wider the side), as high as DEPTH sends it (under 64 it is a basin, the hill upside
+ * down). A figure climbs it where the SLOPE is now; from the summit a pipe runs to the vessel at the right, which is
+ * where it goes (DEST: eight vessels, the one fed full of water). CYCLE: a ring over the hill; FOLLOW: a stair (the
+ * keyboard) under it; TRIGGER: a single spark at the foot */
+#define SL_SM(k) (48 * (k) * (k) - 2 * (k) * (k) * (k))   /* (a smooth hill: 0 .. 4096 over 0 .. 16) */
+static void mod_slope(uint32_t t)
+{
+    int32_t rise = sys.slope[0], fall = sys.slope[1], depth = (int32_t)sys.slope[2] - 64, dest = sys.slope[3] * NSL / 128;
+    int32_t base = 150, h = depth * 90 / 64, wl = 14 + rise * 66 / 127, wr = 14 + fall * 66 / 127, top = 100, k;
+    int32_t x0 = top - wl, x1 = top + wr, v = slope_v, px, py, j;
+    uint32_t algo = sys.slope_algo % NSLOPE;
+    if (h > -6 && h < 6) h = h < 0 ? -6 : 6;     /* (a little hill even at none: the drawing keeps its shape) */
+    fu_line(6 << 4, base << 4, 172 << 4, base << 4, T_MID);   /* the ground */
+    for (k = 0; k < 16; k++) {                   /* the hill it could be (DEPTH at its end): faint */
+        int32_t hg = h < 0 ? -90 : 90, a0 = x0 + wl * k / 16, a1 = x0 + wl * (k + 1) / 16, b0 = x1 - wr * k / 16,
+                b1 = x1 - wr * (k + 1) / 16, y0 = base - hg * SL_SM(k) / 4096, y1 = base - hg * SL_SM(k + 1) / 4096;
+        if (k & 1)
+            continue;
+        fu_line(a0 << 4, y0 << 4, a1 << 4, y1 << 4, T_TINT);
+        fu_line(b0 << 4, y0 << 4, b1 << 4, y1 << 4, T_TINT);
+    }
+    for (k = 0; k < 16; k++) {                   /* the two sides, curved like the pages' hills */
+        int32_t a0 = x0 + wl * k / 16, a1 = x0 + wl * (k + 1) / 16, b0 = x1 - wr * k / 16, b1 = x1 - wr * (k + 1) / 16;
+        int32_t y0 = base - h * SL_SM(k) / 4096, y1 = base - h * SL_SM(k + 1) / 4096;
+        fu_line(a0 << 4, y0 << 4, a1 << 4, y1 << 4, T_THEME);
+        fu_line(b0 << 4, y0 << 4, b1 << 4, y1 << 4, T_THEME);
+        if (k & 1) {                             /* hatching on the hill, as the ink shades it */
+            fu_line(a1 << 4, y1 << 4, a1 << 4, (base - (base - y1) / 3) << 4, T_TINT);
+            fu_line(b1 << 4, y1 << 4, b1 << 4, (base - (base - y1) / 3) << 4, T_TINT);
+        }
+    }
+    {   /* the figure: where the SLOPE is now, on the rising side while it rises */
+        int32_t f = v * 16 / 32767, side = slope_up || algo == SLOPE_GATE ? 0 : 1;
+        if (algo == SLOPE_GATE) {                /* (GATE: up the left while held, down the right after) */
+            uint32_t g = 0;
+            for (j = 0; j < (int32_t)NVOICE; j++)
+                g |= voice[j].stage != ST_OFF && voice[j].stage != ST_REL;
+            side = !g;
+        }
+        px = side ? x1 - wr * f / 16 : x0 + wl * f / 16;
+        py = base - h * SL_SM(f) / 4096;
+        fu_figure(px << 4, (py - (h >= 0 ? 0 : -14)) << 4, 8, side ? -12 : 12, T_ACCENT);
+    }
+    {   /* the pipe from the summit to the vessels at the right */
+        int32_t sy = base - h, vy = 26 + dest * 24;
+        fu_line(top << 4, sy << 4, 184 << 4, sy << 4, T_THEME);
+        fu_line(184 << 4, sy << 4, 184 << 4, vy << 4, T_THEME);
+        fu_line(184 << 4, vy << 4, 200 << 4, vy << 4, T_THEME);
+        for (k = 0; k < NSL; k++) {              /* the eight vessels, the one fed holding water */
+            int32_t cy = 26 + k * 24;
+            fu_ellipse(212 << 4, cy << 4, 10 << 4, 8 << 4, 14, k == dest ? T_ACCENT : T_MID);
+            if (k == dest) {
+                int32_t lev = v * 12 / 32767;
+                fu_wash(212, cy + 4 - lev / 2, 8, lev / 2 + 1, fu_water_wash());
+            }
+            fu_glyph(206, cy - 3, (uint32_t)k, k == dest ? T_TEXT : T_DIM);
+        }
+    }
+    if (algo == SLOPE_CYCLE)                     /* CYCLE: a ring over the hill, turning */
+        for (k = 0; k < 8; k++) {
+            uint32_t a = (uint32_t)k * 0x20000000u + t * 50000u;
+            fu_dot(top + (fu_cos(a, 20 << 4) >> 4), base - h - 26 + (fu_sin(a, 8 << 4) >> 4), 1, T_ACCENT);
+        }
+    else if (algo == SLOPE_FOLLOW)               /* FOLLOW: a stair under the ground, the keys, the last one lit */
+        for (k = 0; k < 12; k++)
+            fu_rect(20 + k * 12, 170 + (k % 2) * 4, 10, 18 - (k % 2) * 4, k == slope_note % 12 ? T_ACCENT : T_TINT);
+    else if (algo == SLOPE_TRIG)                 /* TRIGGER: a spark at the foot */
+        for (k = 0; k < 6; k++) {
+            uint32_t a = (uint32_t)k * 0x2AAAAAAAu + t * 20000u;
+            fu_line(x0 << 4, base << 4, (x0 << 4) + fu_cos(a, 8 << 4), (base << 4) + fu_sin(a, 8 << 4), T_ACCENT);
+        }
+}
+
 /* SEQ, after the recipe pages (f103r - f116r): lines of script, a star in the margin of each: the steps. The star
  * sounding now lit, red marks for the accents (two: a ratchet), a rest a faint star; the script after it the step's
  * interval; VARIATION rewrites it as it plays */
@@ -1666,6 +1740,7 @@ static uint32_t fu_source_folio(void)
     }
     if (ui_mod == MOD_ORGAN) return 94u;
     if (ui_mod == MOD_REVERB) return sys.rev_algo == REV_ASCENSION || sys.rev_algo == REV_CATHEDRAL ? 85u : 88u;
+    if (ui_mod == MOD_SLOPE) return 80u;
     if (ui_mod == MOD_FX) {
         static const uint8_t FX_FOLIO[NFX] = {
             71,68,85,84,86,84,107,86,79,57,68,68,85,79,84,49,85,69,84
@@ -1823,6 +1898,7 @@ static void folio_scene(uint32_t t)
     case MOD_LFO: mod_lfo(t); return;
     case MOD_FX: fx_scene(t); return;
     case MOD_REVERB: rev_scene(t); return;
+    case MOD_SLOPE: mod_slope(t); return;
     case MOD_FOLD: mod_fold(t); return;
     case MOD_FILTER: filt_scene(t); return;
     case MOD_ORGAN: mod_organ(t); return;
@@ -1875,6 +1951,7 @@ static uint32_t fu_page_layout(void)
     switch (ui_mod) {
     case MOD_ADSR: case MOD_VCA: case MOD_FOLD: case MOD_ORGAN: return LAY_HERBAL_L + side;
     case MOD_SEQ: return sys.seq_algo != SEQ_CODEX ? LAY_ROUND : LAY_BATH;   /* (the walkers: roundels) */
+    case MOD_SLOPE: return LAY_BATH;
     case MOD_FILTER: return LAY_BATH;
     case MOD_OSC: break;
     default: return LAY_ROUND;                   /* ARP LFO FX REVERB */
@@ -1956,6 +2033,7 @@ static const char *fu_module_rubric(void)
     if (ui_mod == MOD_FILTER) return FW_NAME[sys.filt_world % NFW];
     if (ui_mod == MOD_SEQ && sys.seq_algo) return SEQ_ALGO_NAME[sys.seq_algo % NSEQ];
     if (ui_mod == MOD_ARP && sys.arp_algo) return ARP_ALGO_NAME[sys.arp_algo % NARP];
+    if (ui_mod == MOD_SLOPE) return SLOPE_ALGO_NAME[sys.slope_algo % NSLOPE];
     if (ui_mod == MOD_OSC) return 0;
     return MOD_NAME[ui_mod % NMOD];
 }

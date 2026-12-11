@@ -52,9 +52,16 @@ lines) gets them back. Before anything goes onto an FM-1:
   FW_KNOB), never a number. HERBARIUM: REACH WIND SEQ DEPTH STEP RATE; ASTRA: + SERIES SUB; ROSETTA: + DECAY.
 - PRESETS (the user, 8 Dec; v0.1.8): 128 composed sounds, `patches.c` / `patches.h` (written by tools/gen_patches.py:
   eight books of 16, fixed seed; levelled with `--levels` from tests/patch_levels.c, target ~1800 mean |x|; VCA LEVEL
-  above 100 boosts up to 4 x). A sound sets model, knobs, ADSR, VCA, LFO, FOLD, filter, ORGANISM, FX; not ARP, SEQ,
-  tempo, octave. MIDI program change the same. ALGORITHM: the model (FX page: the hybrid; FILTER page: the world);
-  HOME + ALGORITHM: the tempo. Tests: patch_tests().
+  above 100 boosts up to 4 x). A sound sets model, knobs, ADSR, VCA, LFO, FOLD, filter, ORGANISM, FX; since v0.3.0
+  (the user, 11 Dec) also the reverb layer, the SLOPE and the players (SEQ, ARP, their engines): 49 play by
+  themselves. Not tempo, octave. patch_levels measures at VCA 100 (two passes: generate, measure, generate
+  --levels). MIDI program change the same. ALGORITHM: the model (FX page: the hybrid; FILTER page: the world;
+  SEQ, ARP, SLOPE pages: their engine); HOME + ALGORITHM: the tempo. Tests: patch_tests(), preset_player_tests().
+- The players' engines (the user, 11 Dec; v0.2.9): SEQ = CODEX / CUBE DANCE / TONNETZ, ARP = CIRCLE / DUAL (negative
+  harmony), keys.c; the player sounds up to four notes (chords) through events.c. Tests: walker_tests().
+- The SLOPE (the user, 11 Dec; v0.3.0): a second envelope, Serge-like (GATE TRIGGER CYCLE FOLLOW), RISE FALL DEPTH
+  DEST, synth.c slope_advance on core 0, handed to both cores in blk; readers take filter A/B, FX A/B/C/MIX, FOLD
+  drive, ORGANISM feedback through slope_knob(_q8). ENV twice opens it. Tests: slope_tests().
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.

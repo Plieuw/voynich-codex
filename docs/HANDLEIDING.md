@@ -438,6 +438,25 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.3.0** (bevat ook v0.2.9, die niet apart is uitgekomen):
+  - **SLOPE**: een tweede envelope, naar de slope-generatoren van Serge. Druk ENV twee keer (ADSR, dan SLOPE,
+    dan terug naar de folio).
+    - Knoppen: RISE, FALL, DEPTH, DEST.
+    - RISE en FALL lopen van ~1 ms tot ~7 s.
+    - DEPTH: 64 doet niets, lager duwt omlaag, hoger omhoog.
+    - DEST kiest waar de SLOPE heen gaat, één van acht: FILTER A, FILTER B, FX A, FX B, FX C, FX MIX, FOLD DRIVE
+      of ORGANISM. Bij het draaien verschijnt de naam.
+    - ALGORITHM kiest hoe de SLOPE beweegt:
+      - GATE: omhoog zolang je een toets houdt.
+      - TRIGGER: één keer op en neer per noot.
+      - CYCLE: gaat vanzelf op en neer.
+      - FOLLOW: glijdt naar de toonhoogte van de laatste noot.
+    - Scherm: een heuvel met een figuurtje op de plek waar de SLOPE nu is. Een pijp loopt naar het vat van DEST.
+  - **PRESETS opnieuw ontworpen**: 128 klanken die alle 26 modellen, 21 FX, 9 filterwerelden en 4 reverbs gebruiken.
+    - Een klank zet nu ook de reverb, de SLOPE en de spelers (SEQ en ARP, met hun engine).
+    - 49 klanken spelen zelf zodra je een toets houdt, met CUBE DANCE, TONNETZ, DUAL ARP, CIRCLE ARP of de CODEX SEQ.
+      Een klank zonder speler zet de speler uit.
+  - Niet op de FM-1 getest.
 - **v0.2.9**: twee nieuwe sequencers en een nieuwe arp. Je kiest ze met ALGORITHM, op de SEQ- of de ARP-pagina.
   - **CUBE DANCE** (Douthett & Steinbach). Knoppen: STEPS, RATE, VOICE, WANDER.
     - Drie stemmen dansen door de 24 majeur- en mineurdrieklanken en de 4 overmatige. Elke stap gaat één stem een

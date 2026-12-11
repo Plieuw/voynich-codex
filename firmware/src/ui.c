@@ -65,6 +65,7 @@ typedef struct {
     uint8_t patch;                               /* the composed sound last chosen (v0.1.8) */
     uint8_t rev_algo, rev[4];                     /* independent second FX layer (v0.1.9) */
     uint8_t seq_algo, arp_algo;                  /* the SEQ's and the ARP's engines (v0.2.9) */
+    uint8_t slope_algo, slope[4];                /* the SLOPE (v0.3.0) */
 } settings_t;
 #define FOLD_LAYOUT_MARKER 0xA5u /* saved FOLD controls reordered */
 #define FX_LAYOUT_MARKER 0xA6u   /* saved FX controls: MIX first */
@@ -82,15 +83,16 @@ static void character_load(uint32_t ch)          /* its levels (the knobs then c
 
 /* the module pages (VOYNICH CODEX): the folio (OSC), ADSR, VCA, SEQ, ARP, LFO. SELECT turns through them; ENV,
  * SEQ, ARP, LFO open theirs (again: back to the folio). The four knobs act on the page open */
-enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, MOD_FILTER, MOD_ORGAN, MOD_REVERB, NMOD };
+enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, MOD_FILTER, MOD_ORGAN, MOD_REVERB, MOD_SLOPE, NMOD };
+/* (SLOPE: v0.3.0, ENV again) */
 /* (FOLD: v0.1.4, EDIT; FILTER and ORGANISM: v0.1.5, SCL) */
-static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD", "FILTER", "ORGANISM", "REVERB"};
+static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD", "FILTER", "ORGANISM", "REVERB", "SLOPE"};
 static uint8_t ui_mod;
 static const char *const MOD_KNOB[NMOD][4] = {   /* (the module pages' knobs; FOLIO, FX, FILTER: their own) */
     {"", "", "", ""}, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"LEVEL", "CURVE", "VELOCITY", "DRIVE"},
     {"STEPS", "RATE", "ACCENT", "VARIATION"}, {"MODE", "RATE", "RANGE", "GATE"}, {"RATE", "DEPTH", "SPREAD", "SHAPE"},
     {"", "", "", ""}, {"DRY", "DRIVE", "BIAS", "TYPE"}, {"", "", "", ""}, {"FEEDBACK", "VCM", "CROSS", "HARMONIC"},
-    {"", "", "", ""}};   /* (REVERB: REV_KNOB, fx.c) */
+    {"", "", "", ""}, {"RISE", "FALL", "DEPTH", "DEST"}};   /* (REVERB: REV_KNOB, fx.c) */
 static const char *knob_name(uint32_t m, uint32_t j)   /* the name of KNOB j + 1 on page m */
 {
     j &= 3u;
@@ -103,7 +105,7 @@ static volatile uint8_t *mod_knobs(uint32_t m)
 {
     return m == MOD_ADSR ? sys.adsr : m == MOD_VCA ? sys.vca : m == MOD_SEQ ? sys.seq : m == MOD_ARP ? sys.arp :
            m == MOD_LFO ? sys.lfo : m == MOD_FX ? sys.fx : m == MOD_FOLD ? sys.fold : m == MOD_FILTER ? sys.filt :
-           m == MOD_ORGAN ? sys.org : m == MOD_REVERB ? sys.rev : sys.lvl;
+           m == MOD_ORGAN ? sys.org : m == MOD_REVERB ? sys.rev : m == MOD_SLOPE ? sys.slope : sys.lvl;
 }
 
 static void settings_boot(void)          /* power-on, before the audio */
@@ -156,6 +158,11 @@ static void settings_boot(void)          /* power-on, before the audio */
             sys.seq_algo = (uint8_t)(s.seq_algo % NSEQ);
             sys.arp_algo = (uint8_t)(s.arp_algo % NARP);
         }
+        if (n >= (int)__builtin_offsetof(settings_t, slope) + 4) {   /* (the SLOPE: since v0.3.0) */
+            sys.slope_algo = (uint8_t)(s.slope_algo % NSLOPE);
+            for (j = 0; j < 4u; j++)
+                sys.slope[j] = s.slope[j] & 127u;
+        }
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
             sys.filt_world = (uint8_t)(s.filt_world % NFW);
             for (j = 0; j < 4u; j++) {
@@ -196,6 +203,9 @@ static int settings_save(void)           /* 0 = saved */
         s.rev_algo = sys.rev_algo;
         s.seq_algo = sys.seq_algo;
         s.arp_algo = sys.arp_algo;
+        s.slope_algo = sys.slope_algo;
+        for (j = 0; j < 4u; j++)
+            s.slope[j] = sys.slope[j];
         for (j = 0; j < 4u; j++)
             s.rev[j] = sys.rev[j];
         for (j = 0; j < 4u; j++) {
@@ -757,6 +767,8 @@ static void ui_input(void)
             if (pressed & btn_bit(BTN[j][0])) {
                 if (BTN[j][1] == MOD_FX)
                     ui_mod = ui_mod == MOD_FX ? MOD_REVERB : ui_mod == MOD_REVERB ? MOD_OSC : MOD_FX;
+                else if (BTN[j][1] == MOD_ADSR)  /* ENV: ADSR, again the SLOPE, again back to the folio */
+                    ui_mod = ui_mod == MOD_ADSR ? MOD_SLOPE : ui_mod == MOD_SLOPE ? MOD_OSC : MOD_ADSR;
                 else
                     ui_mod = ui_mod == BTN[j][1] ? MOD_OSC : BTN[j][1];
             }
@@ -770,6 +782,7 @@ static void ui_input(void)
                    ui_mod == MOD_REVERB ? REV_NAME[sys.rev_algo % NREV] :
                    ui_mod == MOD_SEQ ? SEQ_ALGO_NAME[sys.seq_algo % NSEQ] :
                    ui_mod == MOD_ARP ? ARP_ALGO_NAME[sys.arp_algo % NARP] :
+                   ui_mod == MOD_SLOPE ? SLOPE_ALGO_NAME[sys.slope_algo % NSLOPE] :
                    ui_mod == MOD_FILTER ? FW_NAME[sys.filt_world % NFW] : MOD_NAME[ui_mod]);
     }
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them; the name a moment) */
@@ -781,6 +794,8 @@ static void ui_input(void)
             ui_active_knob = (uint8_t)j;
             ui_knob_flash_ms = fm1_ms;
             ui_event_ms = 0; /* the knob speaks only through its morphing golden Voynich glyphs */
+            if (ui_mod == MOD_SLOPE && j == 3u)  /* (DEST: where it goes, in words) */
+                ui_say(SLOPE_DEST_NAME[(kn[3] & 127u) * NSL / 128u]);
         }
     if ((d = ui_enc(EN_ALGO)) != 0) {         /* ALGORITHM: the model; on the FX page the hybrid, on the FILTER
                                                   * page the world; HOME + ALGORITHM: the tempo (v0.1.8) */
@@ -795,6 +810,9 @@ static void ui_input(void)
         } else if (ui_mod == MOD_SEQ) {        /* (v0.2.9: the SEQ's engine) */
             sys.seq_algo = (uint8_t)(((int32_t)sys.seq_algo + d + NSEQ * 8) % NSEQ);
             ui_say(SEQ_ALGO_NAME[sys.seq_algo]);
+        } else if (ui_mod == MOD_SLOPE) {      /* (the SLOPE's way: GATE TRIGGER CYCLE FOLLOW) */
+            sys.slope_algo = (uint8_t)(((int32_t)sys.slope_algo + d + NSLOPE * 8) % NSLOPE);
+            ui_say(SLOPE_ALGO_NAME[sys.slope_algo]);
         } else if (ui_mod == MOD_ARP) {        /* (the ARP's) */
             sys.arp_algo = (uint8_t)(((int32_t)sys.arp_algo + d + NARP * 8) % NARP);
             ui_say(ARP_ALGO_NAME[sys.arp_algo]);

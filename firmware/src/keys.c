@@ -117,8 +117,7 @@ static void pl_sound(uint32_t note, uint32_t vel)   /* one more note sounding (u
  *       chord. MODE: MIRROR (each note, then its mirror), DUALISM (the chord up, its mirror chord down), SHADOW (the
  *       mirror alone), TURN (chord and mirror in turn, the axis a fifth on each time round). AXIS: up to 10 the
  *       lowest note held is the tonic, past it one of the twelve. Audio ISR, before the block renders: repeatable. */
-enum { SEQ_CODEX, SEQ_CUBE, SEQ_TONNETZ, NSEQ };
-enum { ARP_CIRCLE, ARP_DUAL, NARP };
+/* (SEQ_* and ARP_*: sys.h, the presets set them too) */
 static const char *const SEQ_ALGO_NAME[NSEQ] = {"CODEX SEQUENCE", "CUBE DANCE", "TONNETZ"};
 static const char *const ARP_ALGO_NAME[NARP] = {"CIRCLE ARP", "DUAL ARP"};
 static const char *const SEQ_KNOB[NSEQ][4] = {{"STEPS", "RATE", "ACCENT", "VARIATION"}, {"STEPS", "RATE", "VOICE", "WANDER"},

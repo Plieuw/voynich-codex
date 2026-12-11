@@ -4,6 +4,8 @@
  *   audio ISR writes:  last_note, last_vel, voices, cpu_q8, ev_count; and MIDI CC 16..24 (keys.c) lvl, fx, fx_algo:
  *                      single bytes, a knob turned at the same moment may lose one step
  * Keep it small: every field here is a promise between two threads. */
+enum { SEQ_CODEX, SEQ_CUBE, SEQ_TONNETZ, NSEQ };   /* the SEQ's engines (keys.c) */
+enum { ARP_CIRCLE, ARP_DUAL, NARP };               /* the ARP's */
 static volatile struct {
     int8_t octave;               /* OCT- / OCT+: -3..+3 */
     uint16_t master_q12;         /* MASTER pot: 0..4096 */
@@ -27,6 +29,8 @@ static volatile struct {
     uint8_t seq[4];              /* keys.c: STEPS RATE ACCENT VARIATION, 0..127 (the SEQ page; STEPS 0: off) */
     uint8_t seq_algo;            /* keys.c: the SEQ's engine: CODEX, CUBE DANCE, TONNETZ (ALGORITHM on its page; v0.2.9) */
     uint8_t arp_algo;            /* keys.c: the ARP's engine: CIRCLE, DUAL (negative harmony) (v0.2.9) */
+    uint8_t slope[4];            /* synth.c: the SLOPE (a second envelope, Serge-like): RISE FALL DEPTH DEST (v0.3.0) */
+    uint8_t slope_algo;          /* synth.c: GATE TRIGGER CYCLE FOLLOW (ALGORITHM on its page) */
     uint8_t fx_algo;             /* fx.c: the hybrid playing (FX_*; 0: off; the FX page: PRESETS) */
     uint8_t fx[4];               /* FX controls: MIX, then the three effect-specific parameters */
     uint8_t rev_algo;            /* fx.c: the second, serial reverb layer (REV_*; always one of four spaces) */
@@ -39,5 +43,5 @@ static volatile struct {
 } sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 120, .coupling = 100,
          .lvl = {0, 0, 0, 64},
          .adsr = {10, 40, 127, 80}, .vca = {100, 64, 100, 0}, .lfo = {40, 0, 32, 0}, .arp = {0, 60, 0, 80},
-         .seq = {0, 60, 40, 20}, .fx_algo = 0, .fx = {64, 50, 50, 50}, .rev_algo = 0, .rev = {0, 64, 72, 64}, .fold = {127, 30, 64, 0}, .filt_world = 0, .filt = {90, 30, 0, 40}, .org = {0, 0, 0, 40},
+         .seq = {0, 60, 40, 20}, .slope = {20, 60, 64, 0}, .fx_algo = 0, .fx = {64, 50, 50, 50}, .rev_algo = 0, .rev = {0, 64, 72, 64}, .fold = {127, 30, 64, 0}, .filt_world = 0, .filt = {90, 30, 0, 40}, .org = {0, 0, 0, 40},
          .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0};

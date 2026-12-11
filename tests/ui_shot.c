@@ -194,6 +194,7 @@ int main(int argc, char **argv)
             pl_n = 3; pl_held[0] = 60; pl_held[1] = 64; pl_held[2] = 79; pl_on = 64;
             sys.arp[0] = m == MOD_ARP ? 40 : 0;
             sys.fold[0] = m == MOD_FOLD ? 60 : 0;   /* (FOLD: a buchla-like fold) */
+            sys.slope[0] = 50; sys.slope[1] = 80; sys.slope[2] = m == MOD_SLOPE ? 110 : 64; sys.slope[3] = 0;   /* (SLOPE: on FILTER A) */
             sys.filt_world = m == MOD_FILTER ? 1 : 0;   /* (FILTER: LIVING; ORGANISM: all three on) */
             sys.org[0] = sys.org[1] = sys.org[2] = m == MOD_ORGAN ? 90 : 0;
             sys.rev_algo = m == MOD_REVERB ? REV_CATHEDRAL : REV_VESSEL;

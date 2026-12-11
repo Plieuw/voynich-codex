@@ -282,7 +282,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     } else if (fx.fade < 32767)
         fx.fade = fx.fade + 1024 > 32767 ? 32767 : fx.fade + 1024;
     for (k = 0; k < 4u; k++)                     /* the knobs glide (~6 ms) */
-        fx.p[k] += ((int32_t)(sys.fx[k] & 127u) * 258 - fx.p[k]) / 8;
+        fx.p[k] += (slope_knob_q8(sys.fx[k], k == 0u ? SL_FX_MIX : SL_FX_A + k - 1u) * 258 / 256 - fx.p[k]) / 8;   /* (the SLOPE) */
     if (fx.algo == FX_OFF || fx.clear < FXN) {
         for (k = 0; k < 8u; k++)
             fx.vis[k] -= fx.vis[k] >> 3;

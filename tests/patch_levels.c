@@ -12,6 +12,7 @@ int main(void)
         uint32_t rail = 0, cnt = 0, cnt1 = 0;
         reset();
         patch_apply(n);
+        sys.vca[0] = 100;                        /* (measured at unity: gen_patches.py sets LEVEL from this) */
         synth_note_on(60, 100, ZONE_ALL);
         synth_note_on(64, 90, ZONE_ALL);
         synth_note_on(67, 90, ZONE_ALL);

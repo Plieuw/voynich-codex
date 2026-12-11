@@ -87,13 +87,14 @@ typedef struct {
 /* once a block, the voice's filter (on the core that renders it) */
 static void filter_setup(voice_t *v, filt_t *f)
 {
-    int32_t k1 = sys.filt[0] & 127u, k2 = sys.filt[1] & 127u, k3 = sys.filt[2] & 127u, k4 = sys.filt[3] & 127u;
+    int32_t k1 = slope_knob(sys.filt[0], SL_FILT_A), k2 = slope_knob(sys.filt[1], SL_FILT_B), k3 = sys.filt[2] & 127u,
+            k4 = sys.filt[3] & 127u, k1q = slope_knob_q8(sys.filt[0], SL_FILT_A);   /* (the SLOPE moves A and B) */
     int32_t env = v->env >> 9;                   /* (0 .. 32767) */
     uint32_t j;
     f->w = blk.filt_world;
     switch (f->w) {
     case FW_LIVING: {
-        int32_t n8 = (16 << 8) + k1 * (104 << 8) / 127 + (env * k4 * 48 / 127 >> 7);
+        int32_t n8 = (16 << 8) + k1q * 104 / 127 + (env * k4 * 48 / 127 >> 7);   /* (k1 fine: no steps as it moves) */
         svf_coef(&f->c[0], fl_inc(n8), 32768 - k2 * 255);   /* (k 2 .. ~0.02: at the top it sings) */
         f->mode = k3 * 2 * 256 / 127;            /* 0 LP .. 256 BP .. 512 HP */
         break;
@@ -191,7 +192,7 @@ static void filter_setup(voice_t *v, filt_t *f)
     }
     /* ORGANISM */
     {
-        int32_t o1 = sys.org[0] & 127u, o2 = sys.org[1] & 127u, o3 = sys.org[2] & 127u, h = 1 + (sys.org[3] & 127u) * 7 / 127;
+        int32_t o1 = slope_knob(sys.org[0], SL_ORGAN), o2 = sys.org[1] & 127u, o3 = sys.org[2] & 127u, h = 1 + (sys.org[3] & 127u) * 7 / 127;
         uint32_t inc = v->inc * (uint32_t)h;
         f->og = o1 || o2 || o3;
         f->ofb = o1 * 150;                       /* (up to ~0.58) */
@@ -332,7 +333,8 @@ static svfc_t coll_c[NVOICE];
 static void filter_collective(int32_t *l, int32_t *r, uint32_t n)
 {
     static const uint8_t HARM[7] = {1, 2, 3, 4, 5, 6, 8};
-    int32_t k1 = sys.filt[0] & 127u, k2 = sys.filt[1] & 127u, k3 = sys.filt[2] & 127u, mix = (sys.filt[3] & 127u) * 258;
+    int32_t k1 = slope_knob(sys.filt[0], SL_FILT_A), k2 = slope_knob(sys.filt[1], SL_FILT_B), k3 = sys.filt[2] & 127u,
+            mix = (sys.filt[3] & 127u) * 258;
     int32_t coup = k3 * 120;
     uint32_t k, i, h = HARM[k1 * 7 / 128];
     if (blk.filt_world != FW_COLLECTIVE)
