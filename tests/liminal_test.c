@@ -1254,6 +1254,29 @@ static int64_t fx_run(uint32_t blocks, uint32_t *xings)
     }
     return e / (int64_t)(blocks * CTL);
 }
+
+/* Continue only the FX atlas with silence at its input. This measures its stored
+ * tail without the synth, master/VCA, or the serial reverb adding another tail. */
+static int64_t fx_silence_run(uint32_t blocks)
+{
+    int64_t e = 0;
+    uint32_t b, i;
+    int32_t l[CTL], r[CTL];
+    peak = 0;
+    for (b = 0; b < blocks; b++) {
+        for (i = 0; i < CTL; i++)
+            l[i] = r[i] = 0;
+        fx_block(l, r, CTL);
+        for (i = 0; i < CTL; i++) {
+            int32_t x = l[i] < 0 ? -l[i] : l[i];
+            int32_t y = r[i] < 0 ? -r[i] : r[i];
+            e += x + y;
+            if (x > peak) peak = x;
+            if (y > peak) peak = y;
+        }
+    }
+    return e / (int64_t)(blocks * CTL * 2u);
+}
 /* the seventeen models of v0.1.4 (osc_models.c): each sounds over its knobs' whole range and at low and high notes,
  * stays inside the rails, sits near the others' level, and every knob changes the sound */
 static uint64_t mt_hash;
@@ -1668,8 +1691,9 @@ static void fx_tests(void)
             fx_run(200, 0);
             midi_in(1, 0x80, 60, 0);
             midi_in(1, 0xB0, 123, 0);
-            fx_run(4000, 0);                     /* the ordinary feedback should have decayed by now */
-            held_e[f] = fx_run(300, 0);
+            fx_run(300, 0);                     /* finish the short voice release and stop feeding the effect */
+            fx_silence_run(4000);                 /* run the effect itself for ~2.9 s with guaranteed zero input */
+            held_e[f] = fx_silence_run(300);      /* inspect only the late effect tail */
         }
         printf("  (Garden decay probe: no-freeze %lld, freeze %lld, ratio %lld)\\n",
                (long long)held_e[0], (long long)held_e[1],
