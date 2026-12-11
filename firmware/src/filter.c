@@ -268,15 +268,16 @@ static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x, uint32_t 
         break;
     }
     case FW_OINTMENTS: {
-        int32_t sticky, ay, den;
+        int32_t sticky, ay, bend;
         svf_tick(&f->c[0], &v->fl[0], x, &lp, &bp, &hp);
         (void)hp;
         v->fl[4] += (int32_t)((int64_t)(lp - v->fl[4]) * f->res >> 15);
         sticky = lp + (int32_t)((int64_t)(v->fl[4] - lp) * f->mode >> 8);
         sticky += (int32_t)((int64_t)bp * (f->mode >> 2) >> 15);
+        sticky = clamp(sticky, -49151, 49151);
         ay = sticky < 0 ? -sticky : sticky;
-        den = 32767 + (int32_t)((int64_t)ay * f->gain >> 15);
-        y = den > 32767 ? (int32_t)((int64_t)sticky * 32767 / den) : sticky;
+        bend = ay * f->gain >> 15;              /* Q15 polynomial soft knee: no per-sample division */
+        y = sticky - (sticky * bend >> 15);
         break;
     }
     case FW_SMOKE: {
