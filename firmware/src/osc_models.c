@@ -602,7 +602,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             s += mo_div_small(yn, n + 2u);
         }
         v->modal_return = (o->rc[7] || o->rs[7]) ? prev : 0; /* mode 7 only; clear the return above its frequency ceiling */
-        y = clamp(s, -32767, 32767);
+        y = clamp(s + (s >> 2), -32767, 32767); /* modest output compensation: modal mode sum is quieter than the other models */
         v->pa += cinc;
         break;
     }
