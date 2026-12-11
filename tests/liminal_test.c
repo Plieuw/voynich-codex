@@ -1743,6 +1743,7 @@ static void reverb_tests(void)
             ok = 0;
         }
     }
+    check("REVERB: every manuscript world sounds, leaves a tail and stays in range", ok);
     /* Both layers must run in series: the reverb receives the FX return, not the dry voice bus. */
     sys.fx_algo = FX_CONST;
     sys.fx[0] = 60; sys.fx[1] = 48; sys.fx[2] = 72; sys.fx[3] = 96;
