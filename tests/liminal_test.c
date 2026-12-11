@@ -1583,7 +1583,7 @@ static uint64_t patch_passage(int mode, uint32_t n)
 static void patch_tests(void)
 {
     static uint8_t saved[sizeof sys];
-    uint32_t n, sounds = 1, rails = 1, same = 1, names = 1;
+    uint32_t n, sounds = 1, rails = 1, same = 1, names = 1, max_rail = 0, max_patch = 0;
     memcpy(saved, (const void *)&sys, sizeof sys);
     for (n = 0; n < NPATCH; n++) {
         uint32_t b, i, rail = 0;
@@ -1606,12 +1606,13 @@ static void patch_tests(void)
             printf("  (%u %s: quiet, %lld)\n", n, PATCHES[n].name, (long long)e);
             sounds = 0;
         }
-        if (rail) {
+        if (rail > max_rail) { max_rail = rail; max_patch = n; }
+        if (rail > 900u * CTL / 50u) {
             printf("  (%u %s: %u at the rail)\\n", n, PATCHES[n].name, rail);
-            if (rail > 900u * CTL / 50u)
-                rails = 0;
+            rails = 0;
         }
     }
+    printf("  (preset maximum: %u %s, %u rail samples; limit %u)\\n", max_patch, PATCHES[max_patch].name, max_rail, 900u * CTL / 50u);
     check("PRESETS: 128 sounds, each named", NPATCH == 128u && names);
     check("PRESETS: every sound plays a C-major chord audibly", sounds);
     check("PRESETS: every sound under 1 % at the rail", rails);
