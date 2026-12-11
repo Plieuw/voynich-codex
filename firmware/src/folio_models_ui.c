@@ -1098,7 +1098,6 @@ static void fw_ointments(uint32_t t)
 static void fw_smoke(uint32_t t)
 {
     int32_t plume = fi_k(1), drift = fi_k(2), density = fi_k(3), i, j;
-    int32_t base = 100 + fi_k(0) / 5;
     fu_ellipse(120 << 4, 202 << 4, 42 << 4, 15 << 4, 24, T_THEME);
     fu_ellipse(120 << 4, 194 << 4, 28 << 4, 8 << 4, 20, T_MID);
     fu_line(92 << 4, 198 << 4, 99 << 4, 211 << 4, T_THEME);
