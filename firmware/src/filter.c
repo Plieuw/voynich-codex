@@ -263,12 +263,14 @@ static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x, uint32_t 
         int32_t lp0, bp0, hp0, lp1, bp1, hp1;
         svf_tick(&f->c[0], &v->fl[0], x, &lp0, &bp0, &hp0);
         svf_tick(&f->c[1], &v->fl[2], lp0, &lp1, &bp1, &hp1);
+        (void)bp0; (void)hp0; (void)bp1; (void)hp1;
         y = lp0 + (int32_t)((int64_t)(lp1 - lp0) * f->mode >> 8);
         break;
     }
     case FW_OINTMENTS: {
         int32_t sticky, ay, den;
         svf_tick(&f->c[0], &v->fl[0], x, &lp, &bp, &hp);
+        (void)hp;
         v->fl[4] += (int32_t)((int64_t)(lp - v->fl[4]) * f->res >> 15);
         sticky = lp + (int32_t)((int64_t)(v->fl[4] - lp) * f->mode >> 8);
         sticky += (int32_t)((int64_t)bp * (f->mode >> 2) >> 15);
@@ -282,6 +284,7 @@ static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x, uint32_t 
         static const int32_t weight[3] = {8192, 16384, 8192};
         for (j = 0; j < 3; j++) {
             svf_tick(&f->c[j], &v->fl[2 * j], x, &lp, &bp, &hp);
+            (void)lp; (void)hp;
             bands += (int32_t)((int64_t)bp * f->c[j].k >> 14) * weight[j] >> 15;
         }
         y = x + (int32_t)((int64_t)(bands - x) * f->mode >> 15);
