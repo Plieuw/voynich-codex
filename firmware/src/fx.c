@@ -473,14 +473,13 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
  * shifter. Its own pool memory keeps it independent of the first FX layer. */
 #define REVN 16384u
 static int16_t revbuf[REVN] FX_POOL;
-enum { REV_OFF, REV_VESSEL, REV_CATHEDRAL, REV_SILVER, REV_ASCENSION, NREV };
-static const char *const REV_NAME[NREV] = {"REVERB OFF", "VESSEL", "CATHEDRAL", "SILVER PLATE", "ASCENSION"};
+enum { REV_VESSEL, REV_CATHEDRAL, REV_SILVER, REV_ASCENSION, NREV };
+static const char *const REV_NAME[NREV] = {"VESSEL", "CATHEDRAL", "SILVER PLATE", "ASCENSION"};
 static const char *const REV_KNOB[NREV][4] = {
-    {"SIZE", "DECAY", "DAMPING", "MIX"},
-    {"SIZE", "DECAY", "DAMPING", "MIX"},
-    {"SIZE", "DECAY", "DAMPING", "MIX"},
-    {"SIZE", "DECAY", "DAMPING", "MIX"},
-    {"SIZE", "SHIMMER", "DAMPING", "MIX"}
+    {"DRY/WET", "SIZE", "DECAY", "DAMPING"},
+    {"DRY/WET", "SIZE", "DECAY", "DAMPING"},
+    {"DRY/WET", "SIZE", "DECAY", "DAMPING"},
+    {"DRY/WET", "SIZE", "SHIMMER", "DAMPING"}
 };
 static struct {
     uint8_t algo;
@@ -509,7 +508,7 @@ static void rev_reset(void)
     rev.pitch.w = 0;
     rev.ps.p = 0;
     rev.algo = (uint8_t)(sys.rev_algo % NREV);
-    rev.fade = rev.algo ? 32767 : 0;
+    rev.fade = 0;
     rev.mod = 0;
     for (k = 0; k < 4u; k++) {
         rev.p[k] = (int32_t)(sys.rev[k] & 127u) * 258;
@@ -526,27 +525,24 @@ static void rev_block(int32_t *l, int32_t *r, uint32_t n)
         rev.algo = algo;
         rev.fade = 0;
     }
-    if (algo != REV_OFF)
-        rev.fade = rev.fade + 768 > 32767 ? 32767 : rev.fade + 768;
-    else
-        rev.fade = rev.fade > 768 ? rev.fade - 768 : 0;
+    rev.fade = rev.fade + 768 > 32767 ? 32767 : rev.fade + 768;
     for (k = 0; k < 4u; k++)
         rev.p[k] += ((int32_t)(sys.rev[k] & 127u) * 258 - rev.p[k]) / 8;
-    if (!rev.fade || !algo) {
+    if (!rev.fade) {
         for (k = 0; k < 4u; k++)
             rev.vis[k] -= rev.vis[k] >> 3;
         return;
     }
-    size = 160 + (rev.p[0] * 352 >> 15);          /* 0.625 .. 2.0 */
-    decay = rev.p[1];
-    damp = rev.p[2];
-    mix = (int32_t)((int64_t)rev.p[3] * rev.fade >> 15);
+    mix = (int32_t)((int64_t)rev.p[0] * rev.fade >> 15); /* 0 = fully dry / equivalent to reverb off */
+    size = 160 + (rev.p[1] * 352 >> 15);          /* 0.625 .. 2.0 */
+    decay = rev.p[2];
+    damp = rev.p[3];
     for (i = 0; i < n; i++) {
         int32_t xl = l[i] >> 1, xr = r[i] >> 1, in_l = xl, in_r = xr;
         int32_t ol, or_, wet_l, wet_r, g, tone, extra = 0;
         if (algo == REV_ASCENSION) {
             ln_put(&rev.pitch, (xl + xr) >> 1);
-            extra = (int32_t)((int64_t)ps_run(&rev.ps, &rev.pitch, 8192u) * rev.p[1] >> 15);
+            extra = (int32_t)((int64_t)ps_run(&rev.ps, &rev.pitch, 8192u) * rev.p[2] >> 15);
             in_l += extra >> 1;
             in_r += extra >> 1;
         }
@@ -581,5 +577,5 @@ static void rev_block(int32_t *l, int32_t *r, uint32_t n)
         rev.vis[2] += ((extra < 0 ? -extra : extra) - rev.vis[2]) >> 5;
         rev.vis[3] += ((wet_l < 0 ? -wet_l : wet_l) - rev.vis[3]) >> 5;
     }
-    rev.mod += (18000u + (uint32_t)rev.p[0] * 2u) * n / CTL * 16u;
+    rev.mod += (18000u + (uint32_t)rev.p[1] * 2u) * n / CTL * 16u;
 }
