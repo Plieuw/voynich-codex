@@ -360,6 +360,20 @@ static inline int32_t tube_rd(const int16_t *m, uint32_t w, uint32_t dq8)
     return m[i0] + ((m[i1] - m[i0]) * (int32_t)f >> 8);
 }
 
+/* Calibrated output trims for the newer models. Several algorithms deliberately
+ * average multiple phase paths; their raw mean level sat far below the original
+ * folios. A gentle knee keeps the extra gain from hard-clipping transient peaks. */
+static inline int32_t mo_level_trim(int32_t x, uint32_t gain)
+{
+    int32_t v = x * (int32_t)gain;
+    int32_t a = v < 0 ? -v : v;
+    if (a > 24576) {
+        int32_t over = a - 24576;
+        a = 24576 + (int32_t)((int64_t)over * 8191 / (over + 8191));
+    }
+    return v < 0 ? -a : a;
+}
+
 static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t i)
 {
     int32_t y = 0;
@@ -683,6 +697,29 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         v->pb += mo_mul(cinc, 6144u);
         break;
     }
+    default:
+        break;
+    }
+    /* Bring the quieter new algorithms into the same usable output range as the
+       established folios without adding a global gain to the whole synth. */
+    switch (blk.ch->osc) {
+    case OSC_PHYLLO:
+    case OSC_ROOTD:
+    case OSC_BLOOM:
+    case OSC_RCHAOS:
+    case OSC_DUAL:
+    case OSC_ZODIAC:
+    case OSC_VECTOR:
+    case OSC_FRACTAL:
+    case OSC_HYDRO:
+    case OSC_TUBE:
+    case OSC_MPULSE:
+    case OSC_COMPLEX:
+        y = mo_level_trim(y, 2u);
+        break;
+    case OSC_CHEBY:
+        y = mo_level_trim(y, 3u);
+        break;
     default:
         break;
     }
