@@ -389,10 +389,8 @@ static void draw_splash(void)
 {
     uint32_t frame;
     splash_book_frame(0u);
-    fm1_delay_ms(95u);
     for (frame = 1u; frame <= 4u; frame++) {
         splash_book_frame(frame);
-        fm1_delay_ms(78u);
     }
 }
 
