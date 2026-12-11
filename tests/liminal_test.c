@@ -1674,6 +1674,8 @@ static void fx_tests(void)
         printf("  (Garden decay probe: no-freeze %lld, freeze %lld, ratio %lld)\\n",
                (long long)held_e[0], (long long)held_e[1],
                (long long)(held_e[1] ? held_e[0] * 100 / held_e[1] : 0));
+        printf("  (Garden tail ordinary=%lld frozen=%lld latch=%u P2=%d release=%u)\\n",
+               (long long)held_e[0], (long long)held_e[1], fx.freeze, fx.p[2], sys.adsr[3]);
         check("FX: INFINITE GARDEN's FREEZE holds the sound; without it, it fades",
               held_e[1] > 50 && held_e[0] * 8 < held_e[1]);
         check("... and frozen, it stays in range", peak <= 32767);
