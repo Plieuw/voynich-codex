@@ -848,6 +848,7 @@ static void synth_all_off(void)
 }
 
 static void fx_reset(void);                      /* (fx.c, below) */
+static void rev_reset(void);                     /* (the second FX layer, fx.c) */
 static void synth_kill(void)                     /* (tests) silence at once */
 {
     uint32_t k;
@@ -874,6 +875,7 @@ static void synth_kill(void)                     /* (tests) silence at once */
     }
     lfo_rnd = 0x51A5u;
     fx_reset();
+    rev_reset();
     beat_count = 0;
 }
 
@@ -931,7 +933,8 @@ static void synth_render(int32_t *out, uint32_t n)
         xbus[i] = clamp((l[i] + r[i]) >> 2, -32767, 32767);
     xmod_advance();                              /* publish this block only after both cores have finished */
     filter_collective(l, r, n);                  /* (COLLECTIVE RESONANCE: the shared field, core 0) */
-    fx_block(l, r, n);                           /* the FX (core 0, after both cores' voices) */
+    fx_block(l, r, n);                           /* first layer: the FX atlas */
+    rev_block(l, r, n);                           /* second layer: reverb over the complete FX return */
     {
         int32_t lv = (int32_t)(sys.vca[0] & 127u), m;   /* VCA LEVEL: 100 is as it was; above it up to 4 x (v0.1.8) */
         m = sys.master_q12 * (lv <= 100 ? lv : 100 + (lv - 100) * 300 / 27) / 100;
