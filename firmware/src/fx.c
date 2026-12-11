@@ -321,7 +321,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                     size = fx.freeze_size;        /* hold the delay geometry as well as its contents */
                     in_l = in_r = 0;             /* (FREEZE: nothing new comes in; what is there holds) */
                 }
-                g = fx.freeze ? 32750 : 16000 + (P2 >> 1);
+                g = fx.freeze ? 32750 : 0; /* isolate the FDN's own feedback coefficient */
             }
             sh = ps_run(&fx.ps[0], &fx.sl, ratio);
             {
