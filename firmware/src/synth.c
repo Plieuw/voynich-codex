@@ -873,6 +873,12 @@ static void synth_kill(void)                     /* (tests) silence at once */
     for (k = 0; k < NVOICE; k++) {
         voice[k].stage = ST_OFF;
         voice[k].env = 0;
+        /* Test reset must also clear the de-click history: otherwise a
+           previous render leaks into the next seeded render and makes
+           one-core/two-core comparisons depend on test order. */
+        voice[k].last_out = 0;
+        voice[k].xfade_from = 0;
+        voice[k].xfade_left = 0;
         voice[k].ya = voice[k].yb = 0;
         voice[k].pluck = 0xFFFFFFFFu;
         for (j = 0; j < BODY_AP; j++)
