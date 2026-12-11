@@ -229,7 +229,7 @@ int main(int argc, char **argv)
                 snprintf(name, sizeof name, "6%u_reverb_%s", v, REV_NAME[v]);
                 shot(dir, name, 1);
             }
-            sys.rev_algo = REV_OFF;
+            sys.rev_algo = REV_VESSEL;
         }
         {   /* the FILTER page: each world */
             uint32_t w;
@@ -268,7 +268,7 @@ int main(int argc, char **argv)
         uint8_t c = sys.character, l0 = sys.lvl[0], b = sys.bpm, cp = sys.coupling;
         uint8_t ra = sys.rev_algo, r0 = sys.rev[0], r1 = sys.rev[1], r2 = sys.rev[2], r3 = sys.rev[3];
         sys.octave = 0; sys.bpm = 120; sys.coupling = 0;
-        sys.rev_algo = REV_OFF; sys.rev[0] = sys.rev[1] = sys.rev[2] = sys.rev[3] = 0;
+        sys.rev_algo = REV_VESSEL; sys.rev[0] = sys.rev[1] = sys.rev[2] = sys.rev[3] = 0;
         settings_boot();
         bad += !(sys.octave == o && sys.character == c && sys.lvl[0] == l0 && sys.bpm == b && sys.coupling == cp &&
                  sys.rev_algo == ra && sys.rev[0] == r0 && sys.rev[1] == r1 && sys.rev[2] == r2 && sys.rev[3] == r3);
