@@ -325,8 +325,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             }
             sh = ps_run(&fx.ps[0], &fx.sl, ratio);
             {
-                int32_t feedback_extra = fx.algo == FX_CHOIR ? sh >> 1 :
-                    (fx.freeze ? 0 : (int32_t)((int64_t)sh * P1 >> 16));
+                int32_t feedback_extra = fx.algo == FX_CHOIR ? sh >> 1 : 0; /* isolate the Garden FDN decay path */
                 fdn_run(&fx.fdn, in_l, in_r, size, clamp(g, 0, 32750),
                         fx.freeze ? 32767 : 20000, fx.mod, &ol, &or_, feedback_extra, fx.freeze);
             }
