@@ -306,7 +306,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                     in_l = in_r = 0;             /* (FREEZE: nothing new comes in; what is there holds) */
             }
             sh = ps_run(&fx.ps[0], &fx.sl, ratio);
-            fdn_run(&fx.fdn, in_l, in_r, size, clamp(g, 0, 32750), 20000, fx.mod, &ol, &or_,
+            fdn_run(&fx.fdn, in_l, in_r, size, clamp(g, 0, 32750), fx.freeze ? 32767 : 20000, fx.mod, &ol, &or_,
                     fx.algo == FX_CHOIR ? sh >> 1 : (int32_t)((int64_t)sh * P1 >> 16));
             ln_put(&fx.sl, (ol + or_) >> 1);
             wl = ol;
