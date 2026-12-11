@@ -87,16 +87,12 @@ static inline int32_t ps_run(fxps_t *s, const fxline_t *L, uint32_t ratio_q12)
 }
 
 /* the feedback delay network: four lines, a Hadamard matrix, each line damped */
-typedef struct { fxline_t ln[4]; int32_t z[4]; int32_t dbg_in_l, dbg_in_r, dbg_extra, dbg_g, dbg_write[4]; } fxfdn_t;
+typedef struct { fxline_t ln[4]; int32_t z[4]; } fxfdn_t;
 static const uint16_t FDN_LEN[4] = {1499, 1877, 2129, 2539};
 static void fdn_run(fxfdn_t *f, int32_t in_l, int32_t in_r, int32_t size_q8, int32_t g_q15, int32_t damp_q15,
                     uint32_t mod, int32_t *out_l, int32_t *out_r, int32_t extra, uint8_t hold)
 {
     int32_t y[4], h[4], k;
-    f->dbg_in_l = in_l;
-    f->dbg_in_r = in_r;
-    f->dbg_extra = extra;
-    f->dbg_g = g_q15;
     for (k = 0; k < 4; k++) {
         uint32_t d = (uint32_t)(FDN_LEN[k] * size_q8 >> 8);
         /* A frozen FDN must not keep moving its read heads: even a tiny fractional
@@ -119,10 +115,8 @@ static void fdn_run(fxfdn_t *f, int32_t in_l, int32_t in_r, int32_t size_q8, int
         {
             int32_t feedback = hold ? f->z[k] :
                 (int32_t)((int64_t)f->z[k] * g_q15 >> 15);
-            int32_t write_value = clamp(((k & 1) ? in_r : in_l) + extra + feedback,
-                                               -65534, 65534);
-            f->dbg_write[k] = write_value;
-            ln_put(&f->ln[k], write_value);
+            ln_put(&f->ln[k], clamp(((k & 1) ? in_r : in_l) + extra + feedback,
+                                    -65534, 65534));
         }
     }
     *out_l = (y[0] + y[2]) >> 1;
@@ -327,17 +321,22 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                     size = fx.freeze_size;        /* hold the delay geometry as well as its contents */
                     in_l = in_r = 0;             /* (FREEZE: nothing new comes in; what is there holds) */
                 }
-                g = fx.freeze ? 32750 : 0; /* isolate the FDN's own feedback coefficient */
+                g = fx.freeze ? 32750 : 16000 + (P2 >> 1); /* ordinary decay; Freeze raises the loop to unity */
             }
             sh = ps_run(&fx.ps[0], &fx.sl, ratio);
             {
-                int32_t feedback_extra = fx.algo == FX_CHOIR ? sh >> 1 : 0; /* isolate the Garden FDN decay path */
+                int32_t feedback_extra = fx.algo == FX_CHOIR ? sh >> 1 : 0;
                 fdn_run(&fx.fdn, in_l, in_r, size, clamp(g, 0, 32750),
                         fx.freeze ? 32767 : 20000, fx.mod, &ol, &or_, feedback_extra, fx.freeze);
             }
             ln_put(&fx.sl, (ol + or_) >> 1);
             wl = ol;
             wr = or_;
+            if (fx.algo == FX_GARDEN) {           /* the one-octave shimmer is a parallel return, not extra loop gain */
+                int32_t shimmer = (int32_t)((int64_t)sh * P1 >> 16);
+                wl += shimmer;
+                wr += shimmer;
+            }
             for (k = 0; k < 4u; k++) {
                 int32_t y = ln_get(&fx.fdn.ln[k], 2u);
                 e[k] += y < 0 ? -y : y;
