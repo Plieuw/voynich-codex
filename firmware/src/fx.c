@@ -90,12 +90,15 @@ static inline int32_t ps_run(fxps_t *s, const fxline_t *L, uint32_t ratio_q12)
 typedef struct { fxline_t ln[4]; int32_t z[4]; } fxfdn_t;
 static const uint16_t FDN_LEN[4] = {1499, 1877, 2129, 2539};
 static void fdn_run(fxfdn_t *f, int32_t in_l, int32_t in_r, int32_t size_q8, int32_t g_q15, int32_t damp_q15,
-                    uint32_t mod, int32_t *out_l, int32_t *out_r, int32_t extra)
+                    uint32_t mod, int32_t *out_l, int32_t *out_r, int32_t extra, uint8_t hold)
 {
     int32_t y[4], h[4], k;
     for (k = 0; k < 4; k++) {
         uint32_t d = (uint32_t)(FDN_LEN[k] * size_q8 >> 8);
-        uint32_t dq = (d << 8) + (uint32_t)(fu_sin_fx(mod + (uint32_t)k * 0x40000000u, 3 << 8) + (3 << 8));   /* (orbit) */
+        /* A frozen FDN must not keep moving its read heads: even a tiny fractional
+           delay change interpolates away high-frequency energy on every circuit. */
+        uint32_t dq = hold ? (d << 8) :
+            (d << 8) + (uint32_t)(fu_sin_fx(mod + (uint32_t)k * 0x40000000u, 3 << 8) + (3 << 8));
         if ((dq >> 8) + 2u >= f->ln[k].len)
             dq = (f->ln[k].len - 3u) << 8;
         y[k] = ln_getq(&f->ln[k], dq);
@@ -105,9 +108,12 @@ static void fdn_run(fxfdn_t *f, int32_t in_l, int32_t in_r, int32_t size_q8, int
     h[2] = (y[0] + y[1] - y[2] - y[3]) >> 1;
     h[3] = (y[0] - y[1] - y[2] + y[3]) >> 1;
     for (k = 0; k < 4; k++) {
-        f->z[k] += (int32_t)((int64_t)(h[k] - f->z[k]) * damp_q15 >> 15);   /* (damping: a one-pole low-pass) */
-        ln_put(&f->ln[k], clamp(((k & 1) ? in_r : in_l) + extra + (int32_t)((int64_t)f->z[k] * g_q15 >> 15),
-                                -65534, 65534));
+        if (hold)
+            f->z[k] = h[k];                  /* unity, lossless state in the frozen loop */
+        else
+            f->z[k] += (int32_t)((int64_t)(h[k] - f->z[k]) * damp_q15 >> 15);   /* (damping: a one-pole low-pass) */
+        ln_put(&f->ln[k], clamp(((k & 1) ? in_r : in_l) + extra +
+                                (int32_t)((int64_t)f->z[k] * g_q15 >> 15), -65534, 65534));
     }
     *out_l = (y[0] + y[2]) >> 1;
     *out_r = (y[1] + y[3]) >> 1;
@@ -150,6 +156,7 @@ static struct {
     int32_t rz[3], lp[2];
     int32_t vis[8];                              /* for the drawing: energies (taps, lines, grains ...), Q15-ish */
     uint8_t freeze;
+    uint16_t freeze_size;
 } fx;
 
 static void fx_layout(uint32_t algo)             /* where each block's lines lie in the shared memory */
@@ -192,6 +199,7 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
     fx.ps[1].p = 0x800000u;
     fx.lp[0] = fx.lp[1] = 0;
     fx.freeze = 0;
+    fx.freeze_size = 0;
 }
 
 static void fx_reset(void)                       /* (power-on, tests: silence, the playing hybrid from scratch) */
@@ -306,8 +314,20 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                     in_l = in_r = 0;             /* (FREEZE: nothing new comes in; what is there holds) */
             }
             sh = ps_run(&fx.ps[0], &fx.sl, ratio);
-            fdn_run(&fx.fdn, in_l, in_r, size, clamp(g, 0, 32750), fx.freeze ? 32767 : 20000, fx.mod, &ol, &or_,
-                    fx.algo == FX_CHOIR ? sh >> 1 : (int32_t)((int64_t)sh * P1 >> 16));
+            if (fx.algo == FX_GARDEN) {
+                uint8_t freeze_now = P2 > 28000;
+                if (freeze_now && !fx.freeze)
+                    fx.freeze_size = (uint16_t)size;
+                fx.freeze = freeze_now;
+                if (fx.freeze)
+                    size = fx.freeze_size;
+            }
+            {
+                int32_t feedback_extra = fx.algo == FX_CHOIR ? sh >> 1 :
+                    (fx.freeze ? 0 : (int32_t)((int64_t)sh * P1 >> 16));
+                fdn_run(&fx.fdn, in_l, in_r, size, clamp(g, 0, 32750),
+                        fx.freeze ? 32767 : 20000, fx.mod, &ol, &or_, feedback_extra, fx.freeze);
+            }
             ln_put(&fx.sl, (ol + or_) >> 1);
             wl = ol;
             wr = or_;
@@ -338,7 +358,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 e[k] += y < 0 ? -y : y;
             }
             bp = svf_bp(&fx.sv[0], s, 3000 + (P2 * 12000 >> 15), 12000);
-            fdn_run(&fx.fdn, bp >> 1, bp >> 1, 40, 20000, 24000, fx.mod, &ol, &or_, 0);
+            fdn_run(&fx.fdn, bp >> 1, bp >> 1, 40, 20000, 24000, fx.mod, &ol, &or_, 0, 0);
             wl = (s >> 1) + ol;
             wr = (s >> 1) + or_;
             e[3] += ol < 0 ? -ol : ol;
@@ -402,7 +422,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             if (kv >= 4) { kv = 3; f = 256; }
             f1 = VF[kv][0] + ((VF[kv + 1][0] - VF[kv][0]) * f >> 8);
             f2 = VF[kv][1] + ((VF[kv + 1][1] - VF[kv][1]) * f >> 8);
-            fdn_run(&fx.fdn, xl, xr, 64 + (P1 >> 8), 18000 + (P1 >> 2), 22000, fx.mod, &ol, &or_, 0);
+            fdn_run(&fx.fdn, xl, xr, 64 + (P1 >> 8), 18000 + (P1 >> 2), 22000, fx.mod, &ol, &or_, 0, 0);
             a1 = svf_bp(&fx.sv[0], ol, f1, 9000);
             a2 = svf_bp(&fx.sv[1], ol, f2, 9000);
             b1 = svf_bp(&fx.sv[2], or_, f1, 9000);
@@ -563,7 +583,7 @@ static void rev_block(int32_t *l, int32_t *r, uint32_t n)
             g = 23500 + (decay * 6900 >> 15);
             tone = 7000 + (damp * 21000 >> 15);
         }
-        fdn_run(&rev.fdn, in_l, in_r, size, g, tone, rev.mod, &ol, &or_, 0);
+        fdn_run(&rev.fdn, in_l, in_r, size, g, tone, rev.mod, &ol, &or_, 0, 0);
         wet_l = ol;
         wet_r = or_;
         if (algo == REV_SILVER) {                 /* a brighter, denser plate-like return */
