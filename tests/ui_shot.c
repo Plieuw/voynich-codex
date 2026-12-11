@@ -186,8 +186,8 @@ int main(int argc, char **argv)
             sys.fold[0] = m == MOD_FOLD ? 60 : 0;   /* (FOLD: a buchla-like fold) */
             sys.filt_world = m == MOD_FILTER ? 1 : 0;   /* (FILTER: LIVING; ORGANISM: all three on) */
             sys.org[0] = sys.org[1] = sys.org[2] = m == MOD_ORGAN ? 90 : 0;
-            sys.rev_algo = m == MOD_REVERB ? REV_CATHEDRAL : REV_OFF;
-            sys.rev[0] = 82; sys.rev[1] = 112; sys.rev[2] = 56; sys.rev[3] = 96;
+            sys.rev_algo = m == MOD_REVERB ? REV_CATHEDRAL : REV_VESSEL;
+            sys.rev[0] = 96; sys.rev[1] = 82; sys.rev[2] = 112; sys.rev[3] = 56;
             sys.fold[1] = m == MOD_FOLD ? 50 : 30;
             synth_note_on(48, 100, ZONE_ALL);
             synth_note_on(64, 60, ZONE_ALL);
@@ -218,7 +218,7 @@ int main(int argc, char **argv)
         {   /* the second FX layer: every manuscript reverb */
             uint32_t v;
             ui_mod = MOD_REVERB;
-            sys.rev[0] = 82; sys.rev[1] = 112; sys.rev[2] = 56; sys.rev[3] = 110;
+            sys.rev[0] = 110; sys.rev[1] = 82; sys.rev[2] = 112; sys.rev[3] = 56;
             for (v = 0; v < NREV; v++) {
                 char name[40];
                 sys.rev_algo = (uint8_t)v;
@@ -260,7 +260,7 @@ int main(int argc, char **argv)
     edges = btn_bit(B_GLO);                      /* back to the folio */
     ui_input();
     sys.octave = 2; sys.bpm = 97; sys.coupling = 33;
-    sys.rev_algo = REV_ASCENSION; sys.rev[0] = 99; sys.rev[1] = 111; sys.rev[2] = 77; sys.rev[3] = 88;
+    sys.rev_algo = REV_ASCENSION; sys.rev[0] = 88; sys.rev[1] = 99; sys.rev[2] = 111; sys.rev[3] = 77;
     edges = btn_bit(B_SAVE);
     ui_input();
     {
