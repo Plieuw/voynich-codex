@@ -1653,8 +1653,8 @@ static void fx_tests(void)
     check("FX: every hybrid at full MIX stays in range and sounds", ok_range && ok_heard);
     /* INFINITE GARDEN: FREEZE holds the sound after the notes are gone; below FREEZE it dies away */
     {
-        int64_t held_e[2];
-        uint32_t f, vi, active, max_env, max_stage;
+        int64_t held_e[2], late_e[2];
+        uint32_t f, vi, active, max_env, max_stage, q, line_max[4];
         for (f = 0; f < 2u; f++) {
             sys.fx_algo = FX_GARDEN;
             sys.fx[0] = 80; sys.fx[1] = 20; sys.fx[2] = f ? 127 : 40; sys.fx[3] = 127;
@@ -1666,7 +1666,17 @@ static void fx_tests(void)
             fx_run(200, 0);
             midi_in(1, 0x80, 60, 0);
             midi_in(1, 0xB0, 123, 0);
-            fx_run(4000, 0);                     /* (~3 s later) */
+            late_e[f] = fx_run(4000, 0);          /* after the nominal decay interval */
+            for (q = 0; q < 4u; q++) {
+                uint32_t z, top = 0;
+                for (z = 0; z < fx.fdn.ln[q].len; z++) {
+                    int32_t v = fxbuf[fx.fdn.ln[q].base + z];
+                    uint32_t av = (uint32_t)(v < 0 ? -v : v);
+                    if (av > top)
+                        top = av;
+                }
+                line_max[q] = top;
+            }
             held_e[f] = fx_run(300, 0);
             active = max_env = max_stage = 0;
             for (vi = 0; vi < NVOICE; vi++) {
@@ -1677,8 +1687,10 @@ static void fx_tests(void)
                 if (voice[vi].stage > max_stage)
                     max_stage = voice[vi].stage;
             }
-            printf("  (Garden f=%u tail=%lld latch=%u P2=%d held=%u arp=%u active=%u env=%u stage=%u)\n",
-                   f, (long long)held_e[f], fx.freeze, fx.p[2], held(), pl_n, active, max_env, max_stage);
+            printf("  (Garden f=%u late=%lld tail=%lld latch=%u P2=%d held=%u arp=%u active=%u env=%u stage=%u lines=%u,%u,%u,%u vis=%d,%d,%d,%d,%d)\n",
+                   f, (long long)late_e[f], (long long)held_e[f], fx.freeze, fx.p[2],
+                   held(), pl_n, active, max_env, max_stage, line_max[0], line_max[1], line_max[2], line_max[3],
+                   fx.vis[0], fx.vis[1], fx.vis[2], fx.vis[3], fx.vis[4]);
         }
         printf("  (INFINITE GARDEN tail: no-freeze %lld, freeze %lld)\n",
                (long long)held_e[0], (long long)held_e[1]);
