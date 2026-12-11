@@ -1495,6 +1495,30 @@ static void filter_tests(void)
     check("FILTER: every world sounds over its knobs (closed low-passes aside)", ok_sound);
     check("FILTER: every world under 4 % at the rail", ok_rail);
     check("FILTER: every world changes the sound", ok_change);
+    {   /* The three pharmaceutical filters: all four controls must be audible and named. */
+        static const uint8_t MID[4] = {64, 64, 64, 64};
+        uint32_t world, knob, controls = 1, names = 1;
+        for (world = FW_OILS; world <= FW_SMOKE; world++) {
+            names &= FW_NAME[world] && strlen(FW_NAME[world]) <= 16u;
+            sys.filt_world = (uint8_t)world;
+            for (knob = 0; knob < 4u; knob++) {
+                uint64_t low;
+                memcpy((void *)sys.filt, MID, 4);
+                names &= FW_KNOB[world][knob] && strlen(FW_KNOB[world][knob]) <= 14u;
+                sys.filt[knob] = 18;
+                mt_play(ch, CHARACTERS[ch].lvl, 60, 220);
+                low = mt_hash;
+                sys.filt[knob] = 110;
+                mt_play(ch, CHARACTERS[ch].lvl, 60, 220);
+                if (low == mt_hash) {
+                    printf("  (%s: %s has no audible change)\\n", FW_NAME[world], FW_KNOB[world][knob]);
+                    controls = 0;
+                }
+            }
+        }
+        check("FILTER MEDICINE: OILS, OINTMENTS and SMOKE have four audible controls", controls);
+        check("FILTER MEDICINE: every model and control has a folio name", names);
+    }
     {   /* LIVING: the cutoff darkens; high-pass brighter than low-pass */
         int64_t lo, hi, hp;
         sys.filt_world = FW_LIVING;
