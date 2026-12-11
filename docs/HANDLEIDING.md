@@ -374,6 +374,28 @@ is ongeveer even luid als het droge signaal.
 **Modulatie via MIDI**: CC 16–19 zijn de vier knoppen van de folio, CC 20–23 de vier FX-knoppen, CC 24 kiest de
 hybride. Modulatie vanuit de ADSR, LFO en SEQ naar de FX zit er nog niet in (zie hieronder).
 
+## REVERB: de tweede FX-laag (FX-knop, tweede druk)
+
+De FX-atlas blijft de eerste laag. Daar direct achter staat nu een zelfstandige reverb:
+**oscillators → filter → FX-atlas → REVERB → VCA/output**. Beide lagen kunnen tegelijk werken en hebben hun eigen
+keuze en vier knoppen. De reverb staat standaard uit; bestaande FX-presets en hun instellingen blijven behouden.
+
+Druk op **FX** om de bestaande FX-pagina te openen. Druk nogmaals op **FX** om naar de reverbpagina te gaan; een
+derde druk keert terug naar de folio. SELECT kan ook door de volledige modulelijst bladeren. Op de reverbpagina
+kiest **ALGORITHM** de ruimte en KNOB 1–4 bedienen SIZE, DECAY, DAMPING en MIX.
+
+| Wereld | Karakter | Beeld |
+| --- | --- | --- |
+| VESSEL | korte, warme, organische ruimte | drie apothekersvaten met bewegende vloeistof |
+| CATHEDRAL | lange, brede, diffuse staart | opeenvolgende gewelven en uitdijende reflecties |
+| SILVER PLATE | heldere, dichte resonantie | een aangeslagen plaat met concentrische modi |
+| ASCENSION | pitch-shiftende shimmer in de feedback | een spiraal van opstijgende harmonischen |
+
+De reverb gebruikt dezelfde Ensoniq DP/4-geïnspireerde bouwstenen als de FX-atlas: vier delaylijnen, Hadamard/FDN-diffusie,
+gedempte en gemoduleerde feedback en de bestaande pitch-shifter voor ASCENSION. Het is een eigen tweede signaaltrap
+met eigen geheugen; de eerste FX blijft dus actief en wordt niet vervangen. Dit is een eigen implementatie met
+Ensoniq-achtige architectuur, geen exacte DP/4-emulatie.
+
 ## Het scherm: de folio als levende tekening
 
 Sinds v0.1.7 is het scherm getekend zoals het manuscript: **perkament** als achtergrond (met vlekjes en een
