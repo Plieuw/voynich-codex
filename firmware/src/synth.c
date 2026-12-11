@@ -241,6 +241,9 @@ static uint8_t synth_max = NVOICE;               /* the CPU guard (audio.c): voi
 /* HERBARIUM's sequence: the last four notes played (oldest first from herb_w), the beats counted for its steps */
 static uint8_t herb_mem[4], herb_vel[4], herb_n, herb_w;
 static uint32_t beat_count;                      /* beats since the start (HERBARIUM's steps, BALNEA's meridian) */
+static uint32_t synth_clock;                     /* samples rendered (the external clock's time base, keys.c) */
+static uint32_t ext_beat_inc;                    /* an external MIDI clock's beat step per sample (0: none; keys.c) */
+static uint8_t tempo(void) { return sys.bpm_ext ? sys.bpm_ext : sys.bpm; }   /* the tempo that plays (external first) */
 /* the ray spacing per interval over the lowest note, 0..24 semitones: 2^(x/12), Q12 */
 static const uint16_t HERB_SPACING[25] = {4096, 4340, 4598, 4871, 5161, 5468, 5793, 6137, 6502, 6889, 7298, 7732, 8192,
                                           8679, 9195, 9742, 10321, 10935, 11585, 12274, 13004, 13777, 14596, 15464, 16384};
@@ -803,7 +806,7 @@ static void synth_settle(void)
     blk.lvl[D_PITCH] = 64;
     for (j = 1; j < ND; j++)
         blk.lvl[j] = (int16_t)(sys.lvl[j - 1] & 127u);
-    blk.beat_inc = (uint32_t)clamp(sys.bpm, 40, 240) * GATE_PER_BPM;
+    blk.beat_inc = ext_beat_inc ? ext_beat_inc : (uint32_t)clamp(sys.bpm, 40, 240) * GATE_PER_BPM;   /* (external first) */
     blk.beat0 = synth_beat;
     rel = sys.adsr[0] & 127u;                    /* ADSR (the page's knobs; a folio sets them when it is chosen) */
     blk.atk_step = ENV_ONE / (90 + (int32_t)(rel * rel) * 5);   /* A: ~2 ms .. ~1.8 s */
@@ -975,6 +978,7 @@ static void synth_kill(void)                     /* silence at once: shared by b
     rev_reset();
     slope_v = 0; slope_up = 0; slope_trig = slope_seen = 0; slope_note = 60;   /* (the SLOPE: from rest) */
     beat_count = 0;
+    synth_clock = 0;
 }
 
 static void synth_init(void)                     /* called after settings_boot, before ALNK0 starts */
@@ -1062,6 +1066,7 @@ static void synth_render(int32_t *out, uint32_t n)
     sys.voices = (uint8_t)nv;
     {
         uint32_t was = synth_beat;
+        synth_clock += n;
         synth_beat += n * blk.beat_inc;          /* (the beat moves on) */
         beat_count += synth_beat < was;          /* (a beat passed: HERBARIUM's steps, BALNEA's meridian count them) */
     }

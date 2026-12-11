@@ -438,6 +438,44 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.3.1**: MIDI-pagina, externe klok en XG-controllers.
+  - **MIDI-pagina**: druk GLO twee keer. GLO opent eerst NETWORK (BLE), dan MIDI, dan terug naar de folio.
+    - KNOB 1: TRS IN aan of uit.
+    - KNOB 2: USB MIDI uit, IN, OUT of IN + OUT.
+    - KNOB 3: RX-kanaal (ALL of 1–16).
+    - KNOB 4: TX-kanaal.
+    - ALGORITHM zet het interne tempo.
+    - SAVE bewaart deze instellingen.
+  - **Externe klok**: een MIDI-klok die binnenkomt (USB, TRS of BLE, als die ingang aan staat) bepaalt altijd het
+    tempo, boven het interne.
+    - Hij volgt elke tel, zodat de spelers en de tempo-FX in de maat blijven. START begint de maat opnieuw.
+    - Stopt de klok een seconde, dan speelt het interne tempo weer.
+    - Op de pagina staat waar de klok vandaan komt ("TRS CLOCK (INT 120)").
+  - **MIDI CC volgens Yamaha XG**, voor zover de FM-1 het heeft:
+
+    | CC | Bestemming |
+    | --- | --- |
+    | 1 (modulatie) | LFO DEPTH |
+    | 7 (volume) | VCA LEVEL |
+    | 64 | SUSTAIN |
+    | 71 | FILTER B (resonantie) |
+    | 72 | RELEASE |
+    | 73 | ATTACK |
+    | 74 | FILTER A (cutoff) |
+    | 75 | DECAY |
+    | 76 | LFO RATE |
+    | 77 | LFO DEPTH |
+    | 91 | REVERB DRY/WET |
+    | 93 | FX MIX |
+    | 94 | FOLD DRY |
+    | 120, 123 | alles uit |
+    | 121 | pedaal los |
+    | 16–19 (XG general purpose 1–4) | de vier folio-knoppen |
+    | 80–83 (XG general purpose 5–8) | de SLOPE |
+    | 20–24 | FX, zoals voorheen |
+
+    Niet aanwezig: bank select, pan, expression, portamento, pitch bend, NRPN.
+  - Niet op de FM-1 getest.
 - **v0.3.0** (bevat ook v0.2.9, die niet apart is uitgekomen):
   - **SLOPE**: een tweede envelope, naar de slope-generatoren van Serge. Druk ENV twee keer (ADSR, dan SLOPE,
     dan terug naar de folio).

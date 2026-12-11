@@ -296,7 +296,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     {   /* TIME: six musical steps of the beat (v0.2.7; was four powers of two): 1/16, 1/8 triplet, 1/8,
          * 1/4 triplet, dotted 1/8, 1/4 */
         static const uint16_t DIV[6] = {64, 85, 128, 171, 192, 256};
-        beat_step = (uint32_t)(60u * 44118u / (uint32_t)clamp(sys.bpm, 40, 240)) * DIV[(P0 * 6) >> 15 < 6 ? (P0 * 6) >> 15 : 5] >> 8;
+        beat_step = (uint32_t)(60u * 44118u / (uint32_t)clamp(tempo(), 40, 240)) * DIV[(P0 * 6) >> 15 < 6 ? (P0 * 6) >> 15 : 5] >> 8;
     }
     if (fx.algo == FX_FRACTAL) {
         for (k = 1; k < 8u; k++)

@@ -13,7 +13,9 @@
  *   OCT- / OCT+ the octave (both held 5 s: update mode, main.c); SAVE keeps all of it
  *   GLO       the NETWORK view (BLE MIDI), connected as on HAWK CHUA's BLE MIDI page: KNOB 1 BLE MODE (OFF, DEVICE,
  *             HOST: turning it starts the radio), KNOB 2 SCAN, KNOB 3 the DEVICE, KNOB 4 LINK (connect / disconnect).
- *             GLO again: back. The radio is off at every power-on (builds without BLE say so) */
+ *             GLO again: the MIDI page (v0.3.1): KNOB 1 TRS IN, KNOB 2 USB MIDI (OFF IN OUT IN+OUT), KNOB 3 RX CHANNEL
+ *             (ALL, 1..16), KNOB 4 TX CHANNEL, ALGORITHM the tempo; an external MIDI clock has the tempo over it,
+ *             always (keys.c). GLO again: back. The radio is off at every power-on (builds without BLE say so) */
 #define UI_VERSION FELUCCA_VERSION
 #define UI_PALETTE 10u                   /* VELLUM (build/gen/ui_palettes.h): the manuscript's vellum and ink */
 #define SET_MAGIC 0x4C494D32u            /* "LIM2" */
@@ -66,7 +68,9 @@ typedef struct {
     uint8_t rev_algo, rev[4];                     /* independent second FX layer (v0.1.9) */
     uint8_t seq_algo, arp_algo;                  /* the SEQ's and the ARP's engines (v0.2.9) */
     uint8_t slope_algo, slope[4];                /* the SLOPE (v0.3.0) */
+    uint8_t midi_mark, midi_trs, midi_usb, midi_rx, midi_tx;   /* the MIDI page (v0.3.1; mark: saved) */
 } settings_t;
+#define MIDI_MARK 0x5Au
 #define FOLD_LAYOUT_MARKER 0xA5u /* saved FOLD controls reordered */
 #define FX_LAYOUT_MARKER 0xA6u   /* saved FX controls: MIX first */
 
@@ -158,6 +162,12 @@ static void settings_boot(void)          /* power-on, before the audio */
             sys.seq_algo = (uint8_t)(s.seq_algo % NSEQ);
             sys.arp_algo = (uint8_t)(s.arp_algo % NARP);
         }
+        if (n >= (int)__builtin_offsetof(settings_t, midi_tx) + 1 && s.midi_mark == MIDI_MARK) {   /* (v0.3.1) */
+            sys.midi_trs = (uint8_t)(s.midi_trs & 1u);
+            sys.midi_usb = (uint8_t)(s.midi_usb & 3u);
+            sys.midi_rx = (uint8_t)(s.midi_rx % 17u);
+            sys.midi_tx = (uint8_t)(s.midi_tx & 15u);
+        }
         if (n >= (int)__builtin_offsetof(settings_t, slope) + 4) {   /* (the SLOPE: since v0.3.0) */
             sys.slope_algo = (uint8_t)(s.slope_algo % NSLOPE);
             for (j = 0; j < 4u; j++)
@@ -204,6 +214,11 @@ static int settings_save(void)           /* 0 = saved */
         s.seq_algo = sys.seq_algo;
         s.arp_algo = sys.arp_algo;
         s.slope_algo = sys.slope_algo;
+        s.midi_mark = MIDI_MARK;
+        s.midi_trs = sys.midi_trs;
+        s.midi_usb = sys.midi_usb;
+        s.midi_rx = sys.midi_rx;
+        s.midi_tx = sys.midi_tx;
         for (j = 0; j < 4u; j++)
             s.slope[j] = sys.slope[j];
         for (j = 0; j < 4u; j++)
@@ -229,7 +244,7 @@ static void note_name(char *b, uint32_t n)
 }
 
 /* ----------------------------------------------------------- network --- */
-enum { PAGE_MORPHIC, PAGE_NETWORK };
+enum { PAGE_MORPHIC, PAGE_NETWORK, PAGE_MIDI };
 static uint8_t net_cursor;                       /* the scanned device KNOB 3 points at (HAWK CHUA's ble_sel) */
 static const char *const ROLE_NAME[3] = {"OFF", "DEVICE", "HOST"};
 static const char *const BLE_ST_NAME[7] = {"OFF", "ADVERTISING", "SCANNING", "CONNECTING", "CONNECTED", "MIDI READY",
@@ -284,6 +299,40 @@ static void draw_network(void)                   /* the top, in the NETWORK view
     cv_blit(0, 0);
 }
 
+static const char *const USB_MODE_NAME[4] = {"OFF", "IN", "OUT", "IN + OUT"};
+static const char *const CLK_SRC_NAME[4] = {"INTERNAL", "USB CLOCK", "TRS CLOCK", "BLE CLOCK"};
+static void draw_midi(void)                      /* the MIDI page (v0.3.1), the top: rows 0 .. 115 */
+{
+    static const char *const LBL[4] = {"1 TRS IN", "2 USB MIDI", "3 RX CHANNEL", "4 TX CHANNEL"};
+    char val[4][16], b[24], v[12];
+    uint32_t i, ext = sys.bpm_ext != 0u;
+    cv_begin(240, 116, T_BG);
+    cv_text(8, 4, &AF_S, "MIDI", T_MID);
+    cv_text_r(232, 4, &AF_S, "TEMPO, PORTS", T_THEME, T_BG);
+    fmt_int(b, ext ? sys.bpm_ext : sys.bpm);     /* the tempo that plays, large; where it comes from under it */
+    ui_cat(b, sizeof b, " BPM");
+    cv_text(ink_in(&AF_M, b, 240), 18, &AF_M, b, ext ? T_THEME : T_TEXT);
+    str_cpy(b, CLK_SRC_NAME[sys.clk_src & 3u], sizeof b);
+    if (ext) {
+        ui_cat(b, sizeof b, "  (INT ");
+        fmt_int(v, sys.bpm); ui_cat(b, sizeof b, v);
+        ui_cat(b, sizeof b, ")");
+    }
+    cv_text(ink_in(&AF_S, b, 240), 40, &AF_S, b, ext ? T_THEME : T_MID);
+    if (synth_beat < 0x30000000u)                /* the beat: a light */
+        cv_rect(222, 22, 8, 8, ext ? T_THEME : T_ACCENT);
+    str_cpy(val[0], sys.midi_trs ? "ON" : "OFF", 16);
+    str_cpy(val[1], USB_MODE_NAME[sys.midi_usb & 3u], 16);
+    if (sys.midi_rx) fmt_int(val[2], sys.midi_rx); else str_cpy(val[2], "ALL", 16);
+    fmt_int(val[3], (sys.midi_tx & 15u) + 1);
+    for (i = 0; i < 4u; i++) {
+        int32_t x = (int32_t)(i & 1u) * 120, y = 58 + (int32_t)(i >> 1) * 28;
+        cv_text(x + 6, y, &AF_S, LBL[i], T_MID);
+        cv_text(x + 6, y + 12, &AF_S, val[i], T_TEXT);
+    }
+    cv_blit(0, 0);
+}
+
 static void draw_info(void)                      /* the NETWORK page, rows 116 .. 239: the numbers */
 {
     char b[40], v[12];
@@ -302,8 +351,8 @@ static void draw_info(void)                      /* the NETWORK page, rows 116 .
     ui_cat(b, sizeof b, "/");
     fmt_int(v, NVOICE); ui_cat(b, sizeof b, v);
     ui_cat(b, sizeof b, "   ");
-    fmt_int(v, sys.bpm); ui_cat(b, sizeof b, v);
-    ui_cat(b, sizeof b, " BPM");
+    fmt_int(v, sys.bpm_ext ? sys.bpm_ext : sys.bpm); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, sys.bpm_ext ? " BPM EXT" : " BPM");
     cv_text(ink_in(&AF_S, b, 240), 84, &AF_S, b, T_TEXT);
     if (ui_event_ms && fm1_ms - ui_event_ms < 2000u)
         str_cpy(b, ui_event, sizeof b);
@@ -336,6 +385,11 @@ static void ui_draw(void)
     if (fm1_ms - last < 40u)                     /* (~25 frames/s) */
         return;
     last = fm1_ms;
+    if (sys.page == PAGE_MIDI) {                 /* (it changes by itself: the beat, the clock) */
+        draw_midi();
+        draw_info();
+        return;
+    }
     if (sys.page == PAGE_NETWORK) {
         static uint32_t net_ms;
         if (shown_top != 0xFFFFFFFEu || fm1_ms - net_ms > 100u) {   /* (it changes by itself) */
@@ -717,7 +771,7 @@ static void ui_input(void)
     int home = (fm1_in.buttons & btn_bit(B_HOME)) != 0u;
     rm_btn = 0;
     if (pressed & btn_bit(B_GLO)) {
-        sys.page = sys.page == PAGE_MORPHIC ? PAGE_NETWORK : PAGE_MORPHIC;
+        sys.page = sys.page == PAGE_MORPHIC ? PAGE_NETWORK : sys.page == PAGE_NETWORK ? PAGE_MIDI : PAGE_MORPHIC;
         ui_force = 1;
     }
     if (sys.page == PAGE_NETWORK) {              /* the NETWORK view: SELECT, PRESETS, PLAY, REC are its own */
@@ -751,6 +805,25 @@ static void ui_input(void)
                 ui_say(r == 0 ? "BLE CONNECTING" : r == -2 ? "BLE: WAIT" :
                        r == -3 ? "BLE: ALREADY CONNECTED" : "BLE: NO DEVICE");
             }
+        }
+    }
+    if (sys.page == PAGE_MIDI) {                 /* the MIDI page: TRS IN, USB MIDI, RX and TX channels */
+        if ((d = ui_enc(EN_K1)) != 0) {
+            sys.midi_trs = d > 0;
+            ui_say(sys.midi_trs ? "TRS IN ON" : "TRS IN OFF");
+        }
+        if ((d = ui_enc(EN_K2)) != 0) {
+            sys.midi_usb = (uint8_t)clamp((int32_t)sys.midi_usb + (d > 0 ? 1 : -1), 0, 3);
+            ui_say(sys.midi_usb == 0u ? "USB MIDI OFF" : sys.midi_usb == 1u ? "USB MIDI IN" :
+                   sys.midi_usb == 2u ? "USB MIDI OUT" : "USB MIDI IN + OUT");
+        }
+        if ((d = ui_enc(EN_K3)) != 0) {
+            sys.midi_rx = (uint8_t)clamp((int32_t)sys.midi_rx + (d > 0 ? 1 : -1), 0, 16);
+            ui_say(sys.midi_rx ? "RX CHANNEL" : "RX ALL CHANNELS");
+        }
+        if ((d = ui_enc(EN_K4)) != 0) {
+            sys.midi_tx = (uint8_t)clamp((int32_t)sys.midi_tx + (d > 0 ? 1 : -1), 0, 15);
+            ui_say("TX CHANNEL");
         }
     }
     if (sys.page == PAGE_MORPHIC && (d = ui_enc(EN_PRESET)) != 0) {   /* PRESETS: the 128 composed sounds */
@@ -799,8 +872,11 @@ static void ui_input(void)
         }
     if ((d = ui_enc(EN_ALGO)) != 0) {         /* ALGORITHM: the model; on the FX page the hybrid, on the FILTER
                                                   * page the world; HOME + ALGORITHM: the tempo (v0.1.8) */
-        if (home || sys.page != PAGE_MORPHIC)
+        if (home || sys.page != PAGE_MORPHIC) {
             sys.bpm = (uint8_t)clamp(sys.bpm + d, 40, 240);   /* (ARP's light shows the beat) */
+            if (sys.bpm_ext)                     /* (an external clock plays: this one waits for it to stop) */
+                ui_say("EXTERNAL CLOCK HAS THE TEMPO");
+        }
         else if (ui_mod == MOD_FX) {
             sys.fx_algo = (uint8_t)(((int32_t)sys.fx_algo + d + NFX * 8) % NFX);
             ui_say(FX_NAME[sys.fx_algo]);

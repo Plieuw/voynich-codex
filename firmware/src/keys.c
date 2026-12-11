@@ -492,6 +492,127 @@ static void keyboard_block(void)                 /* the keys: a plain keyboard, 
     }
 }
 
+/* ------------------------------------------------ the external clock --- */
+/* A MIDI clock coming in (USB, TRS or BLE, where that input is on) has the tempo over the internal one, always
+ * (the user, 11 Dec; v0.3.1): 24 ticks a beat; each beat's length in samples (averaged) gives the beat's step
+ * (ext_beat_inc) and the tempo shown (sys.bpm_ext); at every beat the beat's phase is set to its start, so the players,
+ * HERBARIUM's eighths, BALNEA's heart and the tempo FX keep in step with the clock. START (FA) begins the bar again
+ * (the players at their first step). The first input to tick owns the clock until it is silent for a second; then
+ * the internal tempo (ALGORITHM on the MIDI page, or HOME + ALGORITHM) plays again. Audio ISR (before the block) */
+#define CLK_TIMEOUT 44118u                       /* (a second without a tick: the clock is gone) */
+static uint32_t clk_last, clk_tick_t, clk_per;   /* the last beat's start, the last tick (synth_clock); a beat, samples */
+static uint8_t clk_ticks, clk_have, clk_fresh;   /* ticks into the beat; a beat measured; the next tick begins a beat */
+static void clk_reset(void)
+{
+    sys.clk_src = 0;
+    sys.bpm_ext = 0;
+    ext_beat_inc = 0;
+    clk_have = 0;
+    clk_ticks = 0;
+}
+static void clk_realtime(uint32_t b, uint32_t src)
+{
+    if (sys.clk_src && src != sys.clk_src)
+        return;                                  /* (another input owns the clock) */
+    if (b != 0xF8u && b != 0xFAu)
+        return;                                  /* (CONTINUE, STOP: the tempo stays until the ticks stop) */
+    if (!sys.clk_src) {                          /* the first tick: this input owns the clock */
+        sys.clk_src = (uint8_t)src;
+        clk_have = 0;
+        clk_fresh = 1;
+    }
+    clk_tick_t = synth_clock;
+    if (b == 0xFAu) {                            /* START: the bar again; its first tick is the first beat */
+        clk_fresh = 1;
+        synth_beat = 0;
+        beat_count = 0;
+        pl_last = 0xFFFFFFFFu;
+        return;
+    }
+    if (clk_fresh) {                             /* (this tick begins a beat: 24 more make it) */
+        clk_fresh = 0;
+        clk_ticks = 0;
+        clk_last = synth_clock;
+        return;
+    }
+    if (++clk_ticks < 24u)
+        return;
+    clk_ticks = 0;
+    {
+        uint32_t per = synth_clock - clk_last;
+        clk_last = synth_clock;
+        if (per < 60u * 44118u / 300u || per > 60u * 44118u / 30u)
+            return;                              /* (30 .. 300 BPM; anything else a glitch) */
+        clk_per = clk_have ? (3u * clk_per + per) / 4u : per;
+        clk_have = 1;
+        ext_beat_inc = 0xFFFFFFFFu / clk_per;
+        sys.bpm_ext = (uint8_t)clamp((int32_t)((60u * 44118u + clk_per / 2u) / clk_per), 30, 250);
+        if (synth_beat > 0x80000000u)            /* the beat: its phase at its start (late: a beat on) */
+            beat_count++;
+        synth_beat = 0;
+    }
+}
+
+/* --------------------------------------------------------- MIDI CC (XG) --- */
+/* The controllers as Yamaha's XG lays them out, as far as this instrument has them (the user, 11 Dec; v0.3.1):
+ *    1 MODULATION     LFO DEPTH           7 VOLUME         VCA LEVEL
+ *   64 SUSTAIN        holds the notes' offs (MIDI in; the keys have their hands)
+ *   71 HARMONIC CONT. FILTER B (resonance)  74 BRIGHTNESS   FILTER A (cutoff)
+ *   72 RELEASE TIME   ADSR RELEASE       73 ATTACK TIME    ADSR ATTACK      75 DECAY TIME  ADSR DECAY
+ *   76 VIBRATO RATE   LFO RATE           77 VIBRATO DEPTH  LFO DEPTH
+ *   91 REVERB SEND    REVERB DRY/WET     93 CHORUS SEND    FX MIX           94 VARIATION SEND  FOLD DRY
+ *   120 ALL SOUND OFF, 123 ALL NOTES OFF; 121 RESET CONTROLLERS (the pedal up)
+ *   16..19 (XG: general purpose 1..4) the folio's four knobs; 80..83 (general purpose 5..8) the SLOPE's
+ *   20..23 the FX's knobs, 24 the FX hybrid (not XG's: kept from v0.1.3)
+ * Not here, as the FM-1 has no such thing: bank select (PROGRAM CHANGE picks one of the 128), pan, expression,
+ * portamento, pitch bend, NRPN / RPN. A knob turned and a CC are the same value: the last one moved counts. */
+static uint8_t sus_on;                           /* CC 64 down */
+static uint32_t sus_off[4];                      /* the notes whose offs wait for the pedal */
+static void sus_release(uint32_t s)              /* the pedal up: the offs that waited */
+{
+    uint32_t n;
+    sus_on = 0;
+    for (n = 0; n < 128u; n++)
+        if (sus_off[n >> 5] & (1u << (n & 31u)))
+            play_note(0, s, n, 0, 0xFFu);
+    sus_off[0] = sus_off[1] = sus_off[2] = sus_off[3] = 0;
+}
+static void midi_cc(uint32_t cc, uint32_t v, uint32_t s)
+{
+    v &= 127u;
+    switch (cc) {
+    case 1: case 77: sys.lfo[1] = (uint8_t)v; break;
+    case 7: sys.vca[0] = (uint8_t)v; break;
+    case 64:
+        if (v >= 64u) sus_on = 1;
+        else if (sus_on) sus_release(s);
+        break;
+    case 71: sys.filt[1] = (uint8_t)v; break;
+    case 72: sys.adsr[3] = (uint8_t)v; break;
+    case 73: sys.adsr[0] = (uint8_t)v; break;
+    case 74: sys.filt[0] = (uint8_t)v; break;
+    case 75: sys.adsr[1] = (uint8_t)v; break;
+    case 76: sys.lfo[0] = (uint8_t)v; break;
+    case 91: sys.rev[0] = (uint8_t)v; break;
+    case 93: sys.fx[0] = (uint8_t)v; break;
+    case 94: sys.fold[0] = (uint8_t)v; break;
+    case 120: case 123:
+        sus_on = 0;
+        sus_off[0] = sus_off[1] = sus_off[2] = sus_off[3] = 0;
+        ev_note(EV_ALL_OFF, s, 0, 0, 0xFFu);
+        break;
+    case 121:
+        if (sus_on) sus_release(s);
+        break;
+    default:
+        if (cc >= 16u && cc <= 19u) sys.lvl[cc - 16u] = (uint8_t)v;
+        else if (cc >= 20u && cc <= 23u) sys.fx[cc - 20u] = (uint8_t)v;
+        else if (cc == 24u) sys.fx_algo = (uint8_t)(v * NFX / 128u);
+        else if (cc >= 80u && cc <= 83u) sys.slope[cc - 80u] = (uint8_t)v;
+        break;
+    }
+}
+
 static void midi_in_block(void)
 {
     if (midi_in_overflow) {                      /* the ring overflowed: a note-off may be lost, release all */
@@ -508,25 +629,24 @@ static void midi_in_block(void)
         mi_r++;
         if ((src == 2u && !sys.midi_trs) || (src == 1u && !(sys.midi_usb & 1u)))
             continue;                            /* (that input off) */
+        if (((pkt >> 8) & 0xF0u) == 0xF0u) {     /* real time: the clock (v0.3.1) */
+            clk_realtime((pkt >> 8) & 0xFFu, src == 2u ? 2u : src == 3u ? 3u : 1u);
+            continue;
+        }
         if (st < 0xF0u && rx && ((pkt >> 8) & 0x0Fu) != (rx - 1u) % 16u)
             continue;                            /* (another channel than RX) */
-        if (st == 0x90u && d2)
+        if (st == 0x90u && d2) {
+            sus_off[d1 >> 5] &= ~(1u << (d1 & 31u));   /* (struck again under the pedal: it plays on) */
             play_note(1, s, d1, d2, 0xFFu);
-        else if (st == 0x80u || st == 0x90u)     /* (note on with velocity 0 is a note off) */
-            play_note(0, s, d1, 0, 0xFFu);
-        else if (st == 0xC0u)                    /* program change: one of the 128 composed sounds (v0.1.8) */
-            patch_apply(d1);
-        else if (st == 0xB0u && (d1 == 120u || d1 == 123u))
-            ev_note(EV_ALL_OFF, s, 0, 0, 0xFFu);
-        else if (st == 0xB0u && d1 >= 16u && d1 <= 24u) {   /* CC 16..19 the folio's knobs, 20..23 the FX's, 24 the
-                                                  * FX hybrid (VOYNICH CODEX: modulation from outside) */
-            if (d1 < 20u)
-                sys.lvl[d1 - 16u] = (uint8_t)d2;
-            else if (d1 < 24u)
-                sys.fx[d1 - 20u] = (uint8_t)d2;
+        } else if (st == 0x80u || st == 0x90u) { /* (note on with velocity 0 is a note off) */
+            if (sus_on)                          /* SUSTAIN down: the off waits for the pedal */
+                sus_off[d1 >> 5] |= 1u << (d1 & 31u);
             else
-                sys.fx_algo = (uint8_t)(d2 * NFX / 128u);
-        }
+                play_note(0, s, d1, 0, 0xFFu);
+        } else if (st == 0xC0u)                  /* program change: one of the 128 composed sounds (v0.1.8) */
+            patch_apply(d1);
+        else if (st == 0xB0u)
+            midi_cc(d1, d2, s);
     }
     RING_PUBLISH();
 }
@@ -545,6 +665,9 @@ static void keys_init(void)
     pl_onn = 0;
     hc_ok = 0; hc_strum = 0; hc_step = 0; hc_key = 0xFFu; hc_moved = 0xFFu;
     memset(hc_have, 0, sizeof hc_have);
+    clk_reset();
+    sus_on = 0;
+    sus_off[0] = sus_off[1] = sus_off[2] = sus_off[3] = 0;
     seq_reset();
     ev_init();
 }
@@ -557,6 +680,9 @@ static void keys_block(void)
     }
     keyboard_block();
     midi_in_block();
+    if (sys.clk_src && (synth_clock - clk_tick_t > CLK_TIMEOUT ||   /* (the clock gone, or its input turned off) */
+                        (sys.clk_src == 2u && !sys.midi_trs) || (sys.clk_src == 1u && !(sys.midi_usb & 1u))))
+        clk_reset();
     player_block();
 }
 

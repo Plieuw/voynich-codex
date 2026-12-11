@@ -21,6 +21,9 @@ static volatile struct {
     uint8_t character;           /* synth.c: the playing folio (CHARACTERS[], PRESETS) */
     uint8_t lvl[4];              /* synth.c: the zone levels TIMBRE MOTION RHYTHM SPACE, 0..127 (KNOB 1..4) */
     uint8_t bpm;                 /* synth.c: the RHYTHM zone's tempo, 40..240 (ALGORITHM) */
+    uint8_t bpm_ext;             /* keys.c: the tempo an external MIDI clock gives (0: none); it has the say over bpm
+                                  * (the user, 11 Dec; v0.3.1) */
+    uint8_t clk_src;             /* keys.c: where that clock comes from: 0 none, 1 USB, 2 TRS, 3 BLE */
     uint8_t coupling;            /* synth.c: how strongly the folio's couplings act, 0..127 (HOME + ALGORITHM) */
     uint8_t adsr[4];             /* synth.c: the envelope A D S R, 0..127 (the ADSR page) */
     uint8_t vca[4];              /* synth.c: LEVEL CURVE VELO DRIVE, 0..127 (the VCA page) */

@@ -62,6 +62,10 @@ lines) gets them back. Before anything goes onto an FM-1:
 - The SLOPE (the user, 11 Dec; v0.3.0): a second envelope, Serge-like (GATE TRIGGER CYCLE FOLLOW), RISE FALL DEPTH
   DEST, synth.c slope_advance on core 0, handed to both cores in blk; readers take filter A/B, FX A/B/C/MIX, FOLD
   drive, ORGANISM feedback through slope_knob(_q8). ENV twice opens it. Tests: slope_tests().
+- MIDI (the user, 11 Dec; v0.3.1): GLO cycles NETWORK -> MIDI page (TRS IN, USB MIDI, RX, TX; ALGORITHM the tempo;
+  saved). An external MIDI clock (USB/TRS/BLE, input on) always has the tempo: keys.c clk_realtime, 24 ticks a beat,
+  ext_beat_inc / sys.bpm_ext, the beat's phase set each beat, START restarts; tempo() everywhere a tempo is read.
+  CCs as Yamaha XG where the FM-1 has the thing (keys.c midi_cc; 64 SUSTAIN on MIDI in). Tests: clock_cc_tests().
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.

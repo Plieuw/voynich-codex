@@ -2066,6 +2066,73 @@ static void preset_player_tests(void)
     reset();
 }
 
+/* v0.3.1: an external MIDI clock has the tempo over the internal one; it goes when it stops; START begins the bar;
+ * the XG controllers land where they should; SUSTAIN holds the offs */
+static void clock_cc_tests(void)
+{
+    uint32_t b, t, ok_phase = 1;
+    uint8_t keep_bpm = sys.bpm, keep_trs = sys.midi_trs;
+    uint8_t keep_lfo1 = sys.lfo[1], keep_vca0 = sys.vca[0], keep_f0 = sys.filt[0], keep_f1 = sys.filt[1];
+    uint8_t keep_a0 = sys.adsr[0], keep_a1 = sys.adsr[1], keep_a3 = sys.adsr[3], keep_r0 = sys.rev[0];
+    uint8_t keep_x0 = sys.fx[0], keep_fo = sys.fold[0], keep_l0 = sys.lfo[0], keep_s0 = sys.slope[0];
+    reset();
+    sys.bpm = 120;
+    midi_in(2, 0xFA, 0, 0);                      /* START, then ticks at 100 BPM on TRS: 1102.9 samples a tick */
+    {
+        uint32_t next = 0, now = 0, ticks = 0;
+        for (b = 0; b < 8000u; b++) {
+            uint32_t pushed = 0;
+            while (now >= next) {
+                midi_in(2, 0xF8, 0, 0);
+                pushed = 1;
+                ticks++;
+                next = (uint32_t)((uint64_t)ticks * 44118u * 60u / (100u * 24u));
+            }
+            block();
+            now += CTL;
+            if (pushed && ticks > 48u && (ticks % 24u) == 1u && synth_beat > 0x01000000u && synth_beat < 0xFF000000u)
+                ok_phase = 0;                    /* (just past a beat's tick: the phase near its start) */
+        }
+    }
+    check("CLOCK: an external clock has the tempo (100 BPM over the internal 120)", sys.bpm_ext >= 99u && sys.bpm_ext <= 101u &&
+          sys.clk_src == 2u);
+    check("CLOCK: the beat stays on the clock's beat", ok_phase);
+    for (t = 0; t < 2000u; t++)
+        block();
+    check("CLOCK: a second without ticks: the internal tempo again", sys.bpm_ext == 0u && sys.clk_src == 0u);
+    sys.midi_trs = 0;                            /* an input turned off: its clock does not count */
+    for (t = 0; t < 30u; t++) { midi_in(2, 0xF8, 0, 0); block(); }
+    check("CLOCK: TRS turned off, its clock is not taken", sys.clk_src == 0u);
+    sys.midi_trs = keep_trs;
+    {   /* the XG controllers */
+        midi_in(1, 0xB0, 1, 11); midi_in(1, 0xB0, 7, 22); midi_in(1, 0xB0, 74, 33); midi_in(1, 0xB0, 71, 44);
+        midi_in(1, 0xB0, 73, 55); midi_in(1, 0xB0, 75, 66); midi_in(1, 0xB0, 72, 77); midi_in(1, 0xB0, 91, 88);
+        midi_in(1, 0xB0, 93, 99); midi_in(1, 0xB0, 94, 101); midi_in(1, 0xB0, 76, 102); midi_in(1, 0xB0, 80, 103);
+        block();
+        check("MIDI CC: the XG layout (1 7 71 72 73 74 75 76 91 93 94; 80 the SLOPE)",
+              sys.lfo[1] == 11 && sys.vca[0] == 22 && sys.filt[0] == 33 && sys.filt[1] == 44 && sys.adsr[0] == 55 &&
+              sys.adsr[1] == 66 && sys.adsr[3] == 77 && sys.rev[0] == 88 && sys.fx[0] == 99 && sys.fold[0] == 101 &&
+              sys.lfo[0] == 102 && sys.slope[0] == 103);
+    }
+    sys.lfo[1] = keep_lfo1; sys.vca[0] = keep_vca0; sys.filt[0] = keep_f0; sys.filt[1] = keep_f1;
+    sys.adsr[0] = keep_a0; sys.adsr[1] = keep_a1; sys.adsr[3] = keep_a3; sys.rev[0] = keep_r0;
+    sys.fx[0] = keep_x0; sys.fold[0] = keep_fo; sys.lfo[0] = keep_l0; sys.slope[0] = keep_s0;
+    {   /* SUSTAIN: the off waits for the pedal */
+        uint32_t held_mid, held_after;
+        reset();
+        midi_in(1, 0xB0, 64, 127); midi_in(1, 0x90, 60, 100); block();
+        midi_in(1, 0x80, 60, 0);
+        for (t = 0; t < 50u; t++) block();
+        held_mid = ev_held[60];
+        midi_in(1, 0xB0, 64, 0);
+        block();
+        held_after = ev_held[60];
+        check("MIDI CC 64: SUSTAIN holds a note until the pedal is let up", held_mid && !held_after);
+    }
+    sys.bpm = keep_bpm;
+    reset();
+}
+
 /* FX delay memory: every active line must fit in the 160 KiB pool and regions must not overlap. */
 static void fx_memory_layout_tests(void)
 {
@@ -2457,6 +2524,7 @@ int main(int argc, char **argv)
     fx_tests();
     walker_tests();
     slope_tests();
+    clock_cc_tests();
     startup_init_test();
     reverb_tests();
     osc_model_tests();
