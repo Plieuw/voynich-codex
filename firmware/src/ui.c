@@ -146,6 +146,7 @@ static void settings_boot(void)          /* power-on, before the audio */
         }
     }
     }
+    rev_reset();                              /* initialise the second FX layer before the audio IRQ starts */
 }
 
 static int settings_save(void)           /* 0 = saved */
