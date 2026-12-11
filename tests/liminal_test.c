@@ -1726,7 +1726,7 @@ static void reverb_tests(void)
     for (k = 0; k < 4u; k++)
         keep[k] = sys.rev[k];
     sys.fx_algo = FX_OFF;
-    sys.rev[0] = 78; sys.rev[1] = 110; sys.rev[2] = 62; sys.rev[3] = 127;
+    sys.rev[0] = 127; sys.rev[1] = 78; sys.rev[2] = 110; sys.rev[3] = 62;
     for (a = REV_VESSEL; a < NREV; a++) {
         int64_t e;
         sys.rev_algo = (uint8_t)a;
@@ -1748,7 +1748,7 @@ static void reverb_tests(void)
     sys.fx_algo = FX_CONST;
     sys.fx[0] = 60; sys.fx[1] = 48; sys.fx[2] = 72; sys.fx[3] = 96;
     sys.rev_algo = REV_CATHEDRAL;
-    sys.rev[0] = 88; sys.rev[1] = 108; sys.rev[2] = 54; sys.rev[3] = 100;
+    sys.rev[0] = 100; sys.rev[1] = 88; sys.rev[2] = 108; sys.rev[3] = 54;
     synth_kill();
     midi_in(1, 0x90, 60, 110);
     if (fx_run(1800, 0) <= 0 || peak > 32767)
