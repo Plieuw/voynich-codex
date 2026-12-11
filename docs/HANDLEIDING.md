@@ -438,6 +438,19 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.3.2**: de **HAND METER**, stap 1 van besturing met je hand via Bluetooth. Dit is nog alleen meten.
+  - Waar: de NETWORK-pagina (GLO), onder de BLE-vakken, in HOST-mode.
+  - Gebruik: zet KNOB 1 op HOST, scan met KNOB 2 en kies met KNOB 3 een BLE MIDI-apparaat. Dat kan bijvoorbeeld een
+    telefoon met een BLE MIDI-app zijn, een WIDI of een tweede FM-1 in DEVICE-mode. Verbind **niet**: alleen tijdens
+    het scannen komen er metingen binnen.
+  - Wat je ziet:
+    - de lijn: de signaalsterkte van de laatste 96 berichten van dat apparaat;
+    - S: de sterkte;
+    - G en F: de twee delen van het ruwe RSSI-woord;
+    - HAND: wat een besturing ervan zou krijgen (0–100 %, afgevlakt over het gemeten bereik).
+  - Beweeg je hand bij de FM-1 en bij het apparaat. Kijk hoeveel S verandert en hoe rustig de lijn blijft. Kijk ook
+    waar de antenne zit (waar je hand het meeste doet).
+  - Niet op de FM-1 getest. Of S echt groter wordt bij een sterker signaal, moet de meting uitwijzen.
 - **v0.3.1**: MIDI-pagina, externe klok en XG-controllers.
   - **MIDI-pagina**: druk GLO twee keer. GLO opent eerst NETWORK (BLE), dan MIDI, dan terug naar de folio.
     - KNOB 1: TRS IN aan of uit.

@@ -85,6 +85,17 @@ uint8_t ble_app_scan_count(void) { return 2u; }
 int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
 { str_cpy(name, index ? "WIDI MASTER" : "LIMINAL FM-1", 24); *rssi = -60; return 0; }
 int ble_app_connect(uint8_t index) { (void)index; return 0; }
+int ble_app_meter_select(uint8_t index) { (void)index; return 0; }
+uint32_t ble_app_meter(uint16_t *w, uint32_t max, uint32_t *age_ms)   /* (a hand coming near and going: made up) */
+{
+    uint32_t k;
+    for (k = 0; k < max && k < 96u; k++) {
+        uint32_t dip = k > 30u && k < 60u ? (k < 45u ? (k - 30u) / 2u : (60u - k) / 2u) : 0u;
+        w[k] = (uint16_t)((6u + (k * 7u % 3u)) << 8 | (20u + dip + (k * 13u % 4u)));
+    }
+    *age_ms = 40u;
+    return k;
+}
 void ble_app_disconnect(void) {}
 void ble_app_task(void) {}
 #else
@@ -96,6 +107,8 @@ int ble_app_scan_start(void) { return -1; }
 uint8_t ble_app_scan_count(void) { return 0u; }
 int ble_app_scan_device(uint8_t index, char name[24], int *rssi) { (void)index; name[0] = 0; *rssi = 0; return -1; }
 int ble_app_connect(uint8_t index) { (void)index; return -1; }
+int ble_app_meter_select(uint8_t index) { (void)index; return -1; }
+uint32_t ble_app_meter(uint16_t *w, uint32_t max, uint32_t *age_ms) { (void)w; (void)max; *age_ms = 0xFFFFFFFFu; return 0u; }
 void ble_app_disconnect(void) {}
 void ble_app_task(void) {}
 #endif

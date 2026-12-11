@@ -66,6 +66,10 @@ lines) gets them back. Before anything goes onto an FM-1:
   saved). An external MIDI clock (USB/TRS/BLE, input on) always has the tempo: keys.c clk_realtime, 24 ticks a beat,
   ext_beat_inc / sys.bpm_ext, the beat's phase set each beat, START restarts; tempo() everywhere a tempo is read.
   CCs as Yamaha XG where the FM-1 has the thing (keys.c midi_cc; 64 SUSTAIN on MIDI in). Tests: clock_cc_tests().
+- The HAND meter (the user, 11 Dec; v0.3.2): step 1 of steering by a hand through BLE RSSI: ble_app_meter_select /
+  ble_app_meter (ble_app.c, read only: the chosen scanned device's RSSI words while HOST scans), drawn on the NETWORK
+  page (ui.c draw_meter). Next, once measured on hardware: a HAND source (auto range, smoothing, dead zone) to two
+  destinations like the SLOPE's; connection-event RSSI needs a BLE stack change and a hardware test first.
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.

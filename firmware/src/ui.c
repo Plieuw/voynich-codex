@@ -333,11 +333,64 @@ static void draw_midi(void)                      /* the MIDI page (v0.3.1), the 
     cv_blit(0, 0);
 }
 
+/* the HAND meter (v0.3.2), on the NETWORK page under the BLE cells, in HOST mode with a device chosen (KNOB 3):
+ * its signal strength, report by report, to see on the FM-1 what a hand near it does. S = 255 - (gain + fine) of the
+ * RSSI word (bigger: stronger, as ble_scan_strength reads it, inferred); the line is the last 96 reports, scaled
+ * between their lowest and highest; HAND the value a control would get from it (the newest against that range,
+ * smoothed). Numbers are fine here: this is the GLO page */
+static uint8_t net_meter_idx = 0xFFu;
+static int32_t net_hand_q8;                      /* (smoothed 0 .. 100 << 8) */
+static void draw_meter(void)                     /* rows 0 .. 76 of the bottom strip */
+{
+    uint16_t w[96];
+    uint32_t age, n = ble_app_meter(w, 96u, &age), k, lo = 255, hi = 0, sv[96];
+    char b[48], v[12];
+    if (ble_app_mode() != BLE_APP_HOST)
+        return;
+    cv_text(6, 4, &AF_S, "HAND METER", T_MID);
+    if (!n) {
+        cv_text(6, 22, &AF_S, ble_app_scan_count() ? "WAITING FOR THE DEVICE" : "SCAN, THEN CHOOSE A DEVICE (3)", T_DIM);
+        return;
+    }
+    for (k = 0; k < n; k++) {
+        sv[k] = 255u - ((w[k] & 63u) + (w[k] >> 8 & 63u));
+        lo = sv[k] < lo ? sv[k] : lo;
+        hi = sv[k] > hi ? sv[k] : hi;
+    }
+    {   /* HAND: the newest against the range seen, smoothed */
+        int32_t span = (int32_t)(hi - lo), now = span ? (int32_t)(sv[n - 1u] - lo) * (100 << 8) / span : 50 << 8;
+        net_hand_q8 += (now - net_hand_q8) / 4;
+    }
+    str_cpy(b, "S ", sizeof b);
+    fmt_int(v, (int32_t)sv[n - 1u]); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, "  G ");
+    fmt_int(v, (int32_t)(w[n - 1u] >> 8 & 63u)); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, " F ");
+    fmt_int(v, (int32_t)(w[n - 1u] & 63u)); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, "  HAND ");
+    fmt_int(v, net_hand_q8 >> 8); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, "%");
+    cv_text_r(234, 4, &AF_S, b, age < 1000u ? T_TEXT : T_DIM, T_BG);
+    cv_frame(6, 20, 228, 52, T_DIM);             /* the last reports, a line, scaled lo .. hi */
+    for (k = 1; k < n; k++) {
+        int32_t span = hi > lo ? (int32_t)(hi - lo) : 1;
+        int32_t x0 = 7 + (int32_t)(k - 1u) * 226 / 95, x1 = 7 + (int32_t)k * 226 / 95;
+        int32_t y0 = 70 - (int32_t)(sv[k - 1u] - lo) * 48 / span, y1 = 70 - (int32_t)(sv[k] - lo) * 48 / span;
+        cv_line(x0, y0, x1, y1, T_THEME);
+    }
+    cv_rect(7, 70 - (net_hand_q8 >> 8) * 48 / 100, 4, 2, T_ACCENT);   /* HAND, at the left edge */
+}
+
 static void draw_info(void)                      /* the NETWORK page, rows 116 .. 239: the numbers */
 {
     char b[40], v[12];
     cv_begin(240, 124, T_BG);
     cv_rect(0, 0, 240, 1, T_LINE);
+    if (sys.page == PAGE_NETWORK) {              /* (the HAND meter follows the device KNOB 3 chose) */
+        if (ble_app_scan_count() && net_meter_idx != net_cursor && ble_app_meter_select(net_cursor) == 0)
+            net_meter_idx = net_cursor;
+        draw_meter();
+    }
     if (sys.last_note < 128u)
         note_name(b, sys.last_note);
     else
@@ -791,6 +844,7 @@ static void ui_input(void)
             uint8_t count = ble_app_scan_count();
             if (count) {
                 net_cursor = (uint8_t)(((int32_t)net_cursor + d + 6 * count) % count);
+                net_meter_idx = 0xFFu;           /* (the HAND meter follows it) */
                 ui_say("BLE DEVICE SELECTED");
             } else
                 ui_say("BLE: SCAN FIRST");

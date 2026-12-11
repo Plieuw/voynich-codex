@@ -211,6 +211,9 @@ uint8_t ble_app_scan_count(void) { return 0u; }
 int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
 { (void)index; if (name) name[0] = 0; if (rssi) *rssi = 0; return -1; }
 int ble_app_connect(uint8_t index) { (void)index; return -1; }
+int ble_app_meter_select(uint8_t index) { (void)index; return -1; }
+uint32_t ble_app_meter(uint16_t *w, uint32_t max, uint32_t *age_ms)
+{ (void)w; (void)max; if (age_ms) *age_ms = 0xFFFFFFFFu; return 0u; }
 void ble_app_disconnect(void) {}
 void ble_app_task(void) {}
 int ble_app_sysex_send(const uint8_t *b, uint32_t n) { (void)b; (void)n; return -1; }

@@ -60,6 +60,14 @@ static struct ble_scan_tab ba_scan BLE_POOL;
 static struct ble_peer ba_peer BLE_POOL; /* last peer selected by the user; RAM-only */
 static uint8_t ba_peer_valid, ba_reconnect;
 static uint32_t ba_reconnect_at;
+/* the HAND meter (v0.3.2, the user's question of 11 Dec: can a hand near the FM-1 steer something through the radio?):
+ * every advertising report of the one device chosen on the NETWORK page, its RSSI word as the engine gives it
+ * (RSSI2: gain index in bits 13..8, fine part in 5..0), kept in a small ring for the screen. Read only: the stack is
+ * not touched, scanning goes on as HOST mode does it. A first step to measure what a hand does, on the device */
+#define BA_METER_N 96u
+static uint16_t ba_meter_w[BA_METER_N];
+static uint32_t ba_meter_n, ba_meter_ms;
+static uint8_t ba_meter_addr[6], ba_meter_on;
 #endif
 #endif
 
@@ -485,6 +493,44 @@ int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
 #endif
 }
 
+int ble_app_meter_select(uint8_t index)          /* the HAND meter follows scanned device index (-1: none) */
+{
+#if BLE_CENTRAL
+    uint8_t idx[BLE_SCAN_N];
+    uint32_t n = ba_up ? ble_scan_list(&ba_scan, idx) : 0u, k;
+    if (index >= n) {
+        ba_meter_on = 0;
+        return -1;
+    }
+    for (k = 0; k < 6u; k++)
+        ba_meter_addr[k] = ba_scan.e[idx[index]].addr[k];
+    ba_meter_n = 0;
+    ba_meter_on = 1;
+    return 0;
+#else
+    (void)index;
+    return -1;
+#endif
+}
+
+uint32_t ble_app_meter(uint16_t *w, uint32_t max, uint32_t *age_ms)   /* the newest reports, oldest first; how many */
+{
+#if BLE_CENTRAL
+    uint32_t have = ba_meter_n < BA_METER_N ? ba_meter_n : BA_METER_N, k;
+    if (have > max)
+        have = max;
+    for (k = 0; k < have; k++)
+        w[k] = ba_meter_w[(ba_meter_n - have + k) % BA_METER_N];
+    if (age_ms)
+        *age_ms = ba_meter_n ? fm1_ms - ba_meter_ms : 0xFFFFFFFFu;
+    return ba_meter_on ? have : 0u;
+#else
+    (void)w; (void)max;
+    if (age_ms) *age_ms = 0xFFFFFFFFu;
+    return 0u;
+#endif
+}
+
 int ble_app_connect(uint8_t index)
 {
 #if BLE_CENTRAL
@@ -575,8 +621,19 @@ static void ble_app_service(void)
     uint8_t n;
     if (!ba_up)
         return;
-    while ((n = ble_ll_scan_take(pdu, &rssi)) != 0u)
+    while ((n = ble_ll_scan_take(pdu, &rssi)) != 0u) {
         ble_scan_add(&ba_scan, pdu, n, rssi, fm1_ms);
+        if (ba_meter_on && rssi && n >= 8u) {    /* the HAND meter: the chosen device's reports (AdvA after the header) */
+            uint32_t k, same = 1;
+            for (k = 0; k < 6u; k++)
+                same &= pdu[2u + k] == ba_meter_addr[k];
+            if (same) {
+                ba_meter_w[ba_meter_n % BA_METER_N] = rssi;
+                ba_meter_n++;
+                ba_meter_ms = fm1_ms;
+            }
+        }
+    }
     if (fm1_ms - ba_aged > 1000u) {
         ba_aged = fm1_ms;
         ble_scan_age(&ba_scan, fm1_ms);

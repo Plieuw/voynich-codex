@@ -20,6 +20,8 @@ int ble_app_scan_start(void);
 uint8_t ble_app_scan_count(void);
 int ble_app_scan_device(uint8_t index, char name[24], int *rssi);
 int ble_app_connect(uint8_t index);
+int ble_app_meter_select(uint8_t index);   /* the HAND meter (v0.3.2): a scanned device's RSSI words */
+uint32_t ble_app_meter(uint16_t *w, uint32_t max, uint32_t *age_ms);
 void ble_app_disconnect(void);
 void ble_app_task(void);
 int ble_app_sysex_send(const uint8_t *b, uint32_t n);   /* SYNAPTIC frames (synnet.c) */
