@@ -1020,6 +1020,118 @@ static void fw_collective(uint32_t t)
     }
     fu_ellipse(120 << 4, 126 << 4, (8 + active * 2) << 4, (5 + active) << 4, 18, T_ACCENT);
 }
+/* OILS (f88r): three apothecary vessels; viscosity fills the glass, heat raises the meniscus,
+ * infusion joins the vessels, and flow sends slow drops along the connecting channels. */
+static void fw_oils(uint32_t t)
+{
+    int32_t i, viscosity = fi_k(0), heat = fi_k(1), infusion = fi_k(2), flow = fi_k(3);
+    int32_t width = 15 + viscosity / 16, level = 158 - heat / 3;
+    fu_wash(120, 132, 112, 82, fu_water_wash());
+    for (i = 0; i < 3; i++) {
+        int32_t x = 48 + i * 72, y = 124 + (i == 1 ? -5 : 4);
+        int32_t w = width + (i == 1 ? 3 : 0), h = 43 + viscosity / 9;
+        int32_t neck = 7 + heat / 24, fill = level + (i - 1) * (8 + infusion / 8);
+        fu_line((x - neck) << 4, (y - h) << 4, (x - neck) << 4, (y - h - 25) << 4, T_THEME);
+        fu_line((x + neck) << 4, (y - h) << 4, (x + neck) << 4, (y - h - 25) << 4, T_THEME);
+        fu_ellipse(x << 4, (y - h) << 4, neck << 4, 4 << 4, 18, T_MID);
+        fu_line((x - w) << 4, (y - h) << 4, (x - w - 3) << 4, y << 4, T_THEME);
+        fu_line((x + w) << 4, (y - h) << 4, (x + w + 3) << 4, y << 4, T_THEME);
+        fu_ellipse(x << 4, y << 4, (w + 3) << 4, h << 4, 30, T_THEME);
+        fu_ellipse(x << 4, (y + 3) << 4, w << 4, (h - 5) << 4, 22, T_TINT);
+        fu_water(x - w + 3, x + w - 3, fill, 1 + flow / 45,
+                 210000u + (uint32_t)i * 170000u + (uint32_t)flow * 900u, t, T_ACCENT);
+        fu_dot(x + fu_sin(t * (170000u + (uint32_t)flow * 9000u) + (uint32_t)i * 0x55555555u, w / 2),
+               fill - 7 - (int32_t)(t / (18u + flow / 4u) % 17u), 1 + heat / 80, T_ACCENT);
+        if (i < 2) {
+            int32_t bridge_y = 63 + i * 9;
+            fu_line((x + neck) << 4, (y - h - 19) << 4, (x + 36) << 4, bridge_y << 4, T_MID);
+            fu_line((x + 36) << 4, bridge_y << 4, (x + 47) << 4, (bridge_y + 5) << 4, T_THEME);
+            if (infusion > 12)
+                fu_dot(x + 35 + (int32_t)(t / (32u + flow / 3u) % 28u), bridge_y + 3, 1, T_ACCENT);
+        }
+        /* tiny root-like ingredient fragments beneath each vessel */
+        fu_line((x - 7) << 4, 184 << 4, (x - 13 - viscosity / 20) << 4, 202 << 4, T_TINT);
+        fu_line(x << 4, 184 << 4, (x + 3) << 4, 207 << 4, T_MID);
+        fu_line((x + 6) << 4, 184 << 4, (x + 15 + viscosity / 20) << 4, 198 << 4, T_TINT);
+    }
+    fu_voice_dots(120 << 4, 220 << 4, 13 << 4, t);
+}
+/* OINTMENTS (f99r): a broad, dense jar; the four strokes are body, tack, smear and melt.
+ * The returning line is deliberately slow, like a material that keeps the trace of its passage. */
+static void fw_ointments(uint32_t t)
+{
+    int32_t body = fi_k(0), tack = fi_k(1), smear = fi_k(2), melt = fi_k(3);
+    int32_t w = 49 + body / 4, h = 30 + body / 7, rim = 7 + tack / 18, k;
+    int32_t surface = 127 - melt / 3;
+    fu_wash(120, 143, 24 + body / 8, 70, fu_water_wash());
+    fu_ellipse(120 << 4, 174 << 4, (w + 10) << 4, 17 << 4, 38, T_MID);
+    fu_line((120 - w) << 4, 138 << 4, (120 - w + 7) << 4, 184 << 4, T_THEME);
+    fu_line((120 + w) << 4, 138 << 4, (120 + w - 7) << 4, 184 << 4, T_THEME);
+    fu_ellipse(120 << 4, 138 << 4, w << 4, rim << 4, 28, T_THEME);
+    fu_ellipse(120 << 4, (surface + 36) << 4, (w - 7) << 4, (h / 3) << 4, 28, T_ACCENT);
+    for (k = 0; k < 5; k++) {
+        int32_t yy = surface + k * (2 + tack / 64);
+        int32_t inset = 10 + k * (2 + body / 48);
+        fu_water(120 - w + inset, 120 + w - inset, yy, 1 + tack / 38,
+                 80000u + (uint32_t)k * 44000u + (uint32_t)melt * 2400u, t,
+                 k & 1 ? T_TINT : T_ACCENT);
+    }
+    /* A broad spreading stroke leaves nested, uneven edges. */
+    for (k = 0; k < 4; k++) {
+        int32_t x0 = 120 - 18 - k * 5, y0 = 123 - k * 3;
+        int32_t x1 = 120 + 46 + smear / 3 - k * 4, y1 = 106 + k * 4;
+        int32_t bend = fu_sin(t * (90000u + (uint32_t)tack * 2500u) + (uint32_t)k * 0x40000000u,
+                              2 + smear / 32);
+        fu_line(x0 << 4, (y0 + bend) << 4, x1 << 4, (y1 - bend) << 4, k ? T_TINT : T_THEME);
+    }
+    /* slow hanging threads gather back toward the jar */
+    for (k = 0; k < 3; k++) {
+        int32_t x = 83 + k * 34 + fu_sin(t * 70000u + (uint32_t)k * 0x55555555u, 3 + melt / 24);
+        fu_line(x << 4, 112 << 4, (x + 2 + tack / 36) << 4, 129 << 4, T_MID);
+        fu_dot(x + 2, 130 + (int32_t)(t / (50u + melt) % 8u), 1, T_ACCENT);
+    }
+    fu_voice_dots(120 << 4, 218 << 4, 13 << 4, t);
+}
+/* SMOKE (f89r): the pharmaceutical plant fragments become three moving plumes.
+ * Ash sets their centre, each plume's width is spread, drift separates the paths,
+ * and density gathers more fine filaments around the central current. */
+static void fw_smoke(uint32_t t)
+{
+    int32_t plume = fi_k(1), drift = fi_k(2), density = fi_k(3), i, j;
+    int32_t base = 100 + fi_k(0) / 5;
+    fu_ellipse(120 << 4, 202 << 4, 42 << 4, 15 << 4, 24, T_THEME);
+    fu_ellipse(120 << 4, 194 << 4, 28 << 4, 8 << 4, 20, T_MID);
+    fu_line(92 << 4, 198 << 4, 99 << 4, 211 << 4, T_THEME);
+    fu_line(148 << 4, 198 << 4, 141 << 4, 211 << 4, T_THEME);
+    for (j = 0; j < 3; j++) {
+        int32_t px = 120 + (j - 1) * (10 + plume / 10), py = 190;
+        uint16_t ink = j == 1 ? T_ACCENT : T_TINT;
+        for (i = 1; i <= 18; i++) {
+            int32_t y = 190 - i * 8;
+            uint32_t phase = t * (90000u + (uint32_t)drift * 2600u) +
+                             (uint32_t)i * 0x15555555u + (uint32_t)j * 0x55555555u;
+            int32_t x = 120 + (j - 1) * (10 + plume / 10) +
+                        fu_sin(phase, 3 + plume / 16 + i * drift / 90);
+            if (i > 1) {
+                fu_line(px << 4, py << 4, x << 4, y << 4, ink);
+                if (density > 40)
+                    fu_line((px + 3 + density / 35) << 4, (py + 1) << 4,
+                            (x + 3 + density / 35) << 4, (y + 1) << 4, T_MID);
+            }
+            if ((i + (uint32_t)j) % 4u == 0u)
+                fu_dot(x, y, 1 + density / 100, T_ACCENT);
+            px = x; py = y;
+        }
+    }
+    /* the fine, dispersed edge of the plume */
+    for (i = 0; i < 9; i++) {
+        uint32_t phase = t * (60000u + (uint32_t)drift * 1800u) + (uint32_t)i * 0x1C71C71Cu;
+        int32_t x = 120 + fu_sin(phase, 22 + plume / 3);
+        int32_t y = 70 + (int32_t)(i * 13);
+        fu_dot(x, y, 1, density > 64 ? T_TINT : T_DIM);
+    }
+    fu_voice_dots(120 << 4, 220 << 4, 15 << 4, t);
+}
 static void filt_scene(uint32_t t)
 {
     switch (sys.filt_world % NFW) {
@@ -1028,6 +1140,9 @@ static void filt_scene(uint32_t t)
     case FW_CASCADE: fw_cascade(t); break;
     case FW_FORMANT: fw_formant(t); break;
     case FW_COLLECTIVE: fw_collective(t); break;
+    case FW_OILS: fw_oils(t); break;
+    case FW_OINTMENTS: fw_ointments(t); break;
+    case FW_SMOKE: fw_smoke(t); break;
     default: {                                   /* FILTER OFF: the five, dim, round a pool */
         int32_t k;
         for (k = 0; k < 5; k++) {
