@@ -202,6 +202,8 @@ typedef struct {
     uint32_t fph;                                /* filter.c: FORMANT's wandering */
     uint32_t serge_phase;                         /* shared Serge cross-multiplier orbit: all oscillator families */
     uint16_t pw;                                 /* filter.c: PIPE's write place */
+    int32_t last_out, xfade_from;                  /* de-click state at note/model boundaries */
+    uint8_t xfade_left;                            /* 32-sample transition from the previous output */
 } voice_t;
 static voice_t voice[NVOICE];
 static uint32_t voice_clock;
@@ -552,6 +554,8 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
     osc_t o;
     filt_t fi;
     if (v->model_id != blk.ch->osc) {          /* a live voice may outlast a folio change */
+        v->xfade_from = v->last_out;
+        v->xfade_left = 32u;
         model_clear(v);
         v->model_id = blk.ch->osc;
         model_strike(v);
@@ -652,6 +656,14 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
             e += blk.vca_curve >= 0 ? (e2 - e) * blk.vca_curve / 63 : (e - e2) * -blk.vca_curve / 64;
             a = ((((c * e) >> 15) * g) >> 7) * v->gate_g >> 15;
         }
+        /* A model reset, retrigger or voice steal must not step the DAC from an
+           unrelated old sample to a new oscillator value. Blend over 32 samples. */
+        if (v->xfade_left) {
+            uint32_t left = v->xfade_left;
+            a = (int32_t)(((int64_t)v->xfade_from * left + (int64_t)a * (32u - left)) / 32);
+            v->xfade_left--;
+        }
+        v->last_out = a;
         l[i] += (a * (32767 - pan)) >> 15;
         r[i] += (a * pan) >> 15;
     }
@@ -794,6 +806,11 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
     {
         voice_t *v = &voice[pick];
         uint32_t j;
+        /* Also cover an active voice stolen for a new note: fade from its last
+           emitted sample and restart the new note's envelope from silence. */
+        v->xfade_from = v->last_out;
+        v->xfade_left = 32u;
+        v->env = 0;
         if (v->stage == ST_OFF) {                /* (a voice taken over keeps its phases: no click) */
             v->cph = 0;
             v->gate_g = 0;
