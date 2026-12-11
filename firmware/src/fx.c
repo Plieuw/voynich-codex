@@ -480,7 +480,7 @@ static const char *const REV_KNOB[NREV][4] = {
     {"SIZE", "DECAY", "DAMPING", "MIX"},
     {"SIZE", "DECAY", "DAMPING", "MIX"},
     {"SIZE", "DECAY", "DAMPING", "MIX"},
-    {"SIZE", "RISE", "DAMPING", "MIX"}
+    {"SIZE", "SHIMMER", "DAMPING", "MIX"}
 };
 static struct {
     uint8_t algo;
@@ -546,7 +546,7 @@ static void rev_block(int32_t *l, int32_t *r, uint32_t n)
         int32_t ol, or_, wet_l, wet_r, g, tone, extra = 0;
         if (algo == REV_ASCENSION) {
             ln_put(&rev.pitch, (xl + xr) >> 1);
-            extra = ps_run(&rev.ps, &rev.pitch, 8192u);  /* octave shimmer in the feedback feed */
+            extra = (int32_t)((int64_t)ps_run(&rev.ps, &rev.pitch, 8192u) * rev.p[1] >> 15);
             in_l += extra >> 1;
             in_r += extra >> 1;
         }
@@ -560,6 +560,9 @@ static void rev_block(int32_t *l, int32_t *r, uint32_t n)
         } else if (algo == REV_SILVER) {
             g = 22500 + (decay * 6800 >> 15);
             tone = 14000 + (damp * 18000 >> 15);
+        } else if (algo == REV_ASCENSION) {
+            g = 29600;                            /* the pitch-shift send, not decay, is its second control */
+            tone = 7000 + (damp * 21000 >> 15);
         } else {
             g = 23500 + (decay * 6900 >> 15);
             tone = 7000 + (damp * 21000 >> 15);
