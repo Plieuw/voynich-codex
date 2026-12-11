@@ -1669,6 +1669,8 @@ static void fx_tests(void)
             fx_run(4000, 0);                     /* (~3 s later) */
             held_e[f] = fx_run(300, 0);
         }
+        printf("  (INFINITE GARDEN tail: no-freeze %lld, freeze %lld)\\n",
+               (long long)held_e[0], (long long)held_e[1]);
         check("FX: INFINITE GARDEN's FREEZE holds the sound; without it, it fades", held_e[1] > 50 && held_e[0] * 8 < held_e[1]);
         check("... and frozen, it stays in range", peak <= 32767);
     }
