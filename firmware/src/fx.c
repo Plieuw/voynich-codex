@@ -465,3 +465,118 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         fx.mod += rate * n / CTL * 16u;          /* (the slow motion inside: orbits, rotation, the FDN's wobble) */
     }
 }
+
+
+/* --------------------------------------------------------- reverb layer ---
+ * A second, serial stage after the FX atlas. It reuses the DP/4-inspired FDN,
+ * Hadamard diffusion, damping, modulated delay reads and the same pitch
+ * shifter. Its own pool memory keeps it independent of the first FX layer. */
+#define REVN 16384u
+static int16_t revbuf[REVN] FX_POOL;
+enum { REV_OFF, REV_VESSEL, REV_CATHEDRAL, REV_SILVER, REV_ASCENSION, NREV };
+static const char *const REV_NAME[NREV] = {"REVERB OFF", "VESSEL", "CATHEDRAL", "SILVER PLATE", "ASCENSION"};
+static const char *const REV_KNOB[NREV][4] = {
+    {"SIZE", "DECAY", "DAMPING", "MIX"},
+    {"SIZE", "DECAY", "DAMPING", "MIX"},
+    {"SIZE", "DECAY", "DAMPING", "MIX"},
+    {"SIZE", "DECAY", "DAMPING", "MIX"},
+    {"SIZE", "RISE", "DAMPING", "MIX"}
+};
+static struct {
+    uint8_t algo;
+    int32_t p[4], fade;
+    uint32_t mod;
+    fxfdn_t fdn;
+    fxline_t pitch;
+    fxps_t ps;
+    int32_t vis[4];
+} rev;
+
+static void rev_reset(void)
+{
+    uint32_t i, k, base = 0;
+    for (i = 0; i < REVN; i++)
+        revbuf[i] = 0;
+    for (k = 0; k < 4u; k++) {
+        rev.fdn.ln[k].base = base;
+        rev.fdn.ln[k].len = 3000u;
+        rev.fdn.ln[k].w = 0;
+        rev.fdn.z[k] = 0;
+        base += 3000u;
+    }
+    rev.pitch.base = 12000u;
+    rev.pitch.len = 4096u;
+    rev.pitch.w = 0;
+    rev.ps.p = 0;
+    rev.algo = (uint8_t)(sys.rev_algo % NREV);
+    rev.fade = rev.algo ? 32767 : 0;
+    rev.mod = 0;
+    for (k = 0; k < 4u; k++) {
+        rev.p[k] = (int32_t)(sys.rev[k] & 127u) * 258;
+        rev.vis[k] = 0;
+    }
+}
+
+static void rev_block(int32_t *l, int32_t *r, uint32_t n)
+{
+    uint32_t i, k;
+    int32_t size, decay, damp, mix;
+    uint8_t algo = (uint8_t)(sys.rev_algo % NREV);
+    if (algo != rev.algo) {
+        rev.algo = algo;
+        rev.fade = 0;
+    }
+    if (algo != REV_OFF)
+        rev.fade = rev.fade + 768 > 32767 ? 32767 : rev.fade + 768;
+    else
+        rev.fade = rev.fade > 768 ? rev.fade - 768 : 0;
+    for (k = 0; k < 4u; k++)
+        rev.p[k] += ((int32_t)(sys.rev[k] & 127u) * 258 - rev.p[k]) / 8;
+    if (!rev.fade || !algo) {
+        for (k = 0; k < 4u; k++)
+            rev.vis[k] -= rev.vis[k] >> 3;
+        return;
+    }
+    size = 160 + (rev.p[0] * 352 >> 15);          /* 0.625 .. 2.0 */
+    decay = rev.p[1];
+    damp = rev.p[2];
+    mix = (int32_t)((int64_t)rev.p[3] * rev.fade >> 15);
+    for (i = 0; i < n; i++) {
+        int32_t xl = l[i] >> 1, xr = r[i] >> 1, in_l = xl, in_r = xr;
+        int32_t ol, or_, wet_l, wet_r, g, tone, extra = 0;
+        if (algo == REV_ASCENSION) {
+            ln_put(&rev.pitch, (xl + xr) >> 1);
+            extra = ps_run(&rev.ps, &rev.pitch, 8192u);  /* octave shimmer in the feedback feed */
+            in_l += extra >> 1;
+            in_r += extra >> 1;
+        }
+        /* Each world has its own feedback law and damping character. */
+        if (algo == REV_VESSEL) {
+            g = 19000 + (decay * 6500 >> 15);
+            tone = 8000 + (damp * 23000 >> 15);
+        } else if (algo == REV_CATHEDRAL) {
+            g = 24500 + (decay * 7200 >> 15);
+            tone = 5000 + (damp * 24500 >> 15);
+        } else if (algo == REV_SILVER) {
+            g = 22500 + (decay * 6800 >> 15);
+            tone = 14000 + (damp * 18000 >> 15);
+        } else {
+            g = 23500 + (decay * 6900 >> 15);
+            tone = 7000 + (damp * 21000 >> 15);
+        }
+        fdn_run(&rev.fdn, in_l, in_r, size, g, tone, rev.mod, &ol, &or_, 0);
+        wet_l = ol;
+        wet_r = or_;
+        if (algo == REV_SILVER) {                 /* a brighter, denser plate-like return */
+            wet_l += (ol + or_) >> 3;
+            wet_r += (or_ + ol) >> 3;
+        }
+        l[i] += (int32_t)((int64_t)(wet_l - xl) * mix >> 15) * 2;
+        r[i] += (int32_t)((int64_t)(wet_r - xr) * mix >> 15) * 2;
+        rev.vis[0] += ((ol < 0 ? -ol : ol) - rev.vis[0]) >> 5;
+        rev.vis[1] += ((or_ < 0 ? -or_ : or_) - rev.vis[1]) >> 5;
+        rev.vis[2] += ((extra < 0 ? -extra : extra) - rev.vis[2]) >> 5;
+        rev.vis[3] += ((wet_l < 0 ? -wet_l : wet_l) - rev.vis[3]) >> 5;
+    }
+    rev.mod += (18000u + (uint32_t)rev.p[0] * 2u) * n / CTL * 16u;
+}
