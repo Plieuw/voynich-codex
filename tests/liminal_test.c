@@ -1690,12 +1690,14 @@ static void fx_tests(void)
                 if (voice[vi].stage > max_stage)
                     max_stage = voice[vi].stage;
             }
-            printf("  (Garden f=%u late=%lld tail=%lld latch=%u P2=%d held=%u arp=%u active=%u env=%u stage=%u lines=%u,%u,%u,%u ptr=%u/%u/%u,%u/%u/%u,%u/%u/%u,%u/%u/%u clear=%u algo=%u sys=%u z=%d,%d,%d,%d vis=%d,%d,%d,%d,%d input=%d)\n",
+            printf("  (Garden f=%u late=%lld tail=%lld latch=%u P2=%d held=%u arp=%u active=%u env=%u stage=%u lines=%u,%u,%u,%u ptr=%u/%u/%u,%u/%u/%u,%u/%u/%u,%u/%u/%u clear=%u algo=%u sys=%u z=%d,%d,%d,%d g=%d in=%d,%d ex=%d write=%d,%d,%d,%d vis=%d,%d,%d,%d,%d input=%d)\n",
                    f, (long long)late_e[f], (long long)held_e[f], fx.freeze, fx.p[2],
                    held(), pl_n, active, max_env, max_stage, line_max[0], line_max[1], line_max[2], line_max[3],
                    line_base[0], line_len[0], line_w[0], line_base[1], line_len[1], line_w[1],
                    line_base[2], line_len[2], line_w[2], line_base[3], line_len[3], line_w[3],
                    fx.clear, fx.algo, sys.fx_algo, fx.fdn.z[0], fx.fdn.z[1], fx.fdn.z[2], fx.fdn.z[3],
+                   fx.fdn.dbg_g, fx.fdn.dbg_in_l, fx.fdn.dbg_in_r, fx.fdn.dbg_extra,
+                   fx.fdn.dbg_write[0], fx.fdn.dbg_write[1], fx.fdn.dbg_write[2], fx.fdn.dbg_write[3],
                    fx.vis[0], fx.vis[1], fx.vis[2], fx.vis[3], fx.vis[4], fx.vis[7]);
         }
         printf("  (INFINITE GARDEN tail: no-freeze %lld, freeze %lld)\n",
