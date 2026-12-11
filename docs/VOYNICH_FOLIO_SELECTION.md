@@ -49,7 +49,10 @@ based on the dominant illustrations.
 | ARP | f71r | Zodiac wheel: pitch classes form the ring, held notes occupy their own places, the active note is the moving pointer. |
 | LFO | f85v–86r | Nine rosettes joined by causeways: four modulators, one central clock, and phase relationships between them. |
 | FOLD | f49v | Herbal root and stem: each fold stage changes the plant's branching and leaf edge. |
-| FILTER | f79r | Biological/balneological pools and channels: filter movement travels through connected chambers. |
+| FILTER — LIVING / PIPE / CASCADE / FORMANT / COLLECTIVE | f75r / f79r / f76v / f75v / f84r | The original water, conduit, cascade, voice and shared-resonance worlds. |
+| FILTER — OILS | f88r | Three apothecary vessels and plant fragments become two gently cascaded liquid stages; viscosity, heat and slow circulation shape the flow. |
+| FILTER — OINTMENTS | f99r | Container and root imagery becomes a dense resonant layer with a slow, memory-bearing smear and a soft knee. |
+| FILTER — SMOKE | f89r | Pharmaceutical plant fragments are reimagined as three diffuse, drifting spectral bands; this is a visual metaphor, not a claim that the page depicts smoke. |
 | ORGAN | f94v | Herbal root system: partials and organ voices grow from a shared source. |
 | FX atlas | f85v–86r | Nine-rosette foldout as the map of effect worlds; each effect replaces the central dynamic illustration with its own motif. |
 
@@ -87,3 +90,8 @@ based on the dominant illustrations.
 6. **Voynich-like glyphs are original decorative marks.** They are not presented as a decipherment or transcription of the manuscript.
 
 The FM-1 display remains 240×240. The firmware draws its own vector interpretations rather than loading large page scans, keeping the interface animated and feasible on the device.
+
+
+## Pharmaceutical filter worlds
+
+The new OILS, OINTMENTS and SMOKE filters reuse the existing fixed-point state-variable filter core and per-voice state. They add no delay lines or heap allocations. OILS cascades two low-pass stages with a slow per-voice drift; OINTMENTS combines a resonant low-pass with a slow memory layer and bounded soft-knee; SMOKE blends three independently detuned, slowly wandering band-pass paths. Their visual references are drawn from the manuscript's pharmaceutical section (containers and plant fragments). These are musical interpretations of the illustrations, not decoded recipes or claims about historical medical practice.
