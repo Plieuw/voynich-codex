@@ -139,6 +139,9 @@ def main():
             # PULSE OF LIFE: its full chord needs headroom at the preset rail limit.
             if n == 50:
                 p["vca"][0] = 75
+            # GLASS SEEDS: reduce the resonant chord's preset rail crossings.
+            if n == 98:
+                p["vca"][0] = 95
             # HAMMERED GOLD: keep its bright attack below the preset rail limit.
             if n == 105:
                 p["vca"][0] = 95
