@@ -408,6 +408,173 @@ static void draw_splash(void)
     }
 }
 
+/* THE OPENING (v0.2.6, the user's wish: a real experience, the letters appearing as by magic, taking its time).
+ * Drawn after the platform is up (main.c: audio and USB already run, the watchdog fed every frame), ~8.5 s:
+ *     0 .. 1.5 s  the leather cover; a gilt rule draws itself round it, a spark at its head; the medallion glows up
+ *   1.5 .. 2.7 s  the book opens from the spine
+ *   2.7 .. 5.2 s  a spark flies over the page in an arc; under it, one by one, large Voynichese letters appear,
+ *                 born gold out of a burst of sparks, settling into ink
+ *   4.4 .. 6.2 s  under them VOYNICH CODEX writes itself, letter by letter, gold then ink
+ *   5.6 .. 7.0 s  the maker's line fades in; a vine grows along the foot of the page, leaf by leaf
+ *   7.0 .. 8.5 s  a last shimmer passes over the gilt; then the first folio
+ * A key or button ends it, but only once the title is written (after 6.2 s). Fixed colours: the book, not the
+ * palette */
+#define SPLASH_MS 8500u
+#define SPLASH_SKIP_MS 6800u
+static int32_t sp_ease(int32_t x, int32_t len)   /* 0 .. 256 over 0 .. len, slow at both ends */
+{
+    int32_t u = clamp(x * 256 / (len ? len : 1), 0, 256);
+    return u * u * (768 - 2 * u) >> 16;
+}
+static void sp_sparks(int32_t x, int32_t y, int32_t age, uint32_t seed, uint16_t gold, uint16_t bg)
+{   /* a burst: eight sparks flying out and fading over 500 ms */
+    uint32_t k;
+    if (age < 0 || age > 500)
+        return;
+    for (k = 0; k < 8u; k++) {
+        uint32_t a = k * 0x20000000u + (fu_hash(seed + k) & 0x0FFFFFFFu);
+        int32_t r = 3 + age * (10 + (int32_t)(fu_hash(seed ^ k) % 12u)) / 500;
+        uint16_t c = ux_mix(gold, bg, age * 100 / 500);
+        fu_dot(x + (fu_cos(a, r << 4) >> 4), y + (fu_sin(a, r << 4) >> 4), age < 200 ? 1 : 0, c);
+    }
+}
+static void sp_star(int32_t x, int32_t y, int32_t r, uint16_t c)   /* a four-pointed glint */
+{
+    fu_line((x - r) << 4, y << 4, (x + r) << 4, y << 4, c);
+    fu_line(x << 4, (y - r) << 4, x << 4, (y + r) << 4, c);
+    fu_dot(x, y, 1, c);
+}
+static void splash_scene(uint32_t ms)
+{
+    const uint16_t cover = 0x2924u, gold = 0xD5A5u, gold_dim = 0x8B6Bu, paper = 0xE6D7u, ink = 0x5943u;
+    static const uint8_t TITLE[10] = {2, 0, 12, 8, 6, 3, 14, 0, 9, 13};   /* (the Voynichese "title": fu_glyph kinds) */
+    int32_t t = (int32_t)ms, k;
+    if (t < 1500) {                              /* the cover */
+        int32_t p = sp_ease(t, 1300), per = 4 * 212, head = per * p / 256, x = 14, y = 14, seg;
+        cv_rect(0, 0, 240, 240, cover);
+        for (seg = 0; seg < 4; seg++) {          /* the gilt rule, drawn round the cover */
+            int32_t len = clamp(head - seg * 212, 0, 212), dx = seg == 0 ? 1 : seg == 2 ? -1 : 0,
+                    dy = seg == 1 ? 1 : seg == 3 ? -1 : 0;
+            if (len > 0) {
+                fu_line(x << 4, y << 4, (x + dx * len) << 4, (y + dy * len) << 4, gold);
+                fu_line((x + dy * 3) << 4, (y - dx * 3) << 4, (x + dx * len + dy * 3) << 4, (y + dy * len - dx * 3) << 4, gold_dim);
+            }
+            if (len < 212) {
+                sp_star(x + dx * len, y + dy * len, 4 + (t / 60 & 1), gold);
+                break;
+            }
+            x += dx * 212;
+            y += dy * 212;
+        }
+        if (t > 800) {                           /* the medallion glows up */
+            uint16_t c = ux_mix(cover, gold, clamp((t - 800) * 100 / 600, 0, 100));
+            fu_ellipse(120 << 4, 118 << 4, 47 << 4, 67 << 4, 64, ux_mix(cover, gold_dim, clamp((t - 800) * 100 / 600, 0, 100)));
+            fu_ellipse(120 << 4, 118 << 4, 42 << 4, 61 << 4, 64, c);
+            for (k = 0; k < 6; k++)
+                sp_star(120 + fu_cos((uint32_t)k * 0x2AAAAAAAu + (uint32_t)t * 400000u, 52 << 4) / 16,
+                        118 + fu_sin((uint32_t)k * 0x2AAAAAAAu + (uint32_t)t * 400000u, 72 << 4) / 16, 2, c);
+        }
+        return;
+    }
+    {   /* the open book (from 1.5 s), widening to its full spread by 2.7 s */
+        int32_t spread = 4 + 104 * sp_ease(t - 1500, 1200) / 256;
+        cv_rect(0, 0, 240, 240, cover);
+        cv_rect(120 - spread, 20, 2 * spread, 200, paper);
+        cv_rect(120 - spread, 20, 2 * spread, 2, gold_dim);
+        cv_rect(120 - spread, 218, 2 * spread, 2, gold_dim);
+        cv_rect(120 - spread, 20, 2, 200, gold_dim);
+        cv_rect(120 + spread - 2, 20, 2, 200, gold_dim);
+        cv_rect(118, 20, 4, 200, gold_dim);
+        cv_rect(119, 20, 2, 200, gold_dim);
+        if (t < 2700)
+            return;
+    }
+    {   /* the spark's flight and the Voynichese letters born under it (3 x the size of the margin script) */
+        int32_t i, gx0 = 34, step = 18, fly = t - 2700, pos = fly * 1024 / 2300;   /* (glyph slots x 1024 / 10) */
+        for (i = 0; i < 10; i++) {
+            int32_t born = 2700 + i * 220, age = t - born, gx = gx0 + i * step + (i >= 5 ? 8 : 0), gy = 62;
+            if (age < 0)
+                continue;
+            fu_tx_s = 768;                       /* (the page transform: a glyph three times its size, a broad nib) */
+            fu_tx_oy = gy - gy * 3;
+            fu_tx_on = 1;
+            for (k = 0; k < 2; k++) {
+                fu_tx_ox = gx - gx * 3 + k;
+                fu_glyph(gx, gy, TITLE[i], ux_mix(gold, ink, clamp((age - 150) * 100 / 600, 0, 100)));
+            }
+            fu_tx_on = 0;
+            sp_sparks(gx + 6, gy, age, (uint32_t)i * 7919u, gold, paper);
+        }
+        if (fly < 2400) {                        /* the flying spark, in an arc over the letters, a trail behind it */
+            int32_t x = gx0 + (pos * step * 10 >> 10), y = 38 - fu_sin((uint32_t)pos * 0x00200000u, 14 << 4) / 16;
+            for (k = 1; k <= 5; k++)
+                fu_dot(x - k * 4, y + k * (k - 3) / 2, 0, ux_mix(gold, paper, k * 18));
+            sp_star(x, y, 5, gold);
+        }
+    }
+    if (t >= 4400) {                             /* VOYNICH (large) and CODEX, writing themselves letter by letter */
+        static const char *const word[2] = {"VOYNICH", "CODEX"};
+        static const aafont_t *const font[2] = {&AF_L, &AF_M};
+        static const int16_t wy[2] = {94, 130}, start[2] = {4400, 5400};
+        char one[2] = {0, 0}, pre[8];
+        int32_t l, i;
+        for (l = 0; l < 2; l++) {
+            int32_t x0 = (240 - text_w(font[l], word[l])) / 2;
+            for (i = 0; word[l][i]; i++) {
+                int32_t age = t - (start[l] + i * 140), q, xx;
+                if (age < 0)
+                    break;
+                for (q = 0; q < i; q++)
+                    pre[q] = word[l][q];
+                pre[i] = 0;
+                one[0] = word[l][i];
+                xx = x0 + text_w(font[l], pre);
+                cv_text(xx, wy[l], font[l], one, ux_mix(gold, ink, clamp((age - 120) * 100 / 600, 0, 100)));
+                if (age < 350)
+                    sp_star(xx + text_w(font[l], one) / 2, wy[l] - 2, 2 + (350 - age) / 70, gold);
+                sp_sparks(xx + text_w(font[l], one) / 2, wy[l] + 6, age, (uint32_t)(l * 31 + i) * 104729u, gold, paper);
+            }
+        }
+    }
+    if (t >= 5600) {                             /* the maker's line, and a vine growing along the foot */
+        int32_t a = clamp((t - 6000) * 100 / 900, 0, 100), g = sp_ease(t - 5600, 1400), xmax = 30 + 180 * g / 256, x, px = 30,
+                py = 192;
+        cv_text(ink_in(&AF_S, "by plieuwski", 240), 156, &AF_S, "by plieuwski", ux_mix(paper, ink, a));
+        for (x = 34; x <= xmax; x += 4) {
+            int32_t y = 192 + fu_sin((uint32_t)x * 0x04000000u, 4 << 4) / 16;
+            fu_line(px << 4, py << 4, x << 4, y << 4, ink);
+            if ((x - 34) % 24 == 0 && x < xmax - 6)
+                fu_leaf(x << 4, y << 4, (x / 24) & 1 ? 0xD0000000u : 0x30000000u, 9 << 4, 9000, ink);
+            px = x;
+            py = y;
+        }
+        if (xmax < 210)
+            sp_star(xmax, py, 3, gold);
+    }
+    if (t >= 7000) {                             /* the last shimmer over the gilt edges of the pages */
+        int32_t p = (t - 7000) * 240 / 1500;
+        for (k = 0; k < 3; k++) {
+            int32_t x = 12 + p - k * 9;
+            if (x > 12 && x < 228) {
+                fu_dot(x, 21, 1, ux_mix(gold, paper, k * 30));
+                fu_dot(240 - x, 219, 1, ux_mix(gold, paper, k * 30));
+            }
+        }
+    }
+}
+static void splash_anim_frame(uint32_t ms)       /* (main.c, after start-up: one frame of the opening) */
+{
+    uint32_t half;
+    for (half = 0; half < 2u; half++) {
+        cv_begin(240, half ? 116u : 124u, 0x2924u);
+        cv_oy = half ? -124 : 0;
+        splash_scene(ms);
+        cv_oy = 0;
+        cv_blit(0, half ? 124u : 0u);
+    }
+    lcd_sync();
+}
+
 /* -------------------------------------------------------------- LEDs --- */
 /* The picture is built off-line and written one byte per column (clearing and relighting would let the 10 kHz scan
  * catch the dark gap and flicker). Every LED glows dim (fm1_led_dim), lit while pressed. */

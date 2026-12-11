@@ -44,11 +44,38 @@ static int32_t fu_tx_s = 256, fu_tx_ox, fu_tx_oy;   /* scale (Q8), shift (px) */
 static uint8_t fu_tx_on;
 static inline int32_t fu_X(int32_t q4) { return fu_tx_on ? fu_tx_ox * 16 + q4 * fu_tx_s / 256 : q4; }
 static inline int32_t fu_Y(int32_t q4) { return fu_tx_on ? fu_tx_oy * 16 + q4 * fu_tx_s / 256 : q4; }
+static int32_t fu_clip[4] = {0, 0, 240 * 16, 240 * 16};   /* (the illustration's place, Q4: nothing spills into the text) */
+static uint32_t fu_out(int32_t x, int32_t y)
+{
+    return (x < fu_clip[0]) | (x > fu_clip[2]) << 1 | (y < fu_clip[1]) << 2 | (y > fu_clip[3]) << 3;
+}
 static void fu_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
 {
     /* One antialiased stroke, shared endpoints: no jittered bends or offset twin
        strokes. Polylines and manuscript contours therefore meet cleanly. */
-    cv_aline(fu_X(x0), fu_Y(y0), fu_X(x1), fu_Y(y1), c);
+    x0 = clamp(fu_X(x0), -16384, 16384);
+    y0 = clamp(fu_Y(y0), -16384, 16384);
+    x1 = clamp(fu_X(x1), -16384, 16384);
+    y1 = clamp(fu_Y(y1), -16384, 16384);
+    if (fu_tx_on) {                              /* (cut at the illustration's edge, Cohen-Sutherland; 32-bit: the
+                                                  * points first held within +-1024 px, so the products fit) */
+        uint32_t o0 = fu_out(x0, y0), o1 = fu_out(x1, y1), n;
+        for (n = 0; n < 4u && (o0 | o1); n++) {
+            uint32_t o = o0 ? o0 : o1;
+            int32_t x, y, dx = x1 - x0, dy = y1 - y0;
+            if (o0 & o1)
+                return;
+            if (o & 8u) { y = fu_clip[3]; x = x0 + dx * (y - y0) / (dy ? dy : 1); }
+            else if (o & 4u) { y = fu_clip[1]; x = x0 + dx * (y - y0) / (dy ? dy : 1); }
+            else if (o & 2u) { x = fu_clip[2]; y = y0 + dy * (x - x0) / (dx ? dx : 1); }
+            else { x = fu_clip[0]; y = y0 + dy * (x - x0) / (dx ? dx : 1); }
+            if (o == o0) { x0 = x; y0 = y; o0 = fu_out(x0, y0); }
+            else { x1 = x; y1 = y; o1 = fu_out(x1, y1); }
+        }
+        if (o0 | o1)
+            return;
+    }
+    cv_aline(x0, y0, x1, y1, c);
 }
 static void fu_pset(int32_t x, int32_t y, uint16_t c)   /* (px, through the page's transform) */
 {
@@ -73,6 +100,8 @@ static void fu_wash(int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t c)
         cy = fu_Y(cy * 16) >> 4;
         rx = rx * fu_tx_s / 256;
         ry = ry * fu_tx_s / 256;
+        if (fu_out(cx * 16, cy * 16))
+            return;
     }
     if (rx < 1 || ry < 1)
         return;
@@ -136,6 +165,8 @@ static void fu_dot(int32_t x, int32_t y, int32_t r, uint16_t c)   /* a small fil
         x = fu_X(x * 16) >> 4;
         y = fu_Y(y * 16) >> 4;
         r = r * fu_tx_s / 256;
+        if (fu_out(x * 16, y * 16))              /* (outside the illustration's place: not drawn) */
+            return;
     }
     for (dy = -r; dy <= r; dy++)
         for (dx = -r; dx <= r; dx++)
@@ -1592,20 +1623,21 @@ typedef struct {
     int16_t seal_x, seal_y;
     int16_t blk[5][4];                           /* text blocks: x, y, width, rows (rows 0: unused) */
     int16_t live[4][2];                          /* KNOB 1..4: the line (x, y) its ligatures sit in */
+    int16_t clip[4];                             /* the illustration's place (px): x0 y0 x1 y1 */
 } fu_layout_t;
 static const fu_layout_t FU_LAYOUT[4] = {
     /* HERBAL_L: the plant left, the column right */
-    {196, 0, 46, 218, 22, {{10, 10, 186, 3}, {194, 62, 40, 6}, {194, 136, 40, 4}, {194, 196, 40, 3}, {0}},
-     {{194, 70}, {194, 94}, {194, 144}, {194, 204}}},
+    {196, 0, 46, 218, 22, {{10, 10, 186, 4}, {194, 50, 40, 10}, {194, 138, 40, 6}, {194, 196, 40, 5}, {0}},
+     {{194, 66}, {194, 90}, {194, 146}, {194, 204}}, {0, 44, 189, 239}},
     /* HERBAL_R: the plant right, the column left */
-    {196, 52, 46, 22, 22, {{44, 10, 186, 3}, {6, 62, 40, 6}, {6, 136, 40, 4}, {6, 196, 40, 3}, {0}},
-     {{6, 70}, {6, 94}, {6, 144}, {6, 204}}},
+    {196, 52, 46, 22, 22, {{44, 10, 186, 4}, {6, 50, 40, 10}, {6, 138, 40, 6}, {6, 196, 40, 5}, {0}},
+     {{6, 66}, {6, 90}, {6, 146}, {6, 204}}, {51, 44, 239, 239}},
     /* BATH: a paragraph above, the illustration below */
-    {190, 25, 52, 220, 22, {{10, 10, 186, 4}, {0}, {0}, {0}, {0}},
-     {{20, 10}, {104, 18}, {20, 26}, {104, 34}}},
+    {190, 25, 52, 220, 22, {{10, 10, 186, 5}, {0}, {0}, {0}, {0}},
+     {{20, 10}, {104, 18}, {20, 26}, {104, 34}}, {0, 48, 239, 239}},
     /* ROUND: the diagram in the middle, smaller; the notes in the corners */
-    {212, 14, 14, 22, 20, {{186, 8, 48, 3}, {6, 206, 50, 3}, {186, 206, 48, 3}, {0}, {0}},
-     {{186, 16}, {186, 24}, {6, 214}, {186, 214}}},
+    {212, 14, 14, 22, 20, {{186, 8, 48, 4}, {6, 48, 40, 2}, {6, 198, 50, 4}, {186, 198, 48, 4}, {0}},
+     {{186, 16}, {186, 24}, {6, 206}, {186, 206}}, {0, 0, 239, 239}},
 };
 static uint32_t fu_page_layout(void)
 {
@@ -1713,6 +1745,8 @@ static void draw_folio(const char *say)
         fu_tx_s = L->s;                          /* the illustration, in its place on the page */
         fu_tx_ox = L->ox;
         fu_tx_oy = L->oy;
+        for (b = 0; b < 4u; b++)
+            fu_clip[b] = L->clip[b] * 16;
         fu_tx_on = 1;
         folio_scene(t);
         fu_tx_on = 0;

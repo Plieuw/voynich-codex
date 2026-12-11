@@ -159,6 +159,16 @@ int main(int argc, char **argv)
     style_apply();
     draw_splash();
     shot(dir, "00_splash", 0);
+    {   /* the opening (v0.2.6): its stages */
+        static const uint16_t AT[8] = {600, 1300, 2000, 3300, 4800, 5900, 6800, 8000};
+        uint32_t k;
+        for (k = 0; k < 8u; k++) {
+            char name[32];
+            splash_anim_frame(AT[k]);
+            snprintf(name, sizeof name, "00_opening_%u", (unsigned)AT[k]);
+            shot(dir, name, 0);
+        }
+    }
     ui_force = 1;
     for (ch = 0; ch < NCHAR; ch++) {
         char name[32];

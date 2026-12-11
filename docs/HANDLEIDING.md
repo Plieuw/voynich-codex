@@ -438,6 +438,13 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.2.6**: een nieuw openingsscherm van ~8,5 s: een leren band met een goudlijn die zichzelf tekent, het boek
+  dat opengaat, grote Voynich-letters die één voor één uit een vonkje verschijnen, VOYNICH CODEX dat zichzelf schrijft
+  en een rank die langs de voet groeit. Na 6,8 s kun je het met een toets of knop overslaan. Tekeningen rustiger en
+  beter geplaatst: geen tekening volgt nog de audiofase van de oscillator (die sprong elk beeld en maakte het
+  glitchy), niets loopt meer over de tekst heen, FRACTAL PHASE (ringen netjes in ringen), BLOOM MULTIPLIER (een hele
+  plant met een bloem die opengaat), CHEBYSHEV BLOOM, ROOT CHAOS en FOLD CASCADE opnieuw getekend; meer tekst op de
+  pagina. Alleen op de computer bekeken.
 - **v0.2.5**: het scherm als een bladzijde: niet alles in het midden. Planten (en ADSR, VCA, FOLD, ORGANISM) staan
   links of rechts naast een kolom tekst, de baden en filters onder een alinea, sterren, rozetten en FX in het midden
   met aantekeningen in de hoeken. In vier tekstregels staan de levende ligaturen van KNOB 1–4 (goud na het draaien).

@@ -290,9 +290,28 @@ static void fm1_main(void)
     timer5_start();
     fm1_guard_lock_top();
     fm1_irq_enable_all();
-    for (ms = 0; ms < 600u; ms += 10u) {                /* the splash; MIDI IN already plays */
-        fm1_delay_ms(10);
-        master_poll();
+    {   /* the opening (ui.c splash_scene, ~8.5 s; a key or button ends it once the title is written). MIDI IN
+         * already plays; the watchdog, USB update requests and OCT- + OCT+ are served as in the main loop */
+        uint32_t t0 = fm1_ms;
+        (void)ms;
+        while (fm1_ms - t0 < SPLASH_MS) {
+            uint32_t m = fm1_ms;
+            fm1_wdt_feed();
+            usb_retry(fm1_ms);
+            master_poll();
+            uboot_combo();
+#if FELUCCA_OTA
+            ota_service();
+#endif
+            if (usb.uboot_req)
+                enter_uboot("UBOOT (USB)");
+            if (fm1_ms - t0 > SPLASH_SKIP_MS && (fm1_in.notes || (fm1_in.buttons & ~(btn_bit(B_OCTDN) | btn_bit(B_OCTUP)))))
+                break;
+            if (!(fm1_in.buttons & btn_bit(B_OCTDN) && fm1_in.buttons & btn_bit(B_OCTUP)))
+                splash_anim_frame(fm1_ms - t0);
+            while (fm1_ms - m < 20u)             /* (~50 frames a second at most) */
+                fm1_delay_ms(1);
+        }
     }
     kb_boot_hold = 0;
     ui_force = 1;
