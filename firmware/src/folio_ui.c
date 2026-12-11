@@ -246,6 +246,7 @@ static void fu_page_script(uint32_t half, uint32_t seed)
             else       fu_script_block(170, 207, 62, 2, seed ^ 0xA302u, c);
             break;
         case MOD_FX:
+        case MOD_REVERB:
         case MOD_FILTER:
         case MOD_ORGAN:
         default:
@@ -1282,6 +1283,74 @@ static void fx_scene(uint32_t t)
     }
 }
 
+/* The second FX folio: four pharmaceutical/astronomical spaces, drawn as living
+ * manuscript illustrations rather than a panel of controls. */
+static void rev_scene(uint32_t t)
+{
+    int32_t cx = 120 << 4, cy = 112 << 4;
+    int32_t size = 10 + sys.rev[0] * 42 / 127;
+    int32_t tail = 8 + sys.rev[1] * 70 / 127;
+    int32_t wet = sys.rev[3], k;
+    uint32_t ph = t * (9000u + (uint32_t)sys.rev[2] * 1700u);
+    if (sys.rev_algo == REV_OFF) {
+        fu_ellipse(cx, cy, 14 << 4, 10 << 4, 24, T_DIM);
+        fu_dot(120, 112, 2, T_MID);
+        fu_glyph(92, 151, 0xA51u, T_DIM);
+        return;
+    }
+    if (sys.rev_algo == REV_VESSEL) {             /* VESSEL: three vessels, their fluid is the reverb tail */
+        for (k = 0; k < 3; k++) {
+            int32_t x = 70 + k * 50, h = 38 + tail / 3 + fu_sin(ph + (uint32_t)k * 0x55555555u, 5);
+            fu_wash(x, 132, 18, h / 2, fu_water_wash());
+            fu_line((x - 18) << 4, 84 << 4, (x - 14) << 4, 178 << 4, T_THEME);
+            fu_line((x + 18) << 4, 84 << 4, (x + 14) << 4, 178 << 4, T_THEME);
+            fu_ellipse(x << 4, 84 << 4, 18 << 4, 6 << 4, 18, T_MID);
+            fu_ellipse(x << 4, (132 + h / 2) << 4, 14 << 4, 4 << 4, 18, T_ACCENT);
+            fu_line((x - 14) << 4, (132 + h / 2) << 4, (x + 14) << 4, (132 + h / 2) << 4, T_TINT);
+            fu_dot(x + fu_sin(ph + (uint32_t)k * 0x55555555u, 12), 132 - h / 2, 2, T_ACCENT);
+        }
+        fu_line(52 << 4, 184 << 4, 188 << 4, 184 << 4, T_DIM);
+    } else if (sys.rev_algo == REV_CATHEDRAL) {   /* CATHEDRAL: nested vaults and a long diffuse tail */
+        for (k = 0; k < 7; k++) {
+            int32_t rx = (size + k * 10) << 4, ry = (tail + k * 8) << 4;
+            fu_ellipse(cx, 174 << 4, rx, ry, 36, k < 2 ? T_THEME : T_DIM);
+            fu_line((120 - size - k * 10) << 4, 174 << 4, 120 << 4, (36 + k * 4) << 4, T_MID);
+            fu_line((120 + size + k * 10) << 4, 174 << 4, 120 << 4, (36 + k * 4) << 4, T_MID);
+        }
+        for (k = 0; k < 12; k++) {
+            uint32_t a = ph + (uint32_t)k * 0x15555555u;
+            fu_dot(120 + fu_cos(a, 74), 110 + fu_sin(a, 56), 1 + (wet > 96), T_ACCENT);
+        }
+    } else if (sys.rev_algo == REV_SILVER) {      /* SILVER: a struck plate, its modes spread as rings */
+        for (k = 0; k < 9; k++) {
+            int32_t rx = (size + k * (5 + sys.rev[1] / 18)) << 4;
+            int32_t ry = (size / 2 + k * (4 + sys.rev[1] / 22)) << 4;
+            fu_ellipse(cx, cy, rx, ry, 32, (k & 1) ? T_DIM : T_THEME);
+        }
+        for (k = 0; k < 8; k++) {
+            uint32_t a = ph + (uint32_t)k * 0x20000000u;
+            fu_line(120 << 4, 112 << 4, (120 + fu_cos(a, 92)) << 4,
+                    (112 + fu_sin(a, 62)) << 4, T_MID);
+            fu_dot(120 + fu_cos(a, 92), 112 + fu_sin(a, 62), 2, T_ACCENT);
+        }
+    } else {                                      /* ASCENSION: shimmer rises through a spiral of harmonics */
+        int32_t px = 120, py = 208;
+        for (k = 0; k < 64; k++) {
+            uint32_t a = ph + (uint32_t)k * 0x04000000u;
+            int32_t radius = 4 + k * (size + 8) / 64;
+            int32_t x = 120 + fu_cos(a, radius * 2), y = 206 - k * 3;
+            if (k) fu_line(px << 4, py << 4, x << 4, y << 4, T_THEME);
+            if ((k & 7) == 0) fu_dot(x, y, 2, T_ACCENT);
+            px = x; py = y;
+        }
+        for (k = 0; k < 5; k++) {
+            uint32_t a = ph * (k + 1u) + (uint32_t)k * 0x33333333u;
+            fu_ellipse(cx, (150 - k * 22) << 4, (size + k * 7) << 4, (6 + k * 2) << 4, 24, T_MID);
+            fu_dot(120 + fu_cos(a, size + k * 7), 150 - k * 22, 2, T_ACCENT);
+        }
+    }
+}
+
 #include "folio_models_ui.c"                     /* (the seventeen models of v0.1.4, the FOLD module) */
 
 /* THE CONICAL FIELD: one continuous depth-current beneath every folio. Four unequal spirals
@@ -1351,6 +1420,7 @@ static void folio_scene(uint32_t t)
     case MOD_ARP: mod_arp(t); return;
     case MOD_LFO: mod_lfo(t); return;
     case MOD_FX: fx_scene(t); return;
+    case MOD_REVERB: rev_scene(t); return;
     case MOD_FOLD: mod_fold(t); return;
     case MOD_FILTER: filt_scene(t); return;
     case MOD_ORGAN: mod_organ(t); return;
@@ -1371,7 +1441,7 @@ static void draw_folio(const char *say)
     uint32_t half, t = fm1_ms;
     uint32_t seed = (uint32_t)sys.character * 97u + (uint32_t)ui_mod * 41u +
                     (uint32_t)CHARACTERS[sys.character % NCHAR].osc * 13u +
-                    (uint32_t)sys.fx_algo * 7u + (uint32_t)sys.filt_world * 3u;
+                    (uint32_t)sys.fx_algo * 7u + (uint32_t)sys.rev_algo * 11u + (uint32_t)sys.filt_world * 3u;
     for (half = 0; half < 2u; half++) {
         uint32_t i;
         cv_begin(240, half ? 116u : 124u, T_BG);
