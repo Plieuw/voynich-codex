@@ -165,7 +165,6 @@ static uint64_t passage(int mode, uint32_t ch)
     }
     fm1_in.notes = 0;
     c1_mode = 0;
-    sys.adsr[3] = keep_release;
     sys.character = 0;
     sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
     sys.lvl[3] = 64;
@@ -1715,6 +1714,7 @@ static void fx_tests(void)
     sys.fx_algo = keep[0];
     for (k = 0; k < 4u; k++)
         sys.fx[k] = keep[1 + k];
+    sys.adsr[3] = keep_release;
     sys.character = 0;
     sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
     sys.lvl[3] = 64;
