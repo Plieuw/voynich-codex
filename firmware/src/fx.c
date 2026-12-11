@@ -112,8 +112,12 @@ static void fdn_run(fxfdn_t *f, int32_t in_l, int32_t in_r, int32_t size_q8, int
             f->z[k] = h[k];                  /* unity, lossless state in the frozen loop */
         else
             f->z[k] += (int32_t)((int64_t)(h[k] - f->z[k]) * damp_q15 >> 15);   /* (damping: a one-pole low-pass) */
-        ln_put(&f->ln[k], clamp(((k & 1) ? in_r : in_l) + extra +
-                                (int32_t)((int64_t)f->z[k] * g_q15 >> 15), -65534, 65534));
+        {
+            int32_t feedback = hold ? f->z[k] :
+                (int32_t)((int64_t)f->z[k] * g_q15 >> 15);
+            ln_put(&f->ln[k], clamp(((k & 1) ? in_r : in_l) + extra + feedback,
+                                    -65534, 65534));
+        }
     }
     *out_l = (y[0] + y[2]) >> 1;
     *out_r = (y[1] + y[3]) >> 1;
