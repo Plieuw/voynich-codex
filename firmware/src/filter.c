@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* VOYNICH CODEX: the filter, five worlds after the bathing pages (the user's design, 8 Dec), and the ORGANISM layer
+/* VOYNICH CODEX: the filter, eight worlds after the bathing pages (the user's design, 8 Dec), and the ORGANISM layer
  * that makes oscillator and filter one body. Included by synth.c before voice_render.
  * Folio references follow docs/VOYNICH_FOLIO_SELECTION.md (and the schermvergelijking PDF).
  *
@@ -26,12 +26,14 @@
  *                        Every loop bounded (clamps, a soft curve at the end); all zero: bypassed.
  * Per voice state in voice_t fl[], fph, pw; the pipes' lines in .pool; COLLECTIVE's state here (core 0 only). */
 
-enum { FW_OFF, FW_LIVING, FW_PIPE, FW_CASCADE, FW_FORMANT, FW_COLLECTIVE, NFW };
+enum { FW_OFF, FW_LIVING, FW_PIPE, FW_CASCADE, FW_FORMANT, FW_COLLECTIVE,
+       FW_OILS, FW_OINTMENTS, FW_SMOKE, NFW };
 static const char *const FW_NAME[NFW] = {"FILTER OFF", "LIVING FILTER", "PIPE RESONATOR", "CASCADING FILTER",
-                                         "ORGANIC FORMANT", "COLLECTIVE RESONANCE"};
+                                         "ORGANIC FORMANT", "COLLECTIVE RESONANCE", "OILS", "OINTMENTS", "SMOKE"};
 static const char *const FW_KNOB[NFW][4] = {   /* (the knobs' names, shown while one turns) */
     {"CUTOFF", "RESONANCE", "MODE", "ENV"}, {"CUTOFF", "RESONANCE", "MODE", "ENV"}, {"TUNE", "FEEDBACK", "COUPLING", "DAMP"},
-    {"CUTOFF", "SPREAD", "ENV", "ORDER"}, {"VOWEL", "SIZE", "MOTION", "Q"}, {"HARMONIC", "RESONANCE", "COUPLING", "MIX"}};
+    {"CUTOFF", "SPREAD", "ENV", "ORDER"}, {"VOWEL", "SIZE", "MOTION", "Q"}, {"HARMONIC", "RESONANCE", "COUPLING", "MIX"},
+    {"VISCOSITY", "HEAT", "INFUSION", "FLOW"}, {"BODY", "TACK", "SMEAR", "MELT"}, {"ASH", "PLUME", "DRIFT", "DENSITY"}};
 #define PIPE_LEN 1024u
 static int16_t pipe_mem[NVOICE][2][PIPE_LEN] __attribute__((section(".pool"), aligned(4)));
 
@@ -139,6 +141,51 @@ static void filter_setup(voice_t *v, filt_t *f)
         }
         break;
     }
+    case FW_OILS: {
+        /* f88r: a slow infusion through two glass vessels. Viscosity lowers the
+         * base frequency; heat adds lift and pressure; infusion blends one or
+         * two smooth stages; flow gives the liquid a very slow independent drift. */
+        int32_t n8 = (92 << 8) - k1 * (66 << 8) / 127 + k2 * (12 << 8) / 127;
+        int32_t wander;
+        v->fph += 8000000u + (uint32_t)k4 * 160000u + (uint32_t)(v - voice) * 1300000u;
+        wander = (int32_t)((int64_t)sine_at(v->fph) * (k4 * (4 << 8) / 127) >> 15);
+        n8 = clamp(n8 + wander, 18 << 8, 112 << 8);
+        svf_coef(&f->c[0], fl_inc(n8), 25000 - k2 * 125);
+        svf_coef(&f->c[1], fl_inc(clamp(n8 + (1 << 8) + k2 * (5 << 8) / 127, 18 << 8, 118 << 8)),
+                 27000 - k2 * 135);
+        f->mode = k3 * 256 / 127;
+        break;
+    }
+    case FW_OINTMENTS: {
+        /* f99r: a dense, slow-moving reservoir. BODY sets its depth, TACK its
+         * resonance, SMEAR the memory of the previous layer, MELT opens it and
+         * gently compresses its thick edge. */
+        int32_t n8 = (20 << 8) + k1 * (76 << 8) / 127 + k4 * (14 << 8) / 127;
+        svf_coef(&f->c[0], fl_inc(n8), 28000 - k2 * 160);
+        f->mode = k3 * 256 / 127;
+        f->res = 24000 - k3 * 150;              /* slow one-pole memory: 0.73 .. 0.15 */
+        f->gain = k4 * 180;                     /* bounded soft-knee amount */
+        break;
+    }
+    case FW_SMOKE: {
+        /* f89r: three diffuse bands drift independently through a shared plume.
+         * ASH sets the centre, PLUME the spread, DRIFT the wandering, DENSITY
+         * both narrows the bands and raises the spectral return. */
+        int32_t centre = (30 << 8) + k1 * (58 << 8) / 127;
+        int32_t spread = (1 << 8) + k2 * (14 << 8) / 127;
+        int32_t wander;
+        v->fph += 11000000u + (uint32_t)k3 * 310000u + (uint32_t)(v - voice) * 2100000u;
+        wander = (int32_t)((int64_t)sine_at(v->fph) * (k3 * (7 << 8) / 127) >> 15);
+        for (j = 0; j < 3u; j++) {
+            int32_t offset = ((int32_t)j - 1) * spread;
+            uint32_t phase = v->fph + (uint32_t)j * 0x55555555u;
+            int32_t local = (int32_t)((int64_t)sine_at(phase) * (k3 * (2 << 8) / 127) >> 15);
+            int32_t n8 = clamp(centre + offset + wander + local, 16 << 8, 112 << 8);
+            svf_coef(&f->c[j], fl_inc(n8), 18000 - k4 * 65);
+        }
+        f->mode = 5000 + k4 * 210;              /* Q15, a little dry to almost all plume */
+        break;
+    }
     default:
         break;
     }
@@ -210,6 +257,34 @@ static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x, uint32_t 
             acc += (int32_t)((int64_t)bp * f->c[j].k >> 14) * G[j] >> 15;   /* (each at unity at its peak) */
         }
         y = acc * 5 / 2;                         /* (level with the dry) */
+        break;
+    }
+    case FW_OILS: {
+        int32_t lp0, bp0, hp0, lp1, bp1, hp1;
+        svf_tick(&f->c[0], &v->fl[0], x, &lp0, &bp0, &hp0);
+        svf_tick(&f->c[1], &v->fl[2], lp0, &lp1, &bp1, &hp1);
+        y = lp0 + (int32_t)((int64_t)(lp1 - lp0) * f->mode >> 8);
+        break;
+    }
+    case FW_OINTMENTS: {
+        int32_t sticky, ay, den;
+        svf_tick(&f->c[0], &v->fl[0], x, &lp, &bp, &hp);
+        v->fl[4] += (int32_t)((int64_t)(lp - v->fl[4]) * f->res >> 15);
+        sticky = lp + (int32_t)((int64_t)(v->fl[4] - lp) * f->mode >> 8);
+        sticky += (int32_t)((int64_t)bp * (f->mode >> 2) >> 15);
+        ay = sticky < 0 ? -sticky : sticky;
+        den = 32767 + (int32_t)((int64_t)ay * f->gain >> 15);
+        y = den > 32767 ? (int32_t)((int64_t)sticky * 32767 / den) : sticky;
+        break;
+    }
+    case FW_SMOKE: {
+        int32_t j, bands = 0;
+        static const int32_t weight[3] = {8192, 16384, 8192};
+        for (j = 0; j < 3; j++) {
+            svf_tick(&f->c[j], &v->fl[2 * j], x, &lp, &bp, &hp);
+            bands += (int32_t)((int64_t)bp * f->c[j].k >> 14) * weight[j] >> 15;
+        }
+        y = x + (int32_t)((int64_t)(bands - x) * f->mode >> 15);
         break;
     }
     default:
