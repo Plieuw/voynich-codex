@@ -367,8 +367,8 @@ static inline int32_t mo_level_trim(int32_t x, uint32_t gain)
 {
     int32_t v = x * (int32_t)gain;
     int32_t a = v < 0 ? -v : v;
-    if (a > 24576) {
-        int32_t over = a - 24576;
+    if (a > 29500) {
+        int32_t over = a - 29500;
         a = 29500 + (over >> 5);
     }
     return v < 0 ? -a : a;
@@ -703,11 +703,13 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     /* Bring the quieter new algorithms into the same usable output range as the
        established folios without adding a global gain to the whole synth. */
     switch (blk.ch->osc) {
+    case OSC_BLOOM:
+    case OSC_DUAL:
+        y = mo_level_trim(y, 3u);
+        break;
     case OSC_PHYLLO:
     case OSC_ROOTD:
-    case OSC_BLOOM:
     case OSC_RCHAOS:
-    case OSC_DUAL:
     case OSC_ZODIAC:
     case OSC_VECTOR:
     case OSC_FRACTAL:
