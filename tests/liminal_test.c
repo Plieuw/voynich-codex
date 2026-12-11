@@ -1668,6 +1668,8 @@ static void fx_tests(void)
             midi_in(1, 0xB0, 123, 0);
             fx_run(4000, 0);                     /* (~3 s later) */
             held_e[f] = fx_run(300, 0);
+            printf("  (Garden f=%u tail=%lld latch=%u P2=%d held=%u voices=%u)\n",
+                   f, (long long)held_e[f], fx.freeze, fx.p[2], held(), pl_n);
         }
         printf("  (INFINITE GARDEN tail: no-freeze %lld, freeze %lld)\n",
                (long long)held_e[0], (long long)held_e[1]);
