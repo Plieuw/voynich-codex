@@ -1717,6 +1717,40 @@ static void fx_tests(void)
     reset();
 }
 
+
+static void reverb_tests(void)
+{
+    uint32_t a, ok = 1, k;
+    uint8_t keep_algo = sys.rev_algo, keep[4];
+    int64_t tail = 0;
+    for (k = 0; k < 4u; k++)
+        keep[k] = sys.rev[k];
+    sys.fx_algo = FX_OFF;
+    sys.rev[0] = 78; sys.rev[1] = 110; sys.rev[2] = 62; sys.rev[3] = 127;
+    for (a = REV_VESSEL; a < NREV; a++) {
+        int64_t e;
+        sys.rev_algo = (uint8_t)a;
+        synth_kill();
+        sys.character = 2;
+        sys.lvl[0] = 0; sys.lvl[1] = 64; sys.lvl[2] = 0; sys.lvl[3] = 64;
+        midi_in(1, 0x90, 60, 110);
+        e = fx_run(1500, 0);
+        midi_in(1, 0xB0, 123, 0);
+        tail = fx_run(700, 0);
+        if (e <= 0 || peak > 32767 || tail <= 0) {
+            printf("  (%s: energy %lld, tail %lld, peak %d)\n", REV_NAME[a], (long long)e,
+                   (long long)tail, peak);
+            ok = 0;
+        }
+    }
+    check("REVERB: every manuscript world sounds, leaves a tail and stays in range", ok);
+    sys.rev_algo = keep_algo;
+    for (k = 0; k < 4u; k++)
+        sys.rev[k] = keep[k];
+    reset();
+}
+
+
 static void dsp_primitive_tests(void)
 {
     uint32_t i, g;
@@ -2001,6 +2035,7 @@ int main(int argc, char **argv)
     folio_tests();
     module_tests();
     fx_tests();
+    reverb_tests();
     osc_model_tests();
     xmod_network_test();
     filter_tests();
