@@ -438,6 +438,15 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.2.8**: alle 21 FX-hybrides nagelopen op bruikbare knopbereiken. TIME op de tempo-hybrides (CONSTELLATION,
+  FRACTAL ECHO, MIRROR GATE) kiest nu uit zes muzikale stappen: 1/16, 1/8-triool, 1/8, 1/4-triool, gepunte 1/8, 1/4.
+  Terugkoppeling begrensd zodat elke staart uitsterft (FRACTAL CHOIR, SHIMMER WELL, ROOT MEMORY en MERCURY ENGINE
+  liepen boven halverwege vanzelf door). SHIMMER INTERVAL kiest kwart, kwint, octaaf, octaaf+kwint, twee octaven.
+  GLASS CHORUS en RESONANT ENSEMBLE: de knoppen doen nu wat hun naam zegt (RATE/DEPTH/WIDTH). Alle bewegingen
+  onder ~7 Hz (TAPE, HARMONIC, GLASS en GRAVITY haalden 17..25 Hz, een gejank). FRACTAL ECHO: STARS en FEEDBACK
+  zijn over hun hele slag hoorbaar. TIME ALCHEMIST FREEZE maakt de korrels dichter en bevriest pas helemaal bovenin.
+  Nieuwe test: elke knop van elke hybride, op 0 en 127, laat een staart achter die uitsterft en niets op de rail.
+  Niet op de FM-1 getest.
 - **v0.2.7**: minder CPU, zonder dat de klank van de modellen verandert (behalve de FOLD-noot hieronder): de FOLD
   rekent niet als DRY op 0 staat, en de sine fold gebruikt zijn dure deling (ADAA) alleen bij veel drive; de stemmen
   bewaren hun klank alleen voor ROSETTA CROSS-MOD als dat model speelt; de reverb rekent niet als hij helemaal droog

@@ -1680,6 +1680,7 @@ static void patch_tests(void)
 
 static void fx_memory_layout_tests(void);
 
+static void fx_range_tests(void);
 static void fx_tests(void)
 {
     uint32_t a, ok_range = 1, ok_heard = 1, k;
@@ -1790,6 +1791,56 @@ static void fx_tests(void)
     sys.character = 0;
     sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0;
     sys.lvl[3] = 64;
+    reset();
+    fx_range_tests();
+}
+
+/* v0.2.8: every hybrid's every knob, at both ends, must not run away: after the notes stop, the tail
+ * dies (its last stretch quieter than the stretch before) and nothing sits on the rail. FREEZE at
+ * the top (GARDEN, ALCHEMIST) holds on purpose and is left out. */
+static void fx_range_tests(void)
+{
+    uint32_t a, k, e, b, i, bad = 0, railed = 0;
+    uint8_t keep[5] = {sys.fx_algo, sys.fx[0], sys.fx[1], sys.fx[2], sys.fx[3]};
+    uint8_t keep_rev = sys.rev[0], keep_char = sys.character, keep_lvl[4];
+    for (k = 0; k < 4u; k++)
+        keep_lvl[k] = sys.lvl[k];
+    sys.rev[0] = 0;
+    sys.character = 2;
+    for (k = 0; k < 4u; k++)
+        sys.lvl[k] = CHARACTERS[2].lvl[k];
+    for (a = 1; a < NFX; a++)
+        for (k = 1; k < 4u; k++)
+            for (e = 0; e < 2u; e++) {
+                double t1 = 0, t2 = 0;
+                if (e && k == 3u && (a == FX_GARDEN || a == FX_ALCH))
+                    continue;
+                sys.fx_algo = (uint8_t)a;
+                sys.fx[0] = 110; sys.fx[1] = sys.fx[2] = sys.fx[3] = 64;
+                sys.fx[k] = e ? 127 : 0;
+                reset();
+                synth_note_on(48, 110, ZONE_ALL); synth_note_on(55, 100, ZONE_ALL); synth_note_on(64, 100, ZONE_ALL);
+                for (b = 0; b < 4000u; b++) {
+                    if (b == 600u) { synth_note_off(48); synth_note_off(55); synth_note_off(64); }
+                    synth_render(buf, CTL);
+                    for (i = 0; i < 2u * CTL; i++) {
+                        double x = buf[i];
+                        if (buf[i] >= 32767 || buf[i] <= -32767) railed++;
+                        if (b >= 2400u && b < 3200u) t1 += x * x;
+                        if (b >= 3200u) t2 += x * x;
+                    }
+                }
+                if (t2 > t1 * 1.05 + 1e6 || t2 > 800.0 * CTL * 2 * 2500.0 * 2500.0) {
+                    bad++;
+                    printf("  (FX range: %s %s at %s does not die away)\n", FX_NAME[a], FX_KNOB[a][k], e ? "127" : "0");
+                }
+            }
+    check("FX ranges: every hybrid's knobs, at both ends, leave a tail that dies away", bad == 0);
+    check("FX ranges: nothing on the rail at any knob's end", railed == 0);
+    sys.fx_algo = keep[0];
+    for (k = 0; k < 4u; k++)
+        sys.fx[k] = keep[1 + k], sys.lvl[k] = keep_lvl[k];
+    sys.rev[0] = keep_rev; sys.character = keep_char;
     reset();
 }
 
