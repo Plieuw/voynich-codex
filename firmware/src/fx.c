@@ -307,21 +307,18 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 ratio = fx_ratio(((P1 * 25) >> 15) - 12);
                 g = 16000 + (P2 >> 1);           /* (decay: 0.49 .. 0.99) */
             } else {
-                ratio = 8192u;
-                fx.freeze = P2 > 28000;
-                g = fx.freeze ? 32750 : 16000 + (P2 >> 1);
-                if (fx.freeze)
-                    in_l = in_r = 0;             /* (FREEZE: nothing new comes in; what is there holds) */
-            }
-            sh = ps_run(&fx.ps[0], &fx.sl, ratio);
-            if (fx.algo == FX_GARDEN) {
                 uint8_t freeze_now = P2 > 28000;
+                ratio = 8192u;
                 if (freeze_now && !fx.freeze)
                     fx.freeze_size = (uint16_t)size;
                 fx.freeze = freeze_now;
-                if (fx.freeze)
-                    size = fx.freeze_size;
+                if (fx.freeze) {
+                    size = fx.freeze_size;        /* hold the delay geometry as well as its contents */
+                    in_l = in_r = 0;             /* (FREEZE: nothing new comes in; what is there holds) */
+                }
+                g = fx.freeze ? 32750 : 16000 + (P2 >> 1);
             }
+            sh = ps_run(&fx.ps[0], &fx.sl, ratio);
             {
                 int32_t feedback_extra = fx.algo == FX_CHOIR ? sh >> 1 :
                     (fx.freeze ? 0 : (int32_t)((int64_t)sh * P1 >> 16));
