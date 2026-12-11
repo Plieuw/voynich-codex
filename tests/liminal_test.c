@@ -1606,9 +1606,10 @@ static void patch_tests(void)
             printf("  (%u %s: quiet, %lld)\n", n, PATCHES[n].name, (long long)e);
             sounds = 0;
         }
-        if (rail > 900u * CTL / 50u) {
-            printf("  (%u %s: %u at the rail)\n", n, PATCHES[n].name, rail);
-            rails = 0;
+        if (rail) {
+            printf("  (%u %s: %u at the rail)\\n", n, PATCHES[n].name, rail);
+            if (rail > 900u * CTL / 50u)
+                rails = 0;
         }
     }
     check("PRESETS: 128 sounds, each named", NPATCH == 128u && names);
