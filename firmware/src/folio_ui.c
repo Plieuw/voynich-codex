@@ -1288,16 +1288,9 @@ static void fx_scene(uint32_t t)
 static void rev_scene(uint32_t t)
 {
     int32_t cx = 120 << 4, cy = 112 << 4;
-    int32_t size = 10 + sys.rev[0] * 42 / 127;
-    int32_t tail = 8 + sys.rev[1] * 70 / 127;
-    int32_t wet = sys.rev[3], k;
-    uint32_t ph = t * (9000u + (uint32_t)sys.rev[2] * 1700u);
-    if (sys.rev_algo == REV_OFF) {
-        fu_ellipse(cx, cy, 14 << 4, 10 << 4, 24, T_DIM);
-        fu_dot(120, 112, 2, T_MID);
-        fu_glyph(92, 151, 0xA51u, T_DIM);
-        return;
-    }
+    int32_t wet = sys.rev[0], size = 10 + sys.rev[1] * 42 / 127;
+    int32_t tail = 8 + sys.rev[2] * 70 / 127, k;
+    uint32_t ph = t * (9000u + (uint32_t)sys.rev[3] * 1700u);
     if (sys.rev_algo == REV_VESSEL) {             /* VESSEL: three vessels, their fluid is the reverb tail */
         for (k = 0; k < 3; k++) {
             int32_t x = 70 + k * 50, h = 38 + tail / 3 + fu_sin(ph + (uint32_t)k * 0x55555555u, 5);
