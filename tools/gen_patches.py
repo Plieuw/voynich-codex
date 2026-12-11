@@ -136,6 +136,9 @@ def main():
             # THE MERIDIAN: its resonant chord needs a little more headroom.
             if n == 60:
                 p["vca"][0] = 70
+            # PULSE OF LIFE: its full chord needs headroom at the preset rail limit.
+            if n == 50:
+                p["vca"][0] = 75
             # HAMMERED GOLD: keep its bright attack below the preset rail limit.
             if n == 105:
                 p["vca"][0] = 95
