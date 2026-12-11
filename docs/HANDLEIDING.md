@@ -438,6 +438,12 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.2.5**: het scherm als een bladzijde: niet alles in het midden. Planten (en ADSR, VCA, FOLD, ORGANISM) staan
+  links of rechts naast een kolom tekst, de baden en filters onder een alinea, sterren, rozetten en FX in het midden
+  met aantekeningen in de hoeken. In vier tekstregels staan de levende ligaturen van KNOB 1–4 (goud na het draaien).
+  Rustiger: alles beweegt half zo snel, geen flikkerende sterren of stippen meer, de FX-energie wordt afgevlakt, de
+  FX-atlas zonder overlappende namen. Lijnen sluiten aan bij modulatie: de buizen van BALNEA blijven op de rand van
+  de poelen als die groeien en kloppen; de groene was van de bladeren loopt door. Alleen op de computer bekeken.
 - **v0.2.4** voegt de branches samen: beta/0.1.9, experiment/serge-cross-multiply, beta/0.2.3 en
   experiment/voynich-reverb-layer (de tweede FX-laag REVERB, de de-click bij noot- en modelwissels, de FREEZE van
   INFINITE GARDEN die vasthoudt, het opstartboek). Waar beide hetzelfde deden is de nieuwste keuze genomen: de

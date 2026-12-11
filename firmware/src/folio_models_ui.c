@@ -15,8 +15,9 @@ static void fu_leaf(int32_t x, int32_t y, uint32_t ang, int32_t L, int32_t w, ui
         for (u = 1; u <= 6; u++) {
             int32_t sn = fu_sin((uint32_t)u * 0x15555555u, 32767) * f / 4;
             int32_t cx = x + dx * u / 6 + (int32_t)((int64_t)nx * sn >> 15), cy = y + dy * u / 6 + (int32_t)((int64_t)ny * sn >> 15);
-            cv_aline(px, py, cx, cy, wash);
+            fu_line(px, py, cx, cy, wash);
             px = cx;
+            py = cy;                             /* (each stroke from where the last ended: the wash joins up) */
         }
     }
     for (u = 1; u <= 6; u++) {
@@ -533,7 +534,7 @@ static void mo_modal(uint32_t t)
             px = x;
             py = y;
         }
-        phase = (int32_t)((t >> 3) & 7u);
+        phase = (int32_t)((t >> 7) & 7u);   /* (calm: a step every ~0.1 s, not every frame) */
         px = (22 + phase * 28) << 4;
         py = (24 << 4) + fu_sin((uint32_t)phase * 0x20000000u + t * 1500000u, 8 << 4);
         if (energy)
@@ -920,7 +921,7 @@ static void fw_cascade(uint32_t t)
         }
         fu_ellipse((x + 21) << 4, (y + 28) << 4, 23 << 4, 5 << 4, 18, on ? T_MID : T_DIM);
         if (on) {
-            cv_rect(x + 2, y + 28 - lvl, 40, lvl, fu_water_wash());
+            fu_rect(x + 2, y + 28 - lvl, 40, lvl, fu_water_wash());
             for (i = 0; i < 3; i++) {
                 int32_t yy = y + 27 - lvl + i * (2 + fi_k(1) / 64);
                 fu_water(x + 4 + i * 2, x + 39 - i * 2, yy, 1 + fi_k(1) / 56,
@@ -935,7 +936,7 @@ static void fw_cascade(uint32_t t)
                     fu_line((qx + 3) << 4, qy << 4, (xx + 3) << 4, yy << 4, T_TINT);
                     qx = xx; qy = yy;
                 }
-                fu_dot(ex + 5 + (int32_t)(t / 34u % 7u), ey + 12 + (int32_t)(t / 34u % 8u), 1, T_ACCENT);
+                fu_dot(ex + 5 + (int32_t)(t / 200u % 7u), ey + 12 + (int32_t)(t / 200u % 8u), 1, T_ACCENT);
             }
         }
     }
