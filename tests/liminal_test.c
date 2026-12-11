@@ -1687,10 +1687,10 @@ static void fx_tests(void)
                 if (voice[vi].stage > max_stage)
                     max_stage = voice[vi].stage;
             }
-            printf("  (Garden f=%u late=%lld tail=%lld latch=%u P2=%d held=%u arp=%u active=%u env=%u stage=%u lines=%u,%u,%u,%u vis=%d,%d,%d,%d,%d)\n",
+            printf("  (Garden f=%u late=%lld tail=%lld latch=%u P2=%d held=%u arp=%u active=%u env=%u stage=%u lines=%u,%u,%u,%u vis=%d,%d,%d,%d,%d input=%d)\n",
                    f, (long long)late_e[f], (long long)held_e[f], fx.freeze, fx.p[2],
                    held(), pl_n, active, max_env, max_stage, line_max[0], line_max[1], line_max[2], line_max[3],
-                   fx.vis[0], fx.vis[1], fx.vis[2], fx.vis[3], fx.vis[4]);
+                   fx.vis[0], fx.vis[1], fx.vis[2], fx.vis[3], fx.vis[4], fx.vis[7]);
         }
         printf("  (INFINITE GARDEN tail: no-freeze %lld, freeze %lld)\n",
                (long long)held_e[0], (long long)held_e[1]);
