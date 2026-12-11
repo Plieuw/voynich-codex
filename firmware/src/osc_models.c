@@ -369,7 +369,7 @@ static inline int32_t mo_level_trim(int32_t x, uint32_t gain)
     int32_t a = v < 0 ? -v : v;
     if (a > 24576) {
         int32_t over = a - 24576;
-        a = 24576 + (over * 8191) / (over + 8191);
+        a = 24576 + ((over * 3) >> 5);
     }
     return v < 0 ? -a : a;
 }
