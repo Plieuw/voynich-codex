@@ -150,7 +150,21 @@ static inline ahae_decision_t ahae_choose(
 
     out.budget_overrun =
         (profile->cycles[profile->minimum_quality] > available_cycles) ? 1u : 0u;
-    out.quality = ahae_hysteresis(state, requested);
+
+    /* A real budget shortfall is not a cosmetic quality preference: apply
+     * the safest fitting profile immediately rather than waiting through
+     * hysteresis while the audio deadline is already threatened. */
+    if (out.budget_overrun ||
+        (state->initialized &&
+         profile->cycles[state->current_quality] > available_cycles)) {
+        state->current_quality = requested;
+        state->pending_quality = requested;
+        state->lower_count = 0;
+        state->initialized = 1;
+        out.quality = requested;
+    } else {
+        out.quality = ahae_hysteresis(state, requested);
+    }
     out.estimated_cycles = profile->cycles[out.quality];
     state->budget_overrun = out.budget_overrun;
     return out;
