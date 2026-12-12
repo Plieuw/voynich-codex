@@ -983,7 +983,7 @@ static void mod_arp(uint32_t t)
     }
     if (on && sys.seq[0] >= 8u) {                /* the joined logic rosette: A recipe, B orbit, C accent, D return */
         int32_t nx[4] = {78, 162, 162, 78}, ny[4] = {78, 78, 162, 162};
-        uint32_t profile = (uint32_t)sys.arp[3] * 46u / 128u, j;
+        uint32_t profile = sys.matrix_logic[0] % 46u, j;
         for (j = 0; j < 4u; j++) {
             fu_line(cx, cy, nx[j] << 4, ny[j] << 4, T_TINT);
             fu_ellipse(nx[j] << 4, ny[j] << 4, 9 << 4, 9 << 4, 20, j == 0u ? T_ACCENT : T_THEME);
@@ -1487,7 +1487,7 @@ static void folio_matrix(uint32_t t)
     cv_text(nx[5] - text_w(&AF_S, node[5]) / 2, ny[5] + 21, &AF_S, node[5], T_TEXT);
     /* Four independent modulation strands; destinations span the whole signal chain. */
     for (lane = 0; lane < 4u; lane++) {
-        uint32_t base = lane * 3u, src = sys.matrix[base] % 10u, dst = sys.matrix[base + 1u] % 13u;
+        uint32_t base = lane * 3u, src = sys.matrix[base] % 11u, dst = sys.matrix[base + 1u] % 13u;
         int32_t depth = (int32_t)sys.matrix[base + 2u] - 64;
         int32_t sx = 12, dx = dst <= 2u ? 20 : dst <= 4u ? 62 : dst == 5u ? 104 :
                      dst <= 8u ? 146 : dst <= 11u ? 188 : 226;
