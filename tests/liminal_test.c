@@ -2038,6 +2038,13 @@ int main(int argc, char **argv)
         sys.matrix[10] = 12; sys.matrix[11] = 0;                  /* same source, inverted OUTPUT LEVEL */
         synth_settle();
         check("VOYNICH MATRIX: negative modulation reaches OUTPUT", blk.mod[12] < -55);
+        sys.last_vel = 127u;
+        sys.matrix[0] = 4; sys.matrix[1] = 12; sys.matrix[2] = 127; /* VELOCITY -> OUTPUT */
+        synth_settle();
+        check("VOYNICH MATRIX: velocity is a live modulation source", blk.mod[12] > 55);
+        sys.last_vel = 0u;
+        synth_settle();
+        check("VOYNICH MATRIX: velocity supports inverted polarity", blk.mod[12] < -55);
         for (j = 0; j < 4u; j++) {
             sys.lfo[j] = old_lfo[j];
             lfo_ph[j] = old_phase[j];
