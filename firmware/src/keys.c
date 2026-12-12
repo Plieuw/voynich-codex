@@ -106,6 +106,7 @@ static void play_note(uint32_t on, uint32_t src, uint32_t note, uint32_t vel, ui
 static int32_t arp_note(uint32_t i)              /* the ARP's i-th note, -1: none */
 {
     uint8_t s[PL_MAX];
+    static const uint8_t fifth_rank[12] = {0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5};
     uint32_t av = sys.arp[0] & 127u;
     uint32_t n = pl_n, k, j, range = 1u + (sys.arp[2] & 127u) * 3u / 127u, L;
     uint32_t mode = av < 16u ? 5u + (av - 1u) * 4u / 15u : (av - 16u) * 5u / 112u, x;
@@ -115,8 +116,8 @@ static int32_t arp_note(uint32_t i)              /* the ARP's i-th note, -1: non
         s[k] = pl_held[k];
     for (k = 1; k < n; k++)
         for (j = k; j > 0 && (mode == 8u ?
-             ((static const uint8_t rank[12] = {0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5})[s[j - 1u] % 12u] >
-              (rank[s[j] % 12u]) || (rank[s[j - 1u] % 12u] == rank[s[j] % 12u] && s[j - 1u] > s[j])) :
+             (fifth_rank[s[j - 1u] % 12u] > fifth_rank[s[j] % 12u] ||
+              (fifth_rank[s[j - 1u] % 12u] == fifth_rank[s[j] % 12u] && s[j - 1u] > s[j])) :
              s[j - 1u] > s[j]); j--) {
             uint8_t t = s[j];
             s[j] = s[j - 1u];
