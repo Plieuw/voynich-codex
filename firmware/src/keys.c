@@ -42,19 +42,16 @@ static void keys_all_off(void)
 }
 
 /* ------------------------------------------------- the ARP and the SEQ --- */
-/* VOYNICH CODEX's players (the ARP and SEQ pages). While one is on, the notes played (keys and MIDI) are not sounded
- * themselves: they are held here, and the player plays from them on the tempo's grid, through events.c (SRC_GEN).
- *   SEQ (on when STEPS > 0; it goes first): a pattern of up to 16 steps, the stars of the recipe pages: each an
- *       interval over the last note held, or a rest; ACCENT marks steps loud (and some of those doubled: ratchets);
- *       VARIATION lets a step change each time round. Nothing held: it waits.
- *   ARP (on when MODE is past OFF): the notes held, ordered round the circle by pitch, over RANGE octaves: UP, DOWN,
- *       ALT (up and down), SPIRAL (each round one further on), RANDOM. GATE: how long each sounds.
- * RATE: a quarter .. a 32nd (as RHYTHM). Audio ISR (keys_block), before the block renders: repeatable. */
+/* VOYNICH CODEX's players (the ARP and SEQ pages). While either is on, incoming keys/MIDI are held here and the
+ * generated notes pass through events.c (SRC_GEN). Alone, SEQ supplies intervals/rests and ARP supplies traversal.
+ * Together, they form one phrase engine: SEQ steps/accent + ARP pitch orbit + one of 46 four-input logic profiles.
+ * The logic inputs are SEQ hit, ARP clock, accent and alternating phrase bar; silent truth functions are excluded
+ * and a selected function's inverse is used when the current pattern would otherwise produce no notes. */
 #define PL_MAX 16u
 static uint8_t pl_held[PL_MAX], pl_vel[PL_MAX], pl_n;   /* the notes held, in the order played */
 static uint8_t pl_on = KB_SILENT, pl_twice;      /* the note the player sounds now; a ratchet's second hit done */
 static uint32_t pl_last = 0xFFFFFFFFu, pl_i, pl_rnd = 0xA5A5u;
-static uint32_t pl_walk;                         /* bounded random-walk state for the ARP's eighth path */
+static uint32_t pl_walk;                         /* bounded random-walk state for the ARP's eighth traversal */
 static int8_t seq_int[16];                       /* the SEQ's pattern: an interval a step (-128: a rest) */
 static uint8_t seq_acc[16];                      /* its marks: 0..127 (under ACCENT: loud; under ACCENT / 3: twice) */
 static const int8_t SEQ_INT[16] = {0, 7, 12, 3, 5, 0, 10, 7, -5, 12, 15, 5, 0, -2, 7, 19};
