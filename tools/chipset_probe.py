@@ -84,6 +84,10 @@ def main():
             continue
         fns, txt = disasm(obj)
         (OUT / f"{name}.dis").write_text(txt)
+        if name == "ours_Os":                   # (the format, for the parser)
+            lines = txt.splitlines()
+            at = next((k for k, l in enumerate(lines) if "voice_render" in l), 0)
+            rep.append("## objdump format sample\n```\n" + "\n".join(lines[:25] + ["..."] + lines[at:at + 40]) + "\n```")
         results[name] = fns
     if "ours_Os" not in results:
         (OUT / "REPORT.md").write_text("\n\n".join(rep))
