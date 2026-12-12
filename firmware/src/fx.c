@@ -398,16 +398,18 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             break;
         }
         case FX_VELLUM_PLATE: {            /* diffused plate: shared pre-delay and FDN, four scalar all-pass states */
-            int32_t dl, ol, or_, x1, x2, y1, y2;
-            ln_put(&fx.sl, x);
-            dl = ln_get(&fx.sl, plate_pre);
+            int32_t dl, dr, ol, or_, x1, x2, x3, x4, y1, y2, y3, y4;
+            ln_put(&fx.a, xl); ln_put(&fx.b, xr);
+            dl = ln_get(&fx.a, plate_pre); dr = ln_get(&fx.b, plate_pre);
             x1 = dl; y1 = fx.ap[0] - (x1 * 21000 >> 15); fx.ap[0] = x1 + (y1 * 21000 >> 15);
             x2 = y1; y2 = fx.ap[1] - (x2 * 17000 >> 15); fx.ap[1] = x2 + (y2 * 17000 >> 15);
-            fdn_run(&fx.fdn, x2, x2, 88 + (P0 >> 8), plate_g, plate_damp, fx.mod, &ol, &or_, 0);
+            x3 = dr; y3 = fx.ap[2] - (x3 * 21000 >> 15); fx.ap[2] = x3 + (y3 * 21000 >> 15);
+            x4 = y3; y4 = fx.ap[3] - (x4 * 17000 >> 15); fx.ap[3] = x4 + (y4 * 17000 >> 15);
+            fdn_run(&fx.fdn, x2, y4, 88 + (P0 >> 8), plate_g, plate_damp, fx.mod, &ol, &or_, 0);
             wl = ol + (x2 >> 2);
-            wr = or_ + (x2 >> 2);
+            wr = or_ + (y4 >> 2);
             e[0] += ol < 0 ? -ol : ol; e[1] += or_ < 0 ? -or_ : or_;
-            e[2] += x2 < 0 ? -x2 : x2;
+            e[2] += x2 < 0 ? -x2 : x2; e[3] += y4 < 0 ? -y4 : y4;
             break;
         }
         case FX_GATED_HALL: {                /* the FDN tail remains alive; its output passes a musical gate */
