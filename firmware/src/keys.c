@@ -230,6 +230,7 @@ static void player_block(void)
         pl_logic_bar = 0xFFFFFFFFu;
         return;
     }
+    if (!combo) pl_logic_bar = 0xFFFFFFFFu;
     pos = beat_count * steps + (uint32_t)(((uint64_t)synth_beat * steps) >> 32);
     frac = synth_beat * steps;
     if (pos != pl_last) {
@@ -277,6 +278,7 @@ static void player_block(void)
                 int32_t base = arp_note(pl_i);
                 if (base >= 0) {
                     int32_t interval = seq_tick && euclid && seq_int[idx] != -128 ? seq_int[idx] : 0;
+                    if (form == 1u && (bar & 1u)) interval = -interval;
                     note = clamp(base + interval, 0, 127);
                     vel = (seq_acc[idx] < (sys.seq[2] & 127u) && seq_tick) ? 127 :
                           (pl_n ? pl_vel[pl_n - 1u] : 100);
