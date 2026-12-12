@@ -22,6 +22,20 @@ The low-range selector divides 1–15 into four compact bands; the fifths mode i
 
 All note generation still passes through the existing SRC_GEN event path. It does not duplicate held notes or alter the keyboard/MIDI note-off bookkeeping. The ARP's additional state is one 32-bit walk index. The circle-of-fifths ordering uses a 12-byte constant rank table; it allocates no runtime buffer.
 
+### Hybrid ARP + SEQ logic engine
+
+When both players are enabled, they become one phrase engine rather than competing note generators:
+
+- The SEQ contributes its four forms, step rests, accents, mutation and phrase-bar phase.
+- The ARP contributes its selected note traversal (including CIRCULUS QUINTARUM), octave range and its own rhythmic clock.
+- The faster of the two rhythmic grids becomes the master tick. The two source clocks are derived independently on that grid, so their phase relationship is meaningful.
+- The four logic inputs are A = sequencer hit, B = arpeggiator clock, C = accent, D = alternating phrase-bar phase. The chosen Boolean function decides whether that tick produces a note. The SEQ interval is applied to the ARP note when A is active.
+- In combined mode, ARP knob 4 changes from GATE to LOGIC and selects one of 46 profiles. The ARP traversal, rate and range remain independently adjustable; the SEQ controls remain available for steps, rate, accent and form/evolve.
+
+The 46 profiles are 23 non-constant four-input truth functions and their exact bitwise inversions. The base set includes A, B, C, D; AND, OR, XOR; asymmetric A/B gates; accent combinations; and cross-pair functions such as (A AND B) OR (C AND D), (A OR B) AND (C OR D), and parity combinations. Constant FALSE is excluded because it can only silence the player; constant TRUE is also excluded because it removes the phrase logic. Every inverse is kept because it changes the rhythmic result. At each phrase boundary the engine evaluates the states that actually occur in the current pattern. If a selected function would produce no hits, its inverse is selected automatically; therefore a valid held-note pattern cannot be silenced solely by choosing a logic profile. No held notes still means no generated notes, as expected.
+
+The logic truth tables are 46 × 16 bits of constant data; the engine uses scalar state only and no new audio buffers. The hybrid folio draws the four logic inputs around the circle-of-fifths orbit and encodes the profile as six binary manuscript marks; the inverse half receives a distinct centre ring.
+
 ## Serge oscillator additions
 
 Two new models are appended to the existing model list, preserving earlier character indices:
