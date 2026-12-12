@@ -788,7 +788,7 @@ static void synth_settle(void)
     blk.vca_velo = sys.vca[2] & 127u;
     pr_zero = (int32_t)(sys.master_q12 >> 15);   /* (always 0: dsp_prim.h PR_OPAQUE) */
     blk.filt_world = sys.filt_world < NFW ? sys.filt_world : 0u;
-    blk.fold_type = (sys.fold[0] & 127u) * 11u / 128u;   /* (dsp_prim.h: FOLD_OFF .. FOLD_FEEDBACK) */
+    blk.fold_type = (sys.fold[0] & 127u) * NFOLD / 128u;   /* (dsp_prim.h: FOLD_OFF .. FOLD_FULL_RECTIFY) */
     blk.fold_g = 256 + (int32_t)(sys.fold[1] & 127u) * 28;   /* DRIVE: 1 .. ~15 x */
     blk.fold_bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
     blk.fold_mix = (int32_t)(sys.fold[3] & 127u) * 258;
