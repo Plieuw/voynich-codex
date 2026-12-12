@@ -1470,6 +1470,47 @@ static void fu_conical_field(uint32_t t)
 
 /* the folio playing now, drawn over the whole screen in two strips (the canvas holds 240 x 124 at most) */
 static uint32_t fu_hash_kept[2][CV_NBAND], fu_key_kept[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
+static void folio_matrix(uint32_t t)
+{
+    static const int16_t nx[6] = {20, 62, 104, 146, 188, 226};
+    static const int16_t ny[6] = {112, 82, 112, 82, 112, 82};
+    static const char *const node[6] = {"OSC", "FOLD", "X-MOD", "FILTER", "FX", "OUT"};
+    uint32_t i, lane;
+    cv_text(8, 6, &AF_S, "THE VOYNICH MATRIX", T_THEME);
+    cv_text_r(232, 6, &AF_S, "HOME", T_MID, T_BG);
+    for (i = 0; i < 5u; i++) {
+        fu_line(nx[i] << 4, ny[i] << 4, nx[i + 1u] << 4, ny[i + 1u] << 4, T_TINT);
+        fu_ellipse(nx[i] << 4, ny[i] << 4, 17 << 4, 17 << 4, 24, T_MID);
+        cv_text(nx[i] - text_w(&AF_S, node[i]) / 2, ny[i] + 21, &AF_S, node[i], T_TEXT);
+    }
+    fu_ellipse(nx[5] << 4, ny[5] << 4, 17 << 4, 17 << 4, 24, T_THEME);
+    cv_text(nx[5] - text_w(&AF_S, node[5]) / 2, ny[5] + 21, &AF_S, node[5], T_TEXT);
+    /* Four independent modulation strands; destinations span the whole signal chain. */
+    for (lane = 0; lane < 4u; lane++) {
+        uint32_t base = lane * 3u, src = sys.matrix[base] & 3u, dst = sys.matrix[base + 1u] % 13u;
+        int32_t depth = (int32_t)sys.matrix[base + 2u] - 64;
+        int32_t sx = 20 + (int32_t)src * 48, dx = 20 + (int32_t)(dst > 11u ? 5u : dst % 6u) * 41;
+        int32_t sy = 36 + (int32_t)lane * 8, dy = 158 + (int32_t)lane * 8;
+        int32_t bend = (int32_t)lane * 5 + depth / 8;
+        fu_line(sx << 4, sy << 4, ((sx + dx) / 2) << 4, (dy + bend) << 4, lane == matrix_lane ? T_ACCENT : T_DIM);
+        fu_line(((sx + dx) / 2) << 4, (dy + bend) << 4, dx << 4, dy << 4, lane == matrix_lane ? T_ACCENT : T_DIM);
+        fu_ellipse(dx << 4, dy << 4, (3 + (depth < 0 ? -depth : depth) / 12) << 4,
+                   (3 + (depth < 0 ? -depth : depth) / 12) << 4, 8, lane == matrix_lane ? T_THEME : T_TINT);
+    }
+    {
+        char label[32], value[32];
+        uint32_t base = (uint32_t)matrix_lane * 3u;
+        str_cpy(label, MATRIX_SRC_NAME[sys.matrix[base] & 3u], sizeof label);
+        str_cpy(value, MATRIX_DST_NAME[sys.matrix[base + 1u] % 13u], sizeof value);
+        cv_text(8, 190, &AF_M, label, T_THEME);
+        cv_text(8, 208, &AF_M, value, T_TEXT);
+        cv_text_r(232, 190, &AF_S, "DEPTH", T_MID, T_BG);
+        cv_text_r(232, 208, &AF_S, "LFO MASTER", T_MID, T_BG);
+    }
+    cv_text(8, 230, &AF_S, "SELECT: LANE   K1 SOURCE  K2 DEST  K3 AMOUNT  K4 LFO", T_DIM);
+    (void)t;
+}
+
 static void folio_scene(uint32_t t)
 {
     switch (ui_mod) {                            /* (a module page open: its drawing) */
@@ -1580,7 +1621,7 @@ static void draw_folio(const char *say)
         cv_oy = half ? -124 : 0;
         fu_vellum();
         fu_conical_field(t);
-        folio_scene(t);
+        if (ui_matrix) folio_matrix(t); else folio_scene(t);
         fu_interlinear_language(t, half); /* the extra language layer: entangled with the sounding folio */
         fu_page_script(half, seed);              /* Voynichese margin script on every page, like the original */
         cv_oy = 0;
