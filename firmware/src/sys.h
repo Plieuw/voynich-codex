@@ -33,8 +33,10 @@ static volatile struct {
     uint8_t filt[4];             /* filter.c: its four knobs, 0..127 */
     uint8_t org[4];              /* filter.c: ORGANISM FEEDBACK VCM CROSS HARMONIC, 0..127 (the first three 0: off) */
     uint8_t patch;               /* patches.c: the last composed sound chosen with PRESETS (0..127) */
+    uint8_t matrix[12];           /* four modulation lanes: source, destination, signed depth (64 = zero) */
 } sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 128, .coupling = 100,
          .lvl = {0, 0, 0, 64},
          .adsr = {10, 40, 127, 80}, .vca = {100, 64, 100, 0}, .lfo = {40, 0, 32, 0}, .arp = {0, 60, 0, 80},
          .seq = {0, 60, 40, 20}, .fx_algo = 0, .fx = {64, 50, 50, 50}, .fold = {0, 30, 64, 127}, .filt_world = 0, .filt = {90, 30, 0, 40}, .org = {0, 0, 0, 40},
-         .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0, .midi_expr = 127};
+         .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0, .midi_expr = 127,
+         .matrix = {0, 0, 80, 1, 3, 72, 2, 6, 80, 3, 11, 64}};
