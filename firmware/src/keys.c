@@ -237,6 +237,10 @@ static void midi_in_block(void)
             patch_apply(d1);
         else if (st == 0xB0u && (d1 == 120u || d1 == 123u))
             ev_note(EV_ALL_OFF, s, 0, 0, 0xFFu);
+        else if (st == 0xB0u && d1 == 74u)                /* standard Brightness: the folio's TIMBRE dimension */
+            sys.lvl[0] = (uint8_t)d2;
+        else if (st == 0xB0u && d1 == 11u)                /* standard Expression: independent output-level control */
+            sys.midi_expr = (uint8_t)d2;
         else if (st == 0xB0u && d1 >= 16u && d1 <= 24u) {   /* CC 16..19 the folio's knobs, 20..23 the FX's, 24 the
                                                   * FX hybrid (VOYNICH CODEX: modulation from outside) */
             if (d1 < 20u)
