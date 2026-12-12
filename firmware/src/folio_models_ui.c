@@ -837,7 +837,7 @@ static void mod_fold(uint32_t t)
         }
     }
     /* Stable folio header: the page changes, but its place in the Codex never does. */
-    cv_text(ink_in(&AF_S, FOLD_VIEW_NAME[fold_view], 240) / 2, 8, &AF_S, FOLD_VIEW_NAME[fold_view], T_TEXT);
+    cv_text(ink_in(&AF_S, FOLD_VIEW_NAME[fold_view], 240), 8, &AF_S, FOLD_VIEW_NAME[fold_view], T_TEXT);
     cv_text(8, 226, &AF_S, "SELECT: NEXT FOLIO", T_DIM);
     /* A small moving seed marks the selected folio without covering its drawing. */
     fu_dot(120 + fu_cos(t * 190000u + fold_view * 0x40000000u, 96) / 16,
