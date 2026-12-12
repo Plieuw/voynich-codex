@@ -169,13 +169,21 @@ static uint32_t player_gcd(uint32_t a, uint32_t b)
     while (b) { uint32_t t = a % b; a = b; b = t; }
     return a ? a : 1u;
 }
+static uint32_t player_seq_position(uint32_t p, uint32_t len, uint32_t seq_steps,
+                                      uint32_t master, uint32_t form)
+{
+    uint32_t bars = form == 3u ? len * 2u / player_gcd(len, 2u) : 2u;
+    uint32_t cycle = len * bars;
+    return (((p / master) % cycle) * seq_steps + (p % master) * seq_steps / master) % cycle;
+}
 static uint32_t player_logic_state(uint32_t p, uint32_t len, uint32_t seq_steps,
                                    uint32_t arp_steps, uint32_t form, uint32_t *idx_out)
 {
     uint32_t master = seq_steps > arp_steps ? seq_steps : arp_steps;
-    uint32_t seq_tick = ((p * seq_steps) % master) < seq_steps;
-    uint32_t arp_tick = ((p * arp_steps) % master) < arp_steps;
-    uint32_t seq_pos = p * seq_steps / master;
+    uint32_t phase = p % master;
+    uint32_t seq_tick = ((phase * seq_steps) % master) < seq_steps;
+    uint32_t arp_tick = ((phase * arp_steps) % master) < arp_steps;
+    uint32_t seq_pos = player_seq_position(p, len, seq_steps, master, form);
     uint32_t k = seq_pos % len, bar = seq_pos / len, idx = k;
     uint32_t hits = 1u + (sys.seq[2] & 127u) * (len - 1u) / 127u;
     uint32_t euclid = form == 2u ? ((k * hits) % len < hits) : 1u;
@@ -206,11 +214,12 @@ static uint32_t player_logic_output(uint32_t mask, uint32_t state)
 {
     return (mask >> (state & 15u)) & 1u;
 }
-static uint32_t player_logic_seen(uint32_t len, uint32_t seq_steps, uint32_t arp_steps, uint32_t form)
+static uint32_t player_logic_seen(uint32_t start_pos, uint32_t len, uint32_t seq_steps,
+                                  uint32_t arp_steps, uint32_t form)
 {
     uint32_t p, period = player_logic_period(len, seq_steps, arp_steps), seen = 0;
     for (p = 0; p < period; p++)
-        seen |= 1u << player_logic_state(p, len, seq_steps, arp_steps, form, 0);
+        seen |= 1u << player_logic_state(start_pos + p, len, seq_steps, arp_steps, form, 0);
     return seen;
 }
 
@@ -243,7 +252,7 @@ static void player_block(void)
             uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u;
             uint32_t form = (sys.seq[3] & 127u) >> 5, evolve = (sys.seq[3] & 31u) * 4u;
             uint32_t master = seq_steps > arp_steps ? seq_steps : arp_steps;
-            uint32_t seq_pos = pos * seq_steps / master, k = seq_pos % len, bar = seq_pos / len;
+            uint32_t seq_pos = player_seq_position(pos, len, seq_steps, master, form), k = seq_pos % len, bar = seq_pos / len;
             uint32_t idx, state, profile = (sys.arp[3] & 127u) * 46u / 128u;
             uint32_t hits = 1u + (sys.seq[2] & 127u) * (len - 1u) / 127u;
             uint32_t seq_tick = ((pos * seq_steps) % master) < seq_steps;
@@ -259,7 +268,7 @@ static void player_block(void)
                 seq_acc[m] = (uint8_t)(rr >> 13 & 127u);
             }
             if (seq_tick && k == 0u) {
-                uint32_t seen = player_logic_seen(len, seq_steps, arp_steps, form);
+                uint32_t seen = player_logic_seen(pos, len, seq_steps, arp_steps, form);
                 pl_logic_mask = (uint16_t)player_logic_mask_for(profile, seen);
                 pl_logic_bar = bar;
                 pl_logic_profile = profile;
@@ -270,10 +279,7 @@ static void player_block(void)
                 pl_logic_bar = bar;
                 pl_logic_profile = profile;
             }
-            state = (seq_tick && euclid && seq_int[idx] != -128 ? 1u : 0u) |
-                    (arp_tick ? 2u : 0u) |
-                    (seq_acc[idx] < (sys.seq[2] & 127u) ? 4u : 0u) |
-                    ((bar & 1u) ? 8u : 0u);
+            state = player_logic_state(pos, len, seq_steps, arp_steps, form, &idx);
             if (player_logic_output(pl_logic_mask, state)) {
                 int32_t base = arp_note(pl_i);
                 if (base >= 0) {
