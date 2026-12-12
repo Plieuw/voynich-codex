@@ -42,13 +42,19 @@ int main(void)
     CHECK(decision.budget_overrun == 0);
     CHECK(decision.estimated_cycles == 400);
 
-    /* A quality increase is immediate. A decrease needs two blocks. */
+    /* A quality increase is immediate. A budget shortfall must also fall
+       back immediately: hysteresis must never keep an over-budget path live. */
     decision = ahae_choose(&state, &profile, 900);
     CHECK(decision.quality == AHAE_Q3);
     decision = ahae_choose(&state, &profile, 250);
-    CHECK(decision.quality == AHAE_Q3);
-    decision = ahae_choose(&state, &profile, 250);
     CHECK(decision.quality == AHAE_Q1);
+    CHECK(decision.budget_overrun == 0);
+
+    /* The standalone hysteresis helper is for non-emergency preferences. */
+    memset(&state, 0, sizeof(state));
+    CHECK(ahae_hysteresis(&state, AHAE_Q3) == AHAE_Q3);
+    CHECK(ahae_hysteresis(&state, AHAE_Q1) == AHAE_Q3);
+    CHECK(ahae_hysteresis(&state, AHAE_Q1) == AHAE_Q1);
 
     /* Never silently fall below the configured minimum. */
     decision = ahae_choose(&state, &profile, 50);

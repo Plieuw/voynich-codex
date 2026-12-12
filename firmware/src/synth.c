@@ -544,15 +544,36 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
         return clamp(acc, -32767, 32767);
     }
     case OSC_BALNEA: {
-        uint32_t was = v->cph, k;
+        uint32_t was = v->cph, old_ph2 = v->ph2, k;
+        uint8_t synced = 0;
         int32_t x, y;
         v->cph += cinc;
-        if (v->cph < was)                        /* (hard sync: B starts again with A) */
+        if (v->cph < was) {                      /* hard sync: band-limit B's phase reset */
             v->ph2 = 0;
-        else
+            synced = 1;
+        } else {
             v->ph2 += o->incb;
+        }
         v->ya = body_wave(v->cph + ((uint32_t)(v->yb * o->xm) << 1), o);   /* each warps the other's phase */
-        v->yb = body_wave(v->ph2 + ((uint32_t)(v->ya * o->xm) << 1), o);
+        {
+            uint32_t bend = (uint32_t)(v->ya * o->xm) << 1;
+            int32_t old_yb = synced ? body_wave(old_ph2 + bend, o) : 0;
+            v->yb = body_wave(v->ph2 + bend, o);
+            if (synced) {
+                v->ms[14] = v->yb - old_yb;     /* jump size: new minus pre-sync waveform */
+                v->ms[15] = 0;                  /* age in phase units */
+            }
+        }
+        if (v->ms[14]) {
+            uint32_t width = o->incb << 1;
+            if (!width) width = 0xFFFFFFFFu;
+            v->yb += pr_blep_step_q15((uint32_t)v->ms[15], width, v->ms[14]);
+            v->ms[15] = (int32_t)((uint32_t)v->ms[15] + o->incb);
+            if ((uint32_t)v->ms[15] >= width) {
+                v->ms[14] = 0;
+                v->ms[15] = 0;
+            }
+        }
         x = (v->ya + v->yb) >> 1;
         y = x;
         for (k = 0; k < BODY_AP; k++) {          /* y = a x + x[-1] - a y[-1] */
