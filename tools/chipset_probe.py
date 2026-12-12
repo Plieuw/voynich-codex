@@ -48,8 +48,9 @@ def disasm(obj):
     for ln in txt.splitlines():
         m = FN.match(ln.strip())
         if m and not ln.startswith(" "):
-            cur = m.group(1)
-            fns.setdefault(cur, [])
+            if not m.group(1).startswith("."):  # (.GJTI... are jump-table targets inside the function before)
+                cur = m.group(1)
+                fns.setdefault(cur, [])
             continue
         m = INS.match(ln)
         if m and cur:
@@ -99,6 +100,27 @@ def main():
             at = next((k for k, l in enumerate(lines) if "voice_render" in l), 0)
             pass
         results[name] = fns
+    obj = OUT / "ours_Os_g.o"
+    rc, t = run([CLANG, *[f for f in BASE if f != "-g0"], "-g", "-Os", "-c", "firmware/src/felucca.c", "-o", obj])
+    if not rc:
+        _, txt = run([OBJDUMP, "-d", "-l", obj])
+        where, divs, lines_seen = "?", collections.Counter(), 0
+        for ln in txt.splitlines():
+            m = re.search(r"(firmware/src/[\w./]+\.[ch]):(\d+)", ln)
+            if m:
+                where = f"{m.group(1).split('/')[-1]}:{m.group(2)}"
+                lines_seen += 1
+                continue
+            m = INS.match(ln)
+            if m and re.search(r"= r\d+ / r\d+ \(", m.group(3)):
+                divs[where] += 1
+        audio = [(w, n) for w, n in divs.items() if w.split(":")[0] in
+                 ("synth.c", "osc_models.c", "dsp_prim.h", "filter.c", "fx.c", "keys.c", "events.c")]
+        rep.append(f"## hardware divides by source line, audio files ({sum(n for _, n in audio)} of {sum(divs.values())};"
+                   f" {lines_seen} line marks)\n```\n" +
+                   "\n".join(f"{n:4} {w}" for w, n in sorted(audio, key=lambda x: -x[1])[:150]) + "\n```")
+    else:
+        rep.append("## -g compile failed\n```\n" + t[:2000] + "\n```")
     if "ours_Os" not in results:
         (OUT / "REPORT.md").write_text("\n\n".join(rep))
         return
