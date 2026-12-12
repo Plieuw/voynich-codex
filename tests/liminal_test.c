@@ -753,7 +753,7 @@ static void folio_tests(void)
         for (ch = 0; ch < NCHAR; ch++)
             seen |= 1u << CHARACTERS[ch].osc;
         check("VOYNICH CODEX: the four folios and all twenty-three models, each once, HERBARIUM plays when nothing is saved",
-              folios == NOSC && NCHAR == 23u && seen == (1u << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
+              folios == NOSC && NCHAR == 24u && seen == (1u << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
     }
     ok = 1;
     for (ch = 0; ch < NCHAR; ch++) {             /* every folio: a held C4 sounds, never at the rail */
@@ -1378,11 +1378,11 @@ static void osc_model_tests(void)
     }
     sys.bpm = bpm;
     reset();
-    check("23 models: every knob setting sounds", sounds);
-    check("23 models: under 2 % of the samples at the rail, every setting", rails);
-    check("23 models: low and high notes sound", notes);
-    check("23 models: near the others' level at the folio's own setting", levels);
-    check("23 models: every knob changes the sound", knobs);
+    check("24 models: every knob setting sounds", sounds);
+    check("24 models: under 2 % of the samples at the rail, every setting", rails);
+    check("24 models: low and high notes sound", notes);
+    check("24 models: near the others' level at the folio's own setting", levels);
+    check("24 models: every knob changes the sound", knobs);
     {   /* and the four first models' knobs too (v0.1.6: all four their own) */
         uint32_t ok = 1;
         for (ch = 0; ch < NCHAR; ch++) {
