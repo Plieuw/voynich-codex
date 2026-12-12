@@ -2043,6 +2043,8 @@ int main(int argc, char **argv)
         sys.last_vel = 127u;
         sys.matrix[0] = 4; sys.matrix[1] = 12; sys.matrix[2] = 127; /* VELOCITY -> OUTPUT */
         synth_settle();
+        printf("MATRIX DEBUG velocity: src=%ld route=%u/%u/%u out=%d\\n", (long)blk.mod_src[4],
+               sys.matrix[0], sys.matrix[1], sys.matrix[2], blk.mod[12]);
         check("VOYNICH MATRIX: velocity source tracks the latest note", blk.mod_src[4] > 30000);
         check("VOYNICH MATRIX: velocity is a live modulation source", blk.mod[12] > 55);
         sys.last_vel = 0u;
@@ -2052,9 +2054,13 @@ int main(int argc, char **argv)
         sys.player_arp_mod = -30000;
         sys.matrix[0] = 8; sys.matrix[1] = 12; sys.matrix[2] = 127; /* SEQ -> OUTPUT */
         synth_settle();
+        printf("MATRIX DEBUG seq: src=%ld route=%u/%u/%u out=%d\\n", (long)blk.mod_src[8],
+               sys.matrix[0], sys.matrix[1], sys.matrix[2], blk.mod[12]);
         check("VOYNICH MATRIX: SEQ is an independent modulation source", blk.mod[12] > 55);
         sys.matrix[0] = 9; sys.matrix[2] = 0; /* inverted ARP -> OUTPUT */
         synth_settle();
+        printf("MATRIX DEBUG arp: src=%ld route=%u/%u/%u out=%d\\n", (long)blk.mod_src[9],
+               sys.matrix[0], sys.matrix[1], sys.matrix[2], blk.mod[12]);
         check("VOYNICH MATRIX: ARP is an independent bipolar modulation source", blk.mod[12] > 55);
         for (j = 0; j < 4u; j++) {
             sys.lfo[j] = old_lfo[j];
