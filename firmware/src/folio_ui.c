@@ -1281,6 +1281,71 @@ static void fx_rhythm(uint32_t t)                /* RHYTHM (f103r - f116v): a re
     }
 }
 
+/* VELLUM PLATE: after the nine-rosette foldout (f85v-86r). Four echoing chambers diffuse into one
+ * another; the inner petals show the FDN's four returning paths. */
+static void fx_vellum_plate(uint32_t t)
+{
+    static const int16_t P[9][2] = {{120,120},{56,54},{120,38},{184,54},{202,120},{184,186},{120,202},{56,186},{38,120}};
+    int32_t k;
+    for (k = 1; k < 9; k++) {
+        int32_t x = P[k][0], y = P[k][1], e = fx_e((uint32_t)(k & 3u));
+        int32_t r = 9 + e / 5, j, px = 0, py = 0;
+        fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_TINT);
+        for (j = 0; j <= 32; j++) {
+            uint32_t a = (uint32_t)j * 0x08000000u + t * (uint32_t)(3000 + e * 40);
+            int32_t rr = (r << 4) + fu_cos(a * 4u, (3 + e / 8) << 4);
+            int32_t xx = (x << 4) + fu_cos(a, rr), yy = (y << 4) + fu_sin(a, rr);
+            if (j) fu_line(px, py, xx, yy, j < 8 ? T_MID : T_THEME);
+            px = xx; py = yy;
+        }
+        fu_dot(x, y, 1 + e / 20, T_ACCENT);
+    }
+    fu_ellipse(120 << 4, 120 << 4, 17 << 4, 17 << 4, 24, T_ACCENT);
+    fu_ellipse(120 << 4, 120 << 4, 27 << 4, 27 << 4, 24, T_MID);
+}
+
+/* GATED CATHEDRAL: a bathing-page vessel (f78v) enclosed by opening and closing arches. */
+static void fx_gated_cathedral(uint32_t t)
+{
+    int32_t gate = clamp(fx.gate_env >> 7, 0, 100), k;
+    for (k = 0; k < 5; k++) {
+        int32_t w = 22 + k * 17, h = 42 + k * 21, open = gate * (k + 2) / 7;
+        int32_t top = 120 - h + open / 3, bot = 120 + h - open / 3;
+        fu_ellipse(120 << 4, 120 << 4, w << 4, h << 4, 32, k == 4 ? T_THEME : T_TINT);
+        fu_line((120 - w) << 4, top << 4, (120 - w / 2) << 4, (120 - h / 2) << 4, T_MID);
+        fu_line((120 + w) << 4, top << 4, (120 + w / 2) << 4, (120 - h / 2) << 4, T_MID);
+        fu_line((120 - w / 2) << 4, (120 + h / 2) << 4, (120 - w) << 4, bot << 4, T_MID);
+        fu_line((120 + w / 2) << 4, (120 + h / 2) << 4, (120 + w) << 4, bot << 4, T_MID);
+    }
+    for (k = 0; k < gate / 5; k++) {
+        int32_t y = 44 + (k * 7) % 152;
+        fu_line((70 + k % 5 * 5) << 4, y << 4, (170 - k % 5 * 5) << 4, y << 4, T_ACCENT);
+    }
+    fu_ellipse(120 << 4, 120 << 4, (8 + gate / 10) << 4, (14 + gate / 8) << 4, 18, T_ACCENT);
+    (void)t;
+}
+
+/* SIX VOICE ENSEMBLE: six unequal astronomical tracks, each with its own orbit and returning star. */
+static void fx_six_voice(uint32_t t)
+{
+    int32_t k;
+    for (k = 0; k < 6; k++) {
+        int32_t i, px = 0, py = 0, rx = 22 + k * 12, ry = 17 + k * 9;
+        uint32_t ph = fx.mod + (uint32_t)k * 0x2AAAAAAAu;
+        for (i = 0; i <= 48; i++) {
+            uint32_t a = (uint32_t)i * 0x05555555u + ph;
+            int32_t swell = fu_sin(a * (uint32_t)(2 + k), (2 + fx_e((uint32_t)k) / 12) << 4);
+            int32_t x = (120 << 4) + fu_cos(a, (rx << 4) + swell);
+            int32_t y = (120 << 4) + fu_sin(a, (ry << 4) + swell / 2);
+            if (i) fu_line(px, py, x, y, k & 1 ? T_MID : T_THEME);
+            px = x; py = y;
+        }
+        fu_dot(120 + fu_cos(ph, rx), 120 + fu_sin(ph, ry), 1 + fx_e((uint32_t)k) / 18, T_ACCENT);
+    }
+    fu_ellipse(120 << 4, 120 << 4, 8 << 4, 8 << 4, 18, T_ACCENT);
+    (void)t;
+}
+
 static void fx_atlas(uint32_t t)                 /* FX OFF: the atlas: the seven worlds round the rosettes */
 {
     int32_t k;
@@ -1297,6 +1362,9 @@ static void fx_atlas(uint32_t t)                 /* FX OFF: the atlas: the seven
 
 static void fx_scene(uint32_t t)
 {
+    if (fx.algo == FX_VELLUM_PLATE) { fx_vellum_plate(t); return; }
+    if (fx.algo == FX_GATED_HALL) { fx_gated_cathedral(t); return; }
+    if (fx.algo == FX_SIX_VOICE) { fx_six_voice(t); return; }
     switch (FX_WORLD[fx.algo]) {
     case W_TIME: fx_time(t); break;
     case W_PITCH: fx_pitch(t); break;
