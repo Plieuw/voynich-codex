@@ -54,6 +54,7 @@ static void keys_all_off(void)
 static uint8_t pl_held[PL_MAX], pl_vel[PL_MAX], pl_n;   /* the notes held, in the order played */
 static uint8_t pl_on = KB_SILENT, pl_twice;      /* the note the player sounds now; a ratchet's second hit done */
 static uint32_t pl_last = 0xFFFFFFFFu, pl_i, pl_rnd = 0xA5A5u;
+static uint32_t pl_walk;                         /* bounded random-walk state for the ARP's eighth path */
 static int8_t seq_int[16];                       /* the SEQ's pattern: an interval a step (-128: a rest) */
 static uint8_t seq_acc[16];                      /* its marks: 0..127 (under ACCENT: loud; under ACCENT / 3: twice) */
 static const int8_t SEQ_INT[16] = {0, 7, 12, 3, 5, 0, 10, 7, -5, 12, 15, 5, 0, -2, 7, 19};
@@ -105,7 +106,7 @@ static void play_note(uint32_t on, uint32_t src, uint32_t note, uint32_t vel, ui
 static int32_t arp_note(uint32_t i)              /* the ARP's i-th note, -1: none */
 {
     uint8_t s[PL_MAX];
-    uint32_t n = pl_n, k, j, range = 1u + (sys.arp[2] & 127u) * 3u / 127u, L, mode = ((sys.arp[0] & 127u) - 16u) * 5u / 112u, x;
+    uint32_t n = pl_n, k, j, range = 1u + (sys.arp[2] & 127u) * 3u / 127u, L, mode = ((sys.arp[0] & 127u) - 16u) * 8u / 112u, x;
     if (!n)
         return -1;
     for (k = 0; k < n; k++)                      /* (round the circle: by pitch) */
@@ -125,7 +126,18 @@ static int32_t arp_note(uint32_t i)              /* the ARP's i-th note, -1: non
             x = 2u * L - 2u - x;
         break;
     case 3: x = (i % L + i / L) % L; break;                      /* SPIRAL: each round one further on */
-    default: x = (lcg(&pl_rnd) >> 16) % L; break;                /* RANDOM */
+    case 4: x = (lcg(&pl_rnd) >> 16) % L; break;                /* RANDOM: a new orbit each step */
+    case 5: x = (i & 1u) ? L - 1u - (i >> 1) : i >> 1; break;  /* INWARD / OUTWARD: alternate the extremes */
+    case 6: x = ((i % range) * n + (i / range) % n) % L; break; /* OCTAVE FAN: each note blooms through its octaves */
+    default: {                                                /* DRIFT: bounded walk, no sorting or extra buffer */
+        int32_t d = (int32_t)((lcg(&pl_rnd) >> 30) & 3u) - 1;
+        int32_t w = (int32_t)pl_walk + d;
+        if (w < 0) w = 0;
+        if (w >= (int32_t)L) w = (int32_t)L - 1;
+        pl_walk = (uint32_t)w;
+        x = pl_walk;
+        break;
+    }
     }
     return clamp((int32_t)s[x % n] + 12 * (int32_t)(x / n), 0, 127);
 }
@@ -147,16 +159,27 @@ static void player_block(void)
         pl_last = pos;
         pl_off();
         pl_twice = 0;
+        pl_walk = pl_n ? (pl_walk % (pl_n * (1u + (sys.arp[2] & 127u) * 3u / 127u))) : 0u;
         if (seq) {
-            uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u, k = pos % len;
-            if (k == 0u && (lcg(&pl_rnd) >> 25) < (sys.seq[3] & 127u)) {   /* VARIATION: a step changes, each round */
-                uint32_t r = lcg(&pl_rnd), m = (r >> 8) % len;
-                seq_int[m] = (r >> 20 & 15u) == 9u ? -128 : SEQ_INT[(r >> 24) & 15u];
-                seq_acc[m] = (uint8_t)(r >> 13 & 127u);
+            uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u;
+            uint32_t form = (sys.seq[3] & 127u) >> 5, evolve = ((sys.seq[3] & 31u) * 4u);
+            uint32_t bar = pos / len, k = pos % len, idx = k, hits, hit;
+            if (form == 1u && (bar & 1u)) idx = len - 1u - k;       /* MIRROR: alternate the reading direction */
+            else if (form == 2u) idx = (k * 5u) % len;              /* EUCLID: five interleaved strands */
+            else if (form == 3u) idx = (k * 5u + bar) % len;        /* GOLDEN: each bar advances the spiral */
+            if (k == 0u && evolve && (lcg(&pl_rnd) >> 25) < evolve) { /* rewrite one marginal mark per chosen bar */
+                uint32_t rr = lcg(&pl_rnd), m = (rr >> 8) % len;
+                seq_int[m] = (rr >> 20 & 15u) == 9u ? -128 : SEQ_INT[(rr >> 24) & 15u];
+                seq_acc[m] = (uint8_t)(rr >> 13 & 127u);
             }
-            if (pl_n && seq_int[k] != -128) {
-                note = clamp((int32_t)pl_held[pl_n - 1u] + seq_int[k], 0, 127);
-                vel = seq_acc[k] < (sys.seq[2] & 127u) ? 127 : 80;   /* ACCENT: the red marks */
+            hit = form == 2u ? ((k * (1u + (sys.seq[2] & 127u) * (len - 1u) / 127u)) % len <
+                                (1u + (sys.seq[2] & 127u) * (len - 1u) / 127u)) : 1u;
+            hits = hit && pl_n && seq_int[idx] != -128;
+            if (hits) {
+                int32_t interval = seq_int[idx];
+                if (form == 1u && (bar & 1u)) interval = -interval;
+                note = clamp((int32_t)pl_held[pl_n - 1u] + interval, 0, 127);
+                vel = seq_acc[idx] < (sys.seq[2] & 127u) ? 127 : 80;
             }
         } else {
             note = arp_note(pl_i);
@@ -264,6 +287,7 @@ static void keys_init(void)
     pl_on = KB_SILENT;
     pl_last = 0xFFFFFFFFu;
     pl_i = 0;
+    pl_walk = 0;
     pl_rnd = 0xA5A5u;
     seq_reset();
     ev_init();
