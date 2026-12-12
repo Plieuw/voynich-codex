@@ -108,13 +108,16 @@ static int32_t arp_note(uint32_t i)              /* the ARP's i-th note, -1: non
     uint8_t s[PL_MAX];
     uint32_t av = sys.arp[0] & 127u;
     uint32_t n = pl_n, k, j, range = 1u + (sys.arp[2] & 127u) * 3u / 127u, L;
-    uint32_t mode = av < 16u ? 5u + (av - 1u) * 3u / 15u : (av - 16u) * 5u / 112u, x;
+    uint32_t mode = av < 16u ? 5u + (av - 1u) * 4u / 15u : (av - 16u) * 5u / 112u, x;
     if (!n)
         return -1;
     for (k = 0; k < n; k++)                      /* (round the circle: by pitch) */
         s[k] = pl_held[k];
     for (k = 1; k < n; k++)
-        for (j = k; j > 0 && s[j - 1u] > s[j]; j--) {
+        for (j = k; j > 0 && (mode == 8u ?
+             ((static const uint8_t rank[12] = {0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5})[s[j - 1u] % 12u] >
+              (rank[s[j] % 12u]) || (rank[s[j - 1u] % 12u] == rank[s[j] % 12u] && s[j - 1u] > s[j])) :
+             s[j - 1u] > s[j]); j--) {
             uint8_t t = s[j];
             s[j] = s[j - 1u];
             s[j - 1u] = t;
@@ -129,8 +132,9 @@ static int32_t arp_note(uint32_t i)              /* the ARP's i-th note, -1: non
         break;
     case 3: x = (i % L + i / L) % L; break;                      /* SPIRAL: each round one further on */
     case 4: x = (lcg(&pl_rnd) >> 16) % L; break;                /* RANDOM: a new orbit each step */
-    case 5: x = (i & 1u) ? L - 1u - (i >> 1) : i >> 1; break;  /* INWARD / OUTWARD: alternate the extremes */
+    case 5: { uint32_t z = i % (2u * L); x = (z & 1u) ? L - 1u - (z >> 1) : z >> 1; break; } /* IN / OUT */
     case 6: x = ((i % range) * n + (i / range) % n) % L; break; /* OCTAVE FAN: each note blooms through its octaves */
+    case 8: x = (i % L + i / L) % L; break;                  /* CIRCULUS QUINTARUM: fifths, then spiral */
     default: {                                                /* DRIFT: bounded walk, no sorting or extra buffer */
         int32_t d = (int32_t)((lcg(&pl_rnd) >> 30) & 3u) - 1;
         int32_t w = (int32_t)pl_walk + d;
