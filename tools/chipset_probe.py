@@ -126,6 +126,19 @@ def main():
     if "ours_Os" not in results:
         (OUT / "REPORT.md").write_text("\n\n".join(rep))
         return
+    _, symt = run([OBJDUMP, "-t", OUT / "ours_Os.o"])
+    sizes = {}
+    for ln in symt.splitlines():
+        m = re.match(r"^[0-9a-f]+\s.*\sF\s+(\S+)\s+([0-9a-f]+)\s+(\S+)$", ln)
+        if m:
+            sizes[m.group(3)] = (int(m.group(2), 16), m.group(1))
+    hotb = ["synth_render", "voice_render", "c1_voices", "model_sample", "filter_a", "pf_fold", "fdn_run",
+            "fx_block", "rev_block", "filter_collective", "sine_at", "xmod_capture", "osc_sample", "fm1_alnk0_irq",
+            "keys_block", "synth_settle"]
+    rep.append("## bytes of the audio functions (ours, -Os)\n```\n" + "\n".join(
+        f"{sizes[k][0]:7} {k} ({sizes[k][1]})" for k in hotb if k in sizes) +
+        f"\n{sum(sizes[k][0] for k in hotb if k in sizes):7} total\n" + "```")
+    rep.append("symtab sample:\n```\n" + "\n".join(symt.splitlines()[:6]) + "\n```")
     base_m = collections.Counter(mnem(i) for f in results["ours_Os"].values() for i in f)
     rep.append("## sizes of the audio functions (instructions)\n")
     names = list(results)
