@@ -425,8 +425,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             wl = (a1 + a2) >> 1;
             wr = (b1 + b2) >> 1;
             if (P2 > 600) {                      /* DRIVE */
-                wl = fx_soft((int32_t)((int64_t)wl * (32768 + P2 * 3) >> 15));
-                wr = fx_soft((int32_t)((int64_t)wr * (32768 + P2 * 3) >> 15));
+                wl = fx_soft_adaa((int32_t)((int64_t)wl * (32768 + P2 * 3) >> 15), &fx.lp[0]);
+                wr = fx_soft_adaa((int32_t)((int64_t)wr * (32768 + P2 * 3) >> 15), &fx.lp[1]);
             }
             e[0] += a1 < 0 ? -a1 : a1;
             e[1] += a2 < 0 ? -a2 : a2;
