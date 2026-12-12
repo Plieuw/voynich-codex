@@ -59,6 +59,7 @@ typedef struct {
     uint8_t fold[4];                             /* the FOLD module (v0.1.4) */
     uint8_t filt_world, filt[4], org[4];         /* the filter and the ORGANISM (v0.1.5) */
     uint8_t patch;                               /* the composed sound last chosen (v0.1.8) */
+    uint8_t matrix[12];                          /* four persistent modulation lanes */
 } settings_t;
 
 static void character_load(uint32_t ch)          /* its levels (the knobs then change them) */
