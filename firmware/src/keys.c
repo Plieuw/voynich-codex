@@ -108,16 +108,21 @@ static int32_t arp_note(uint32_t i)              /* the ARP's i-th note, -1: non
     uint8_t s[PL_MAX];
     static const uint8_t fifth_rank[12] = {0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5};
     uint32_t av = sys.arp[0] & 127u;
-    uint32_t n = pl_n, k, j, range = 1u + (sys.arp[2] & 127u) * 3u / 127u, L;
+    uint32_t n = pl_n, k, j, root = 127u, root_rank, range = 1u + (sys.arp[2] & 127u) * 3u / 127u, L;
     uint32_t mode = av < 16u ? 5u + (av - 1u) * 4u / 15u : (av - 16u) * 5u / 112u, x;
     if (!n)
         return -1;
-    for (k = 0; k < n; k++)                      /* (round the circle: by pitch) */
+    for (k = 0; k < n; k++) {                    /* (round the circle: by pitch) */
         s[k] = pl_held[k];
+        if (s[k] < root) root = s[k];
+    }
+    root_rank = fifth_rank[root % 12u];
     for (k = 1; k < n; k++)
         for (j = k; j > 0 && (mode == 8u ?
-             (fifth_rank[s[j - 1u] % 12u] > fifth_rank[s[j] % 12u] ||
-              (fifth_rank[s[j - 1u] % 12u] == fifth_rank[s[j] % 12u] && s[j - 1u] > s[j])) :
+             ((fifth_rank[s[j - 1u] % 12u] + 12u - root_rank) % 12u >
+              (fifth_rank[s[j] % 12u] + 12u - root_rank) % 12u ||
+              ((fifth_rank[s[j - 1u] % 12u] + 12u - root_rank) % 12u ==
+               (fifth_rank[s[j] % 12u] + 12u - root_rank) % 12u && s[j - 1u] > s[j])) :
              s[j - 1u] > s[j]); j--) {
             uint8_t t = s[j];
             s[j] = s[j - 1u];
