@@ -135,7 +135,7 @@ static void model_clear(voice_t *v)
        start or every change between unrelated oscillator models. When the
        previous model was TUBE, clear its lines before that voice can reuse
        them; synth_kill() reaches this same path. */
-    if (v->model_id == OSC_TUBE)
+    if (v->model_id == OSC_TUBE || v->model_id == OSC_SERGE_TRIPLE)
         for (k = 0; k < 3u; k++)
             for (j = 0; j < TUBE_LEN; j++)
                 tube_mem[v - voice][k][j] = 0;
@@ -351,6 +351,23 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->q[1] = 256 + k3 * 20;        /* Serge sine-fold drive */
         o->q[2] = 8192 + k4 * 128;      /* pulse width: 25..75 percent */
         break;
+    case OSC_SERGE_TRIPLE: {
+        uint32_t inc1 = mo_mul(cinc, 4096u + (uint32_t)k1 * 4096u / 127u);
+        uint32_t inc2 = mo_mul(cinc, 6627u);       /* golden-ratio third path */
+        uint32_t den0 = (cinc >> 8) ? (cinc >> 8) : 1u;
+        uint32_t den1 = (inc1 >> 8) ? (inc1 >> 8) : 1u;
+        uint32_t den2 = (inc2 >> 8) ? (inc2 >> 8) : 1u;
+        uint32_t maxd = (TUBE_LEN - 4u) << 8;
+        uint32_t d0 = 0xFFFFFFFFu / den0, d1 = 0xFFFFFFFFu / den1, d2 = 0xFFFFFFFFu / den2;
+        o->u[0] = d0 < maxd ? d0 : maxd;
+        o->u[1] = d1 < maxd ? d1 : maxd;
+        o->u[2] = d2 < maxd ? d2 : maxd;
+        o->q[0] = k2 * 220;             /* cross-coupling, bounded below unity */
+        o->q[1] = 256 + k3 * 20;        /* Serge fold drive */
+        o->q[2] = 18000 + k4 * 100;     /* loop return: 0.55 .. 0.94 */
+        o->q[3] = 8192 + k1 * 128;      /* BLEP pulse width, 25 .. 75 percent */
+        break;
+    }
     default:
         break;
     }
@@ -773,6 +790,33 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         y = folded + ((mirrored - folded) * o->q[2] >> 15);
         v->pa += cinc;
         v->pb += o->u[0];
+        break;
+    }
+    case OSC_SERGE_TRIPLE: {
+        int16_t (*m)[TUBE_LEN] = tube_mem[v - voice];
+        int32_t t[3], shaped[3], exc, sum = 0;
+        uint32_t k;
+        int32_t pulse = pr_pulse(v->pa, cinc, (uint16_t)o->q[3]);
+        /* The two PolyBLEP edges become a short bipolar excitation. The three
+           resonators share TUBE's 3 x 1024 pool, not a second memory allocation. */
+        exc = (pulse - v->ms[3]) >> 3;
+        v->ms[3] = pulse;
+        for (k = 0; k < 3u; k++) {
+            t[k] = tube_rd(m[k], v->tw[k], o->u[k]);
+            shaped[k] = pf_sine(t[k], o->q[1]);
+            sum += t[k];
+        }
+        for (k = 0; k < 3u; k++) {
+            uint32_t next = (k + 1u) % 3u, far = (k + 2u) % 3u;
+            int32_t cross = (shaped[next] * t[far]) >> 15;
+            int32_t in = exc + (t[k] * o->q[2] >> 15) + (cross * o->q[0] >> 15);
+            m[k][v->tw[k]] = (int16_t)clamp(in, -32767, 32767);
+            v->tw[k] = (uint16_t)((v->tw[k] + 1u) & (TUBE_LEN - 1u));
+        }
+        /* Reciprocal multiply replaces /3; the three delay lengths form a
+           harmonic / ratio / golden-ratio chord that folds back on itself. */
+        y = clamp((sum * 10923) >> 15, -32767, 32767);
+        v->pa += cinc;
         break;
     }
     case OSC_SERGE_RUNG: {
