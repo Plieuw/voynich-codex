@@ -118,7 +118,8 @@ static void reset(void)
     out_n = 0;
     sys.octave = 0;
     sys.character = CHAR_BOOT;
-    for (j = 0; j < 4u; j++) sys.lvl[j] = CHARACTERS[CHAR_BOOT].lvl[j];
+    sys.lvl[0] = sys.lvl[1] = sys.lvl[2] = 0u;
+    sys.lvl[3] = 64u;
     sys.last_note = 0xFFu;
     sys.midi_expr = 127u;                       /* each test starts at unity MIDI expression */
     run_ms(5);
@@ -1354,10 +1355,10 @@ static void osc_model_tests(void)
     sys.bpm = bpm;
     reset();
     check("23 models: every knob setting sounds", sounds);
-    check("19 models: under 2 % of the samples at the rail, every setting", rails);
-    check("19 models: low and high notes sound", notes);
-    check("19 models: near the others' level at the folio's own setting", levels);
-    check("19 models: every knob changes the sound", knobs);
+    check("23 models: under 2 % of the samples at the rail, every setting", rails);
+    check("23 models: low and high notes sound", notes);
+    check("23 models: near the others' level at the folio's own setting", levels);
+    check("23 models: every knob changes the sound", knobs);
     {   /* and the four first models' knobs too (v0.1.6: all four their own) */
         uint32_t ok = 1;
         for (ch = 0; ch < NCHAR; ch++) {
