@@ -2015,6 +2015,7 @@ int main(int argc, char **argv)
 
     {   /* HOME's Voynich Matrix: block-rate LFO lanes reach different stages, including signed output modulation. */
         uint8_t old_lfo[4], old_matrix[12], old_velocity = sys.last_vel, old_note = sys.last_note;
+        int16_t old_seq_mod = sys.player_seq_mod, old_arp_mod = sys.player_arp_mod;
         uint32_t old_phase[4], j;
         for (j = 0; j < 4u; j++) {
             old_lfo[j] = sys.lfo[j];
@@ -2063,6 +2064,8 @@ int main(int argc, char **argv)
             sys.matrix[j] = old_matrix[j];
         sys.last_vel = old_velocity;
         sys.last_note = old_note;
+        sys.player_seq_mod = old_seq_mod;
+        sys.player_arp_mod = old_arp_mod;
         synth_settle();
     }
 
