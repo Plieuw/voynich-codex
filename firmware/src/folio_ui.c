@@ -935,7 +935,7 @@ static void mod_arp(uint32_t t)
                     cx + fu_cos(a - arc / 2 + arc / 8 * (uint32_t)(j + 1), 110 << 4),
                     cy + fu_sin(a - arc / 2 + arc / 8 * (uint32_t)(j + 1), 110 << 4), T_ACCENT);
     }
-    if (on) {                                    /* the way it turns: eight distinct readings of the zodiac */
+    if (on) {                                    /* the way it turns: nine readings, including the fifths orbit */
         int32_t j;
         for (j = 0; j < 4; j++) {
             uint32_t a = (uint32_t)j * 0x40000000u + t * 400000u * (mode == 1 ? 0xFFFFFFFFu : 1u);
