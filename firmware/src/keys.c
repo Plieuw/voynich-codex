@@ -255,8 +255,9 @@ static void player_block(void)
             uint32_t seq_pos = player_seq_position(pos, len, seq_steps, master, form), k = seq_pos % len, bar = seq_pos / len;
             uint32_t idx, state, profile = (sys.arp[3] & 127u) * 46u / 128u;
             uint32_t hits = 1u + (sys.seq[2] & 127u) * (len - 1u) / 127u;
-            uint32_t seq_tick = ((pos * seq_steps) % master) < seq_steps;
-            uint32_t arp_tick = ((pos * arp_steps) % master) < arp_steps;
+            uint32_t phase = pos % master;
+            uint32_t seq_tick = ((phase * seq_steps) % master) < seq_steps;
+            uint32_t arp_tick = ((phase * arp_steps) % master) < arp_steps;
             uint32_t euclid = form == 2u ? ((k * hits) % len < hits) : 1u;
             if (form == 1u && (bar & 1u)) idx = len - 1u - k;
             else if (form == 2u) idx = (k * 5u) % len;
