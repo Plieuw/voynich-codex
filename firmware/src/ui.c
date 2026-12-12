@@ -63,7 +63,7 @@ typedef struct {
     uint8_t filt_world, filt[4], org[4];         /* the filter and the ORGANISM (v0.1.5) */
     uint8_t patch;                               /* the composed sound last chosen (v0.1.8) */
     uint8_t matrix[12];                          /* four persistent modulation lanes */
-    uint8_t matrix_logic[2];                     /* HOME logic profile and input inversion mask */
+    uint8_t matrix_logic[6];                     /* HOME logic profile, inversion flags and four input selections */
 } settings_t;
 
 static void character_load(uint32_t ch)          /* its levels (the knobs then change them) */
@@ -145,9 +145,10 @@ static void settings_boot(void)          /* power-on, before the audio */
         if (n >= (int)__builtin_offsetof(settings_t, matrix) + 12)
             for (j = 0; j < 12u; j++)
                 sys.matrix[j] = s.matrix[j] & 127u;
-        if (n >= (int)__builtin_offsetof(settings_t, matrix_logic) + 2) {
+        if (n >= (int)__builtin_offsetof(settings_t, matrix_logic) + 6) {
             sys.matrix_logic[0] = s.matrix_logic[0] % 46u;
             sys.matrix_logic[1] = s.matrix_logic[1] & 31u;
+            for (j = 0; j < 4u; j++) sys.matrix_logic[2u + j] = s.matrix_logic[2u + j] & 7u;
         }
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
             sys.filt_world = (uint8_t)(s.filt_world % NFW);
@@ -192,6 +193,7 @@ static int settings_save(void)           /* 0 = saved */
             s.matrix[j] = sys.matrix[j];
         s.matrix_logic[0] = sys.matrix_logic[0] % 46u;
         s.matrix_logic[1] = sys.matrix_logic[1] & 31u;
+        for (j = 0; j < 4u; j++) s.matrix_logic[2u + j] = sys.matrix_logic[2u + j] & 7u;
     }
     return st_save(OBJ_SETTINGS, &s, sizeof s);
 }
@@ -548,9 +550,11 @@ static void ui_input(void)
                 matrix_input = (uint8_t)(((int32_t)matrix_input + d + 16) % 4);
             if ((d = ui_enc(EN_K1)) != 0)
                 sys.matrix_logic[0] = (uint8_t)(((int32_t)sys.matrix_logic[0] + d + 46 * 8) % 46);
-            if ((d = ui_enc(EN_K2)) != 0 && (d & 1))
-                sys.matrix_logic[1] ^= (uint8_t)(1u << matrix_input);
+            if ((d = ui_enc(EN_K2)) != 0)
+                sys.matrix_logic[2u + matrix_input] = (uint8_t)(((int32_t)sys.matrix_logic[2u + matrix_input] + d + 64) % 8);
             if ((d = ui_enc(EN_K3)) != 0 && (d & 1))
+                sys.matrix_logic[1] ^= (uint8_t)(1u << matrix_input);
+            if ((d = ui_enc(EN_K4)) != 0 && (d & 1))
                 sys.matrix_logic[1] ^= 16u;
         } else {
             if ((d = ui_enc(EN_SELECT)) != 0)
@@ -562,7 +566,7 @@ static void ui_input(void)
             if ((d = ui_enc(EN_K3)) != 0)
                 sys.matrix[matrix_lane * 3u + 2u] = (uint8_t)clamp(sys.matrix[matrix_lane * 3u + 2u] + d * 2, 0, 127);
         }
-        if ((d = ui_enc(EN_K4)) != 0)
+        if (!matrix_view && (d = ui_enc(EN_K4)) != 0)
             sys.lfo[1] = (uint8_t)clamp(sys.lfo[1] + d * 2, 0, 127);
     }
     if (sys.page == PAGE_MORPHIC && !ui_matrix) { /* module pages: SELECT and their own buttons */
