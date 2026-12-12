@@ -86,7 +86,8 @@ static const char *knob_name(uint32_t m, uint32_t j)   /* the name of KNOB j + 1
 {
     j &= 3u;
     return m == MOD_OSC ? CHARACTERS[sys.character % NCHAR].kn[j] : m == MOD_FX ? FX_KNOB[sys.fx_algo % NFX][j] :
-           m == MOD_FILTER ? FW_KNOB[sys.filt_world % NFW][j] : MOD_KNOB[m % NMOD][j];
+           m == MOD_FILTER ? FW_KNOB[sys.filt_world % NFW][j] :
+           m == MOD_ARP && sys.seq[0] >= 8u && j == 3u ? "LOGIC" : MOD_KNOB[m % NMOD][j];
 }
 static volatile uint8_t *mod_knobs(uint32_t m)
 {
