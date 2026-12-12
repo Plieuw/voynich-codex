@@ -639,6 +639,15 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         }
         c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i);   /* (ORGANISM's
                                                   * feedback in the frequency) */
+        /* The wavefolder is the first post-oscillator stage: it follows the oscillator's
+           continuous phase and note frequency before any Serge cross-multiplication
+           or filter feedback can alter the spectrum. */
+        if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
+            int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
+            f = clamp(f, -32767, 32767);
+            v->fold_fb = f;
+            c += (f - c) * blk.fold_mix >> 15;
+        }
         /* Serge cross-multiplication is shared, but its second signal is chosen
            from each model's own dynamics: a phase partner for dual-oscillator
            models, the sub/root orbit for recursive models, and resonator memory
@@ -688,12 +697,6 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
             c += (serge - c) * mix >> 15;
         }
         xmod_capture(v, i, c);                 /* every folio can feed the next CROSS-MOD voice */
-        if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
-            int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
-            f = clamp(f, -32767, 32767);
-            v->fold_fb = f;
-            c += (f - c) * blk.fold_mix >> 15;
-        }
         c = filter_voice(v, &fi, c, &v->fl[13]);  /* the filter (and the ORGANISM round it) */
         gt = 32767;
         bph += blk.beat_inc;
