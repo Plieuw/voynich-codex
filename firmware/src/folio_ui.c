@@ -1487,7 +1487,7 @@ static void folio_matrix(uint32_t t)
     cv_text(nx[5] - text_w(&AF_S, node[5]) / 2, ny[5] + 21, &AF_S, node[5], T_TEXT);
     /* Four independent modulation strands; destinations span the whole signal chain. */
     for (lane = 0; lane < 4u; lane++) {
-        uint32_t base = lane * 3u, src = sys.matrix[base] & 7u, dst = sys.matrix[base + 1u] % 13u;
+        uint32_t base = lane * 3u, src = sys.matrix[base] % 10u, dst = sys.matrix[base + 1u] % 13u;
         int32_t depth = (int32_t)sys.matrix[base + 2u] - 64;
         int32_t sx = 12, dx = dst <= 2u ? 20 : dst <= 4u ? 62 : dst == 5u ? 104 :
                      dst <= 8u ? 146 : dst <= 11u ? 188 : 226;
@@ -1503,7 +1503,7 @@ static void folio_matrix(uint32_t t)
     {
         char label[32], value[32], amount[12], master[12];
         uint32_t base = (uint32_t)matrix_lane * 3u;
-        str_cpy(label, MATRIX_SRC_NAME[sys.matrix[base] & 7u], sizeof label);
+        str_cpy(label, MATRIX_SRC_NAME[sys.matrix[base] % 10u], sizeof label);
         str_cpy(value, MATRIX_DST_NAME[sys.matrix[base + 1u] % 13u], sizeof value);
         fmt_int(amount, (int32_t)sys.matrix[base + 2u] - 64);
         fmt_int(master, sys.lfo[1] & 127u);
