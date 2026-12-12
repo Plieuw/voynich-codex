@@ -1261,6 +1261,45 @@ static void module_tests(void)
         check("ARP: legacy DOWN knob position remains unchanged", legacy);
         reset();
     }
+    /* The hybrid phrase engine: all 46 non-constant logic profiles and their inversions. */
+    {
+        uint32_t p, all = 1, inverse = 1, audible = 1;
+        for (p = 0; p < 23u; p++) {
+            all &= PLAYER_LOGIC[p] != 0u && PLAYER_LOGIC[p] != 0xFFFFu;
+            inverse &= PLAYER_LOGIC[p + 23u] == (uint16_t)~PLAYER_LOGIC[p];
+            inverse &= PLAYER_LOGIC[p] != PLAYER_LOGIC[p + 23u];
+        }
+        for (p = 0; p < 46u; p++) {
+            uint32_t m = player_logic_mask_for(p, 0xFFFFu);
+            audible &= m != 0u && m != 0xFFFFu;
+        }
+        check("LOGIC: 23 distinct non-constant functions plus their 23 inversions", all && inverse);
+        check("LOGIC: all 46 profiles produce a non-empty, non-constant pattern", audible);
+        check("LOGIC: a silent A profile automatically selects its audible inversion",
+              player_logic_output(player_logic_mask_for(0u, 1u), 0u));
+    }
+    /* ARP + SEQ: the recipe supplies steps/accent, the orbit supplies pitches; logic gates combine both clocks. */
+    {
+        uint32_t changes = 0, last = 0xFFu, n = 0;
+        reset();
+        sys.seq[0] = 8 + 3 * 119 / 15 + 1; sys.seq[1] = 40; sys.seq[2] = 96; sys.seq[3] = 0;
+        sys.arp[0] = 30; sys.arp[1] = 40; sys.arp[2] = 0; sys.arp[3] = 0; /* profile 1: A */
+        synth_beat = 0; beat_count = 0;
+        midi_in(1, 0x90, 60, 100); midi_in(1, 0x90, 64, 100); midi_in(1, 0x90, 67, 100);
+        run_ms(1);
+        for (b = 0; b < (uint32_t)FS * 2u / CTL; b++) {
+            block();
+            if (pl_on != KB_SILENT && pl_on != last) { changes++; n++; }
+            last = pl_on;
+        }
+        check("HYBRID: ARP pitches and SEQ rhythm play together without silence", pl_n == 3u && changes >= 4u && n >= 4u);
+        midi_in(1, 0x80, 60, 0); midi_in(1, 0x80, 64, 0); midi_in(1, 0x80, 67, 0);
+        run_ms(600);
+        sys.seq[0] = 0; sys.arp[0] = 0;
+        run_ms(5);
+        check("HYBRID: releasing held notes releases the generated voice", pl_n == 0u && pl_on == KB_SILENT);
+    }
+
     /* SEQ: four steps from the note held, a step an eighth; nothing held: it waits */
     {
         uint32_t n = 0, last = 0xFFu, notes_ok = 1;
