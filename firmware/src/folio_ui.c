@@ -1498,16 +1498,18 @@ static void folio_matrix(uint32_t t)
                    (3 + (depth < 0 ? -depth : depth) / 12) << 4, 8, lane == matrix_lane ? T_THEME : T_TINT);
     }
     {
-        char label[32], value[32];
+        char label[32], value[32], amount[12], master[12];
         uint32_t base = (uint32_t)matrix_lane * 3u;
         str_cpy(label, MATRIX_SRC_NAME[sys.matrix[base] & 3u], sizeof label);
         str_cpy(value, MATRIX_DST_NAME[sys.matrix[base + 1u] % 13u], sizeof value);
+        fmt_int(amount, (int32_t)sys.matrix[base + 2u] - 64);
+        fmt_int(master, sys.lfo[1] & 127u);
         cv_text(8, 190, &AF_M, label, T_THEME);
         cv_text(8, 208, &AF_M, value, T_TEXT);
-        cv_text_r(232, 190, &AF_S, "DEPTH", T_MID, T_BG);
-        cv_text_r(232, 208, &AF_S, "LFO MASTER", T_MID, T_BG);
+        cv_text_r(232, 190, &AF_S, amount, T_MID, T_BG);
+        cv_text_r(232, 208, &AF_S, master, T_MID, T_BG);
     }
-    cv_text(8, 230, &AF_S, "SELECT: LANE   K1 SOURCE  K2 DEST  K3 AMOUNT  K4 LFO", T_DIM);
+    cv_text(8, 230, &AF_S, "SELECT LANE | K1 SRC K2 DST K3 AMT K4 DEPTH", T_DIM);
     (void)t;
 }
 
