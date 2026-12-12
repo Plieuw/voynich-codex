@@ -1283,6 +1283,25 @@ static void module_tests(void)
             for (p = 0; p < 46u; p++) audible &= (player_logic_mask_for(p, seen) & seen) != 0u;
         }
         check("LOGIC: every profile has at least one hit in the actual recipe/clock pattern", audible);
+        {
+            uint8_t saved[6];
+            uint32_t base_state, selected_state, inverted_state, q;
+            for (q = 0; q < 6u; q++) saved[q] = sys.matrix_logic[q];
+            sys.seq[2] = 96u;
+            seq_int[0] = 0;
+            seq_acc[0] = 0;
+            sys.matrix_logic[1] = 0;
+            sys.matrix_logic[2] = 0; sys.matrix_logic[3] = 1;
+            sys.matrix_logic[4] = 2; sys.matrix_logic[5] = 3;
+            base_state = player_logic_state(0u, 4u, 4u, 4u, 0u, 0);
+            sys.matrix_logic[2] = 3u; /* A takes PHRASE instead of SEQ HIT */
+            selected_state = player_logic_state(0u, 4u, 4u, 4u, 0u, 0);
+            sys.matrix_logic[1] = 1u; /* invert A */
+            inverted_state = player_logic_state(0u, 4u, 4u, 4u, 0u, 0);
+            check("LOGIC: each truth-table input can select a different source", (base_state & 1u) && !(selected_state & 1u));
+            check("LOGIC: each selected input has independent inversion", (inverted_state & 1u) && !(selected_state & 1u));
+            for (q = 0; q < 6u; q++) sys.matrix_logic[q] = saved[q];
+        }
     }
     /* ARP + SEQ: the recipe supplies steps/accent, the orbit supplies pitches; logic gates combine both clocks. */
     {
