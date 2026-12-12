@@ -1708,6 +1708,28 @@ static void fx_tests(void)
         check("FX: a switch fades out, clears, fades in (it takes its time, no spike)", fx.algo == FX_METAL && jump < 20000);
         midi_in(1, 0xB0, 123, 0);
     }
+    /* FX ORGANIC's cubic drive: divided-difference ADAA stays bounded,
+       is odd-symmetric, and converges to the original curve for a steady input. */
+    {
+        int32_t h = 0, prev = 0;
+        uint32_t i;
+        int bounded = 1, odd = 1, steady = 1;
+        for (i = 0; i <= 4096u; i++) {
+            int32_t x = (int32_t)i * 48 - 98304;
+            int32_t y = fx_soft_adaa(x, &h);
+            int32_t yn = fx_soft_adaa(-x, &prev);
+            if (y < -98301 || y > 98301 || yn < -98301 || yn > 98301)
+                bounded = 0;
+            if (y != -yn && (y + yn < -4 || y + yn > 4))
+                odd = 0;
+        }
+        h = prev = 0;
+        (void)fx_soft_adaa(24000, &h);
+        steady = fx_soft_adaa(24000, &h) == fx_soft(24000);
+        check("FX ORGANIC ADAA: bounded output over full drive sweep", bounded);
+        check("FX ORGANIC ADAA: odd symmetry across positive/negative drive", odd);
+        check("FX ORGANIC ADAA: steady-state equals original soft curve", steady);
+    }
     sys.fx_algo = keep[0];
     for (k = 0; k < 4u; k++)
         sys.fx[k] = keep[1 + k];
