@@ -220,7 +220,10 @@ def build_app():
     if size:
         subprocess.run([sys.executable, SRC / "tools" / "size_fns.py", OUT / "felucca.ll", OUT / "felucca_size.ll"],
                        check=True)
-        tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], "-c",
+        # FELUCCA_AUDIO_RAM=1 (an experiment): code in SRAM (0x01C0....) and in the flash (0x0200....) lie ~4 MB apart,
+        # past a direct call's reach; M-VAVE's SDK builds with -pi32v2-large-program for the same layout
+        big = ["-mllvm", "-pi32v2-large-program=true"] if os.environ.get("FELUCCA_AUDIO_RAM") == "1" else []
+        tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], *big, "-c",
            OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
     elf = OUT / "felucca.elf"
     tc("pi32v2/bin/ld", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
