@@ -225,7 +225,7 @@ static struct {
                                                   * samples), the sustain level (of ENV_ONE) */
     int32_t vca_curve, vca_velo;                 /* VCA: the curve, -64 (log) .. 0 (linear) .. 63 (exp); velocity 0..127 */
     int32_t lfo_val[4];                          /* LFO: four coupled phases, Q15 */
-    int32_t mod_src[8];                          /* matrix sources: LFO A-D, velocity, pitch, beat, S&H */
+    int32_t mod_src[10];                          /* matrix sources: LFO A-D, velocity, pitch, beat, S&H */
     uint32_t fold_type;                          /* FOLD: the type (FOLD_*, 0: none), drive Q8, bias, mix Q15 */
     int32_t fold_g, fold_bias, fold_mix;
     int16_t mod[13];                     /* Voynich Matrix: block-rate modulation, signed destination units */
