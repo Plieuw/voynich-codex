@@ -289,7 +289,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     if (fx.algo == FX_BOTAN || fx.algo == FX_ALCH)
         grain_every = fx.algo == FX_BOTAN ? 600u + (uint32_t)(32767 - P0) / 8u : 1500u;
     if (fx.algo == FX_SERGE_ECHO) {
-        uint32_t d = 96u + (uint32_t)(((int64_t)((P0 * P0) >> 15) * P0 * 16000u) >> 30);
+        uint32_t tail = P0 > 16384 ? (uint32_t)(((int64_t)(P0 - 16384) * (P0 - 16384) * 147000u) >> 30) : 0u;
+        uint32_t d = 96u + (uint32_t)(P0 * 2000 >> 15) + tail;
         echo_d[0] = d < fx.a.len - 2u ? d : fx.a.len - 3u;
         d = echo_d[0] + (echo_d[0] >> 2) + 1u;
         echo_d[1] = d < fx.b.len - 2u ? d : fx.b.len - 3u;
