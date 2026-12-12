@@ -270,8 +270,10 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             fx.vis[k] -= fx.vis[k] >> 3;
         return;
     }
-    P0 = fx.p[0]; P1 = fx.p[1]; P2 = fx.p[2];
-    mix = (int32_t)((int64_t)fx.p[3] * fx.fade >> 15);
+    P0 = clamp(fx.p[0] + blk.mod[9] * 258, 0, 32767);
+    P1 = clamp(fx.p[1] + blk.mod[10] * 258, 0, 32767);
+    P2 = fx.p[2];
+    mix = (int32_t)((int64_t)clamp(fx.p[3] + blk.mod[11] * 258, 0, 32767) * fx.fade >> 15);
     /* Tempo and note-derived delays are constant for this whole audio block.
        Resolve them once here, not once per sample in the effect switch. */
     if (fx.algo == FX_CONST || fx.algo == FX_FRACTAL)
