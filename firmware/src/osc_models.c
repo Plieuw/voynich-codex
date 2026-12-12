@@ -384,7 +384,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     int32_t y = 0;
     switch (blk.ch->osc) {
     case OSC_COMPLEX: {
-        int32_t a, b, d = o->q[0], m, w, fa, fb;
+        int32_t a, b, d = o->q[0], m, w, fa, fb, y0, y1;
         a = sine_at(v->pa + (uint32_t)((int64_t)v->ms[1] * d * 3));   /* B -> A: phase */
         b = sine_at(v->pb);
         fa = pf_sine(a, o->q[1] + (int32_t)((int64_t)o->q[1] * b >> 16));   /* B sets A's fold, A sets B's */
@@ -395,18 +395,40 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         v->ms[1] = fb;
         m = o->q[2] >> 8;
         w = o->q[2] & 255;
-        {
-            int32_t out[7];
-            out[0] = fa;
-            out[1] = (fa + fb) >> 1;
-            out[2] = (fa - fb) >> 1;
-            out[3] = fa * fb >> 15;
-            /* The matrix's Serge path stays on the FM-1's 32-bit sample path. */
-            out[4] = pf_serge_cross(fa, fb, o->q[1]);
-            out[5] = sine_at(v->pa + (uint32_t)fb * 0x8000u);
-            out[6] = ((fa * fb >> 15) + ((fa + fb) >> 1)) >> 1;
-            y = out[m] + ((out[m + 1 < 7 ? m + 1 : 6] - out[m]) * w >> 8);
+        /* Select only the two neighbouring matrix outputs that are audible.
+           The former seven-element matrix evaluated every branch each sample,
+           including a second sine lookup and a nested Serge multiply at all settings. */
+        switch (m) {
+        case 0:
+            y0 = fa;
+            y1 = (fa + fb) >> 1;
+            break;
+        case 1:
+            y0 = (fa + fb) >> 1;
+            y1 = (fa - fb) >> 1;
+            break;
+        case 2:
+            y0 = (fa - fb) >> 1;
+            y1 = fa * fb >> 15;
+            break;
+        case 3:
+            y0 = fa * fb >> 15;
+            y1 = pf_serge_cross(fa, fb, o->q[1]);
+            break;
+        case 4:
+            y0 = pf_serge_cross(fa, fb, o->q[1]);
+            y1 = sine_at(v->pa + (uint32_t)fb * 0x8000u);
+            break;
+        case 5:
+            y0 = sine_at(v->pa + (uint32_t)fb * 0x8000u);
+            y1 = ((fa * fb >> 15) + ((fa + fb) >> 1)) >> 1;
+            break;
+        default:
+            y0 = ((fa * fb >> 15) + ((fa + fb) >> 1)) >> 1;
+            y1 = y0;
+            break;
         }
+        y = y0 + ((y1 - y0) * w >> 8);
         break;
     }
     case OSC_PHYLLO: {
@@ -707,13 +729,29 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t ab = pf_buchla(a + (int32_t)((int64_t)b * o->q[0] >> 15), o->q[1]);
         int32_t bc = pf_serge_cross(b, c, o->q[1]);
         int32_t ca = pf_serge_cross(c, a, o->q[1]);
-        int32_t m = o->q[2] >> 8, f = o->q[2] & 255;
-        int32_t outv[4];
-        outv[0] = (ab + bc + ca) / 3;
-        outv[1] = pf_serge_cross(ab, bc, o->q[1]);
-        outv[2] = (ab - bc + ca) / 2;
-        outv[3] = pf_serge_cross(pf_serge_cross(ab, bc, o->q[1]), ca, o->q[1]);
-        y = outv[m < 3 ? m : 3] + (int32_t)((int64_t)(outv[m < 3 ? m + 1 : 3] - outv[m < 3 ? m : 3]) * f >> 8);
+        int32_t m = o->q[2] >> 8, f = o->q[2] & 255, y0, y1;
+        /* As in the complex matrix, evaluate only the selected relationship and
+           its interpolation neighbour. The nested third product is only needed
+           at the upper end of the morph. */
+        switch (m) {
+        case 0:
+            y0 = (ab + bc + ca) / 3;
+            y1 = pf_serge_cross(ab, bc, o->q[1]);
+            break;
+        case 1:
+            y0 = pf_serge_cross(ab, bc, o->q[1]);
+            y1 = (ab - bc + ca) / 2;
+            break;
+        case 2:
+            y0 = (ab - bc + ca) / 2;
+            y1 = pf_serge_cross(pf_serge_cross(ab, bc, o->q[1]), ca, o->q[1]);
+            break;
+        default:
+            y0 = pf_serge_cross(pf_serge_cross(ab, bc, o->q[1]), ca, o->q[1]);
+            y1 = y0;
+            break;
+        }
+        y = y0 + (int32_t)((int64_t)(y1 - y0) * f >> 8);
         v->pa += cinc;
         v->pb += pr_fm_step(o->u[0], a, o->q[0]);
         v->pc += pr_fm_step(o->u[1], b, o->q[0] >> 1);
