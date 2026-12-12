@@ -225,13 +225,24 @@ def build_app():
         # FELUCCA_AUDIO_RAM=1 (an experiment): code in SRAM (0x01C0....) and in the flash (0x0200....) lie ~4 MB apart,
         # past a direct call's reach; M-VAVE's SDK builds with -pi32v2-large-program for the same layout
         big = ["-mllvm", "-pi32v2-large-program=true"] if os.environ.get("FELUCCA_AUDIO_RAM") == "1" else []
+        src_ll = OUT / "felucca_size.ll"
+        if big:     # (the SRAM experiment: optimise first, as the normal build does, then move the voices' hot
+                    # functions into .c1_text, which app.ld copies to SRAM inside the PC guard's RAM window; a section
+                    # set before the optimiser stops the inlining into them)
+            tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], *big, "-S", "-emit-llvm",
+               src_ll, "-o", OUT / "felucca_opt.ll")
+            ir = (OUT / "felucca_opt.ll").read_text()
+            for fn in AUDIO_RAM_FNS:
+                ir, n = re.subn(r"^(define [^\n]*?@" + fn + r"\([^\n]*\)[^\n{]*?)( !dbg [^\n{]*)?\{$",
+                                lambda m: m.group(1).rstrip() + f' section ".c1_text.{fn}"' + (m.group(2) or "") + " {",
+                                ir, count=1, flags=re.M)
+                if not n:
+                    raise SystemExit(f"build: FELUCCA_AUDIO_RAM: {fn} not found in the optimised IR")
+            (OUT / "felucca_opt.ll").write_text(ir)
+            src_ll = OUT / "felucca_opt.ll"
         tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], *big, "-c",
-           OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
+           src_ll, "-o", OUT / "felucca.o")
     elf = OUT / "felucca.elf"
-    if os.environ.get("FELUCCA_AUDIO_RAM") == "1":   # (the SRAM experiment: the voices' hot DSP after core 1's loop,
-        # by renaming their sections into .c1_text, which app.ld copies to SRAM and the PC guard covers)
-        tc("common/bin/objcopy", *[a for f in AUDIO_RAM_FNS
-                                   for a in ("--rename-section", f".text.{f}=.c1_text.{f}")], OUT / "felucca.o")
     tc("pi32v2/bin/ld", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
        *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):
