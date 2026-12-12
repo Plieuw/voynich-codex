@@ -93,6 +93,9 @@ run "BLE-MIDI codec: timestamp wrap, running status, realtime, malformed input" 
 $CC -Ifirmware/src -o "$OUT/ble_scan_test" tests/ble_scan_test.c
 run "BLE scanner: UUID parsing, scan response, device aging and bounded list" "$OUT/ble_scan_test"
 
+$CC -Ifirmware/src -o "$OUT/ahae_test" tests/ahae_test.c
+run "AHAE: fixed-point activity estimator, quality budget and hysteresis" "$OUT/ahae_test"
+
 $CC -o "$OUT/storage_test" tests/storage_test.c
 run "flash storage (A/B, torn writes)" "$OUT/storage_test"
 
