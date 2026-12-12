@@ -65,6 +65,22 @@ toolchain in CI, `tools/chipset_probe.py`) unless it says FM-1.
   n-1 on core 1 while block n's voices render, at the cost of one block of latency (0.73 ms). That puts `fx` state
   on another core while the main loop changes presets: it needs a careful handover and a hardware test.
 
+## The SRAM experiment (FELUCCA_AUDIO_RAM=1, branch experiment/dsp-sram; not a release)
+
+- The audio path's code is about 47 KB at -Os, larger than the 32 KB I-cache. The breakdown (bytes): `synth_render`
+  19 892 (with the FX and reverb inlined), `voice_render` 9 442, `model_sample` 9 432, the audio ISR 4 754,
+  `filter_a` 1 446, `pf_fold` 792, `fdn_run` 522. So with the UI and BLE code also passing through the I-cache, every
+  block fetches code again from the SPI flash. M-VAVE's SDK puts the audio interrupt's code in SRAM for this reason.
+- The experiment puts the voices' inner loop (`voice_render`, `model_sample`, `filter_a`, `pf_fold`, `c1_voices`;
+  ~21 KB) in `.audio_text`, after the second core's waiting loop in `.c1_text` (RAMTEXT, 24 KB). That code is copied
+  with it at start (main.c) and lies inside the PC guard's RAM window (`_c1_end`), so `hal/` is unchanged. The linker
+  script and `build.py`'s `.c1_text` check change.
+- CI builds it on `experiment/**` only, as the artifact `voynich-codex-ble-SRAM-TEST`. The CHIP page says
+  "DSP IN SRAM". To compare: one FM-1 with a Transporter at hand, the same model and chord, AUDIO % and PEAK on the
+  CHIP page with v0.3.4 and with this file.
+- If it holds up on the device, next is `synth_render` (the FX and reverb) in the 8 KB above RAMTEXT or in the RAM
+  region. That means a wider PC window: a `hal/` change with its own hardware test.
+
 ## Not done, and why
 
 - **-O2 / -mcpu=r3 for the audio code.** This changes the code of the whole translation unit, the platform layer

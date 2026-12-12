@@ -192,7 +192,7 @@ def build_app():
     flags = [*CFLAGS, "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",
                  "FELUCCA_UART", "FELUCCA_BLE_STUB", "FELUCCA_BLE_HW_CHECK", "FELUCCA_BLE_RUNTIME", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K",
-                 "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_CPU2"):
+                 "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_CPU2", "FELUCCA_AUDIO_RAM"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
@@ -268,7 +268,10 @@ def check(img, syms, dis, rt):
     # RAM code runs with the flash off: no calls into XIP. The second core's waiting loop (.c1_text) calls only its
     # job, through the pointer core 0 handed it (a register: "call rN")
     sect, rt_calls, c1_calls, c1_insns, rt_insns = None, [], [], 0, 0
+    c1_loop = True
     for ln in rt.splitlines():
+        if re.match(r"^(?:[0-9a-f]+ <)?(voice_render|model_sample|filter_a|pf_fold|c1_voices)(?:>:|:)$", ln.strip()):
+            c1_loop = False
         mm = re.match(r"^Disassembly of section (\S+):", ln)
         if mm:
             sect = mm.group(1)
@@ -277,7 +280,9 @@ def check(img, syms, dis, rt):
             continue
         if sect == ".c1_text":
             c1_insns += 1
-            if re.search(r"\bcall\b", ln) and not re.search(r"\bcall\s+r\d+\b", ln):
+            # (FELUCCA_AUDIO_RAM=1: the voices' DSP follows the waiting loop in .c1_text; only the loop, the code
+            # before the first audio function, must call nothing but its job)
+            if c1_loop and re.search(r"\bcall\b", ln) and not re.search(r"\bcall\s+r\d+\b", ln):
                 c1_calls.append(ln.strip())
         else:
             rt_insns += 1

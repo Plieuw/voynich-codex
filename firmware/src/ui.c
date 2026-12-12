@@ -450,7 +450,7 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
     cv_begin(240, half ? 124 : 116, T_BG);
     if (!half) {
         cv_text(8, 4, &AF_S, "CHIP  AC791N", T_MID);
-        cv_text_r(232, 4, &AF_S, "SELECT: MEASURE", T_THEME, T_BG);
+        cv_text_r(232, 4, &AF_S, "SELECT  PRESETS", T_THEME, T_BG);
     } else
         cv_rect(0, 0, 240, 1, T_LINE);
     for (k = k0; k < k1; k++) {
@@ -478,7 +478,11 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
         fmt_int(c, (int32_t)synth_max); ui_cat(d, sizeof d, c);
         cv_text_r(232, 82, &AF_S, d, T_THEME, T_BG);
         cv_text(8, 102, &AF_S, CHARACTERS[sys.character % NCHAR].name, T_TEXT);
-        cv_text_r(232, 102, &AF_S, "PRESETS", T_DIM, T_BG);
+#if defined(FELUCCA_AUDIO_RAM) && FELUCCA_AUDIO_RAM
+        cv_text_r(232, 102, &AF_S, "DSP IN SRAM", T_THEME, T_BG);
+#else
+        cv_text_r(232, 102, &AF_S, "DSP IN FLASH", T_DIM, T_BG);
+#endif
     }
     cv_blit(0, half ? 116u : 0u);
 }
