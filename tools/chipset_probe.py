@@ -33,7 +33,8 @@ VARIANTS = {
 HOT = ["synth_render", "voice_render", "osc_sample", "model_sample", "filter_voice", "fx_block", "rev_block",
        "fdn_run", "synth_settle", "keys_block", "lfo_advance", "slope_advance", "xmod_capture", "voice_c1_job"]
 INS = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*\t(.*)$")
-FN = re.compile(r"^([0-9a-f]+) <([^>]+)>:$")
+PAR = re.compile(r"^\t\t\s*(\S.*)$")        # (the second slot of a dual-issue pair: no address of its own)
+FN = re.compile(r"^([A-Za-z_.$][\w.$]*):$")
 
 
 def run(cmd, **kw):
@@ -46,18 +47,27 @@ def disasm(obj):
     fns, cur = {}, None
     for ln in txt.splitlines():
         m = FN.match(ln.strip())
-        if m:
-            cur = m.group(2)
+        if m and not ln.startswith(" "):
+            cur = m.group(1)
             fns.setdefault(cur, [])
             continue
         m = INS.match(ln)
         if m and cur:
-            fns[cur].append(m.group(3).strip())
+            ins = m.group(3).strip()
+            pair = ins.startswith("\t") or m.group(3).startswith("\t")
+            fns[cur].append(("|| " if pair else "") + ins)
+            continue
+        m = PAR.match(ln)
+        if m and cur:
+            fns[cur].append("|| " + m.group(1).strip())
     return fns, txt
 
 
-def mnem(ins):
-    return re.split(r"[\s(]", ins.replace("{", " ").replace("[", " "), 1)[0] if ins else "?"
+def mnem(ins):                                    # an instruction's shape: registers R, numbers N, no labels/comments
+    ins = re.sub(r"<[^>]*>", "", ins.replace("|| ", "")).split("#")[0]
+    ins = re.sub(r"\br\d+\b", "R", ins)
+    ins = re.sub(r"-?\b(0x[0-9A-Fa-f]+|\d+)\b", "N", ins)
+    return re.sub(r"\s+", " ", ins).strip() or "?"
 
 
 def main():
@@ -87,7 +97,7 @@ def main():
         if name == "ours_Os":                   # (the format, for the parser)
             lines = txt.splitlines()
             at = next((k for k, l in enumerate(lines) if "voice_render" in l), 0)
-            rep.append("## objdump format sample\n```\n" + "\n".join(lines[:25] + ["..."] + lines[at:at + 40]) + "\n```")
+            pass
         results[name] = fns
     if "ours_Os" not in results:
         (OUT / "REPORT.md").write_text("\n\n".join(rep))
@@ -102,14 +112,19 @@ def main():
             hit = [k for k in results[n] if k == h or k.startswith(h + ".")]
             row.append(str(sum(len(results[n][k]) for k in hit)) if hit else "-")
         rep.append(f"| {h} | " + " | ".join(row) + " |")
+    pairs = {n: sum(1 for f in results[n].values() for i in f if i.startswith("|| ")) for n in names}
+    rep.append("dual-issue second slots (whole firmware): " + ", ".join(f"{n} {pairs[n]}" for n in names))
+    rep.append("total instructions: " + ", ".join(f"{n} {sum(len(f) for f in results[n].values())}" for n in names))
     for n in names[1:]:
         m = collections.Counter(mnem(i) for f in results[n].values() for i in f)
         new = {k: v for k, v in m.items() if k not in base_m}
         rep.append(f"## {n}: instructions not in ours ({len(new)})\n```\n" +
                    "\n".join(f"{k:16} {v}" for k, v in sorted(new.items(), key=lambda kv: -kv[1])) + "\n```")
-        regs = collections.Counter(r for f in results[n].values() for i in f for r in re.findall(r"\b([a-z]+\d*)\b", i)
-                                   if re.fullmatch(r"(mac\w*|acc\w*|v\d+|q\d+|f\d+|d\d+|fp\w*|maccl|macch|ma\w*)", r))
-        rep.append(f"registers beyond r0-r15 used in {n}: " + (", ".join(f"{k} x{v}" for k, v in regs.most_common(40))
+        regs = collections.Counter(r for f in results[n].values() for i in f
+                                   for r in re.findall(r"\b([a-z][a-z_]*\d*)\b", re.sub(r"<[^>]*>", "", i).split("#")[0])
+                                   if not re.fullmatch(r"(r\d+|sp|psr|rets|reti|if|goto|call|rti|csync|b|h|d|u|s|"
+                                                       r"rep|nop|jump|return|r\d+_r\d+)", r))
+        rep.append(f"other words in operands in {n} (registers, modifiers): " + (", ".join(f"{k} x{v}" for k, v in regs.most_common(40))
                                                                or "none found"))
         for h in ("voice_render", "osc_sample", "filter_voice", "fdn_run"):
             hit = [k for k in results[n] if k == h or k.startswith(h + ".")]
@@ -117,9 +132,15 @@ def main():
                 seg = results[n][hit[0]][:400]
                 (OUT / f"{n}__{h}.s").write_text("\n".join(seg))
     allm = collections.Counter(mnem(i) for f in results["ours_Os"].values() for i in f)
-    rep.append("## ours: mnemonics\n```\n" + "\n".join(f"{k:16} {v}" for k, v in allm.most_common(80)) + "\n```")
+    rep.append("## ours: instruction shapes\n```\n" + "\n".join(f"{v:7} {k}" for k, v in allm.most_common(120)) + "\n```")
+    vr = [k for k in results.get("O2_r3_simd_fp_rep", {}) if k.startswith("voice_render")]
+    if vr:
+        rep.append("## voice_render, M-VAVE flags, first 160\n```\n" + "\n".join(results["O2_r3_simd_fp_rep"][vr[0]][:160]) + "\n```")
+    vr = [k for k in results["ours_Os"] if k.startswith("voice_render")]
+    if vr:
+        rep.append("## voice_render, ours, first 160\n```\n" + "\n".join(results["ours_Os"][vr[0]][:160]) + "\n```")
     (OUT / "REPORT.md").write_text("\n\n".join(rep))
-    print((OUT / "REPORT.md").read_text()[:20000])
+    print((OUT / "REPORT.md").read_text()[:60000])
 
 
 if __name__ == "__main__":
