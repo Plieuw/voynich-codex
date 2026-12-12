@@ -27,20 +27,20 @@
 #define FXN 81920u                               /* the shared memory: 160 KiB of int16 (0.93 s a side at most) */
 static int16_t fxbuf[FXN] FX_POOL;
 
-enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, NFX };
+enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, FX_SERGE_CLOUD, NFX };
 enum { W_NONE, W_TIME, W_PITCH, W_SPACE, W_MATTER, W_MUTATION, W_TEXTURE, W_RHYTHM };
 static const char *const FX_NAME[NFX] = {"FX OFF", "MOVING CONSTELLATION", "CELESTIAL VOICE", "FRACTAL CHOIR",
                                          "INFINITE GARDEN", "LIQUID METAL", "BOTANICAL ECHO", "TIME ALCHEMIST",
-                                         "ORGANIC SPACE", "FRACTAL ECHO"};
+                                         "ORGANIC SPACE", "FRACTAL ECHO", "SERGE RESONANT CLOUD"};
 static const uint8_t FX_WORLD[NFX] = {W_NONE, W_TIME, W_PITCH, W_SPACE, W_SPACE, W_MATTER, W_MUTATION, W_MUTATION,
-                                      W_TEXTURE, W_RHYTHM};
-static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512};   /* (the wet levelled with
+                                      W_TEXTURE, W_RHYTHM, W_MATTER};
+static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 205};   /* (the wet levelled with
                                                   * the dry, measured: tests/liminal_test.c fx_tests; Q8) */
 static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while one turns) */
     {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"INTERVAL", "ORBIT", "DELAY", "MIX"},
     {"SIZE", "PITCH", "DECAY", "MIX"}, {"SIZE", "SHIMMER", "FREEZE", "MIX"}, {"TUNE", "DECAY", "TONE", "MIX"},
     {"DENSITY", "GRAIN", "ECHO", "MIX"}, {"REVERSE", "PITCH", "FREEZE", "MIX"}, {"VOWEL", "SIZE", "DRIVE", "MIX"},
-    {"TIME", "FEEDBACK", "STARS", "MIX"}};
+    {"TIME", "FEEDBACK", "STARS", "MIX"}, {"INTERVAL", "DAMP", "RETURN", "MIX"}};
 static const char *const FX_WORLD_NAME[8] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM"};
 
 typedef struct { uint32_t base, len, w; } fxline_t;
@@ -172,7 +172,7 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
     uint32_t k;
     fx.a.base = 0; fx.a.len = 40000u;
     fx.b.base = 40000u; fx.b.len = 40000u;
-    if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC) {   /* (FDN in the main's place) */
+    if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC || algo == FX_SERGE_CLOUD) {   /* (FDN in the main's place) */
         for (k = 0; k < 4u; k++) {
             fx.fdn.ln[k].base = k * 6000u;
             fx.fdn.ln[k].len = 6000u;
@@ -238,6 +238,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     uint32_t i, k, tempo_step = 0, metal_d[3] = {0, 0, 0}, grain_every = 0;
     int32_t P0, P1, P2, mix, e[8] = {0};
     int32_t metal_g = 0, metal_damp = 0, metal_cutoff = 0;
+    uint32_t cloud_d[3] = {0, 0, 0};
+    int32_t cloud_g = 0, cloud_damp = 0, cloud_fold = 0, cloud_size = 0;
     if ((uint8_t)(sys.fx_algo % NFX) != fx.next)
         fx.next = (uint8_t)(sys.fx_algo % NFX);
     if (fx.next != fx.algo) {                    /* a new hybrid: the wet away first (~23 ms) */
@@ -285,6 +287,17 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     }
     if (fx.algo == FX_BOTAN || fx.algo == FX_ALCH)
         grain_every = fx.algo == FX_BOTAN ? 600u + (uint32_t)(32767 - P0) / 8u : 1500u;
+    if (fx.algo == FX_SERGE_CLOUD) {
+        cloud_g = 9000 + (P2 >> 1);
+        cloud_damp = 5000 + (P1 * 19000 >> 15);
+        cloud_fold = 256 + (P2 >> 6);
+        cloud_size = 56 + (P0 >> 8);
+        for (k = 0; k < 3u; k++) {
+            uint32_t d = 180u + (uint32_t)(P0 >> 7) + k * (110u + (uint32_t)(P1 >> 7));
+            if (d + 2u >= fx.rs[k].len) d = fx.rs[k].len - 3u;
+            cloud_d[k] = d << 8;
+        }
+    }
     for (i = 0; i < n; i++) {
         int32_t xl = l[i] >> 1, xr = r[i] >> 1, x = (xl + xr) >> 1, wl = 0, wr = 0;
         switch (fx.algo) {
@@ -354,6 +367,27 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 e[k] += y < 0 ? -y : y;
             }
             e[4] += sh < 0 ? -sh : sh;
+            break;
+        }
+        case FX_SERGE_CLOUD: {             /* MATTER: three tuned feedback combs, Serge cross-product and a small FDN */
+            int32_t resonant = 0, delayed, cross, ol, or_;
+            ln_put(&fx.sl, x);
+            for (k = 0; k < 3u; k++) {
+                int32_t y = ln_getq(&fx.rs[k], cloud_d[k]);
+                fx.rz[k] += (int32_t)((int64_t)(y - fx.rz[k]) * cloud_damp >> 15);
+                ln_put(&fx.rs[k], clamp((x >> 2) + (int32_t)((int64_t)fx.rz[k] * cloud_g >> 15),
+                                        -65534, 65534));
+                resonant += y;
+                e[k] += y < 0 ? -y : y;
+            }
+            delayed = ln_get(&fx.sl, 320u + (uint32_t)(P0 >> 6));
+            cross = pf_serge_cross(resonant / 3, delayed, cloud_fold);
+            fdn_run(&fx.fdn, cross >> 1, cross >> 1, cloud_size, 19000 + (P2 >> 2),
+                    19000 + (P1 >> 1), fx.mod, &ol, &or_, 0);
+            wl = (resonant >> 1) + ol + (cross >> 2);
+            wr = (resonant >> 1) + or_ - (cross >> 2);
+            e[3] += cross < 0 ? -cross : cross;
+            e[4] += ol < 0 ? -ol : ol;
             break;
         }
         case FX_METAL: {                         /* MATTER: three combs on the note and its fifth and octave, a
