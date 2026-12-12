@@ -489,6 +489,10 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
     }
     case OSC_ASTRA: {
         uint32_t was = v->clk;
+        int32_t old_out = o->sub
+            ? v->level + (v->ms[16] * 16000 - v->level / 2) * o->sub / 32767
+            : v->level;
+        uint8_t tick = 0;
         v->clk += v->rate;
         if (v->clk < was) {                      /* a tick: the divider counts, the next interval is drawn */
             uint32_t r = lcg(&v->rnd);
@@ -497,15 +501,35 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
                 v->cnt = 0;
                 v->ms[16] = v->ms[16] > 0 ? -1 : 1;   /* (SUB: the last stage's square, an octave down) */
             }
-            v->level = (int32_t)(r & 0xFFFFu) < o->prand ? (int32_t)(lcg(&v->rnd) >> 16) - 32768   /* a random step */
+            v->level = (int32_t)(r & 0xFFFFu) < o->prand ? (int32_t)(lcg(&v->rnd) >> 16) - 32768
                                                           : -32767 + (int32_t)(v->cnt * o->step);
             v->rate = o->base + (uint32_t)(((int64_t)o->base * o->jit >> 15) * rn >> 14);
             if (v->rate > 0x7FFFFFFFu)
                 v->rate = 0x7FFFFFFFu;
+            tick = 1;
         }
-        if (o->sub)
-            return clamp(v->level + (v->ms[16] * 16000 - v->level / 2) * o->sub / 32767, -32767, 32767);
-        return clamp(v->level, -32767, 32767);
+        {
+            int32_t out = o->sub
+                ? v->level + (v->ms[16] * 16000 - v->level / 2) * o->sub / 32767
+                : v->level;
+            if (tick) {
+                v->ms[14] = out - old_out;       /* step amplitude: new minus previous held level */
+                v->ms[15] = 0;                   /* residual age in a two-sample time window */
+            }
+            if (v->ms[14]) {
+                out += pr_blep_step_q15((uint32_t)v->ms[15], 0x7FFFFFFFu, v->ms[14]);
+                {
+                    uint32_t age = (uint32_t)v->ms[15] + 0x40000000u;
+                    if (age >= 0x7FFFFFFFu) {
+                        v->ms[14] = 0;
+                        v->ms[15] = 0;
+                    } else {
+                        v->ms[15] = (int32_t)age;
+                    }
+                }
+            }
+            return clamp(out, -32767, 32767);
+        }
     }
     case OSC_ROSETTA: {                          /* the modes by sin((n+1)x) = 2 cos(x) sin(nx) - sin((n-1)x) */
         int32_t s1 = sine_at(v->cph), c2 = sine_at(v->cph + 0x40000000u), sp = 0, sn = s1, acc = 0, t;

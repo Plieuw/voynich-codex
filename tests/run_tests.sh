@@ -96,6 +96,9 @@ run "BLE scanner: UUID parsing, scan response, device aging and bounded list" "$
 $CC -Ifirmware/src -o "$OUT/ahae_test" tests/ahae_test.c
 run "AHAE: fixed-point activity estimator, quality budget and hysteresis" "$OUT/ahae_test"
 
+$CC -Ifirmware/src -o "$OUT/blep_test" tests/blep_test.c
+run "BLEP: periodic ramp/pulse edges and one-shot hard-sync residual" "$OUT/blep_test"
+
 $CC -o "$OUT/storage_test" tests/storage_test.c
 run "flash storage (A/B, torn writes)" "$OUT/storage_test"
 

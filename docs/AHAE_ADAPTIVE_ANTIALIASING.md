@@ -60,3 +60,18 @@ Q0–Q3 are abstract module profiles, not fixed oversampling factors. A BLEP osc
 ## Host test
 
 `tests/ahae_test.c` checks the fixed-point estimator, quality selection, hysteresis, and minimum-quality overrun behavior. It does not test audio spectra or hardware timing.
+
+## BLEP coverage
+
+BLEP is applied only to actual step discontinuities. The shared primitives in
+`dsp_prim.h` provide PolyBLEP ramp and variable-width pulse correction plus a
+causal two-sample residual for a one-off reset. The ASTRA sample-and-hold
+staircase and BALNEA hard-sync reset use that residual. Smooth sine/FM/PM
+models, modal oscillators, filters, and delay-based effects do not receive
+blanket BLEP processing. Their nonlinear stages are candidates for ADAA or
+selective oversampling, while delay/grain/pitch-shift paths use interpolation
+and crossfaded windows.
+
+The one-off residual is intentionally a small causal approximation, not a
+full MinBLEP. Its spectral benefit and CPU cost still require FFT and FM-1
+measurement before release.

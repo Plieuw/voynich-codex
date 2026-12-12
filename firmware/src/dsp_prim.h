@@ -15,23 +15,60 @@ static inline int32_t pr_tri(uint32_t ph)        /* a triangle, its peak at a qu
     int32_t y = t < 16384 ? t * 2 : t < 49152 ? 32767 - (t - 16384) * 2 : (t - 65536) * 2;
     return clamp(y, -32767, 32767);
 }
-static inline int32_t pr_saw(uint32_t ph, uint32_t inc)   /* a saw, its jump smoothed (polyBLEP) */
+/* Q15 PolyBLEP residual for a periodic discontinuity. t and dt are phase fractions
+ * in Q15 turns; dt must be the phase advance per sample. */
+static inline int32_t pr_polyblep_q15(uint32_t t, uint32_t dt)
 {
-    int32_t t = (int32_t)(ph >> 17), dt = (int32_t)(inc >> 17), y = t * 2 - 32767;   /* (t 0..32767) */
-    if (dt < 1)
-        dt = 1;
-    if (t < dt) {                                /* just after the jump */
-        int32_t x = t * 32767 / dt;              /* 0 .. 1 */
-        y -= x + x - (x * x >> 15) - 32767;
-    } else if (t > 32767 - dt) {                 /* just before it */
-        int32_t x = (t - 32767) * 32767 / dt;    /* -1 .. 0 */
-        y -= (x * x >> 15) + x + x + 32767;
+    int32_t x;
+    if (!dt) dt = 1;
+    if (t < dt) {
+        x = (int32_t)(t * 32767u / dt);
+        return (x + x) - ((x * x) >> 15) - 32767;
     }
+    if (t > 32767u - dt) {
+        x = (int32_t)(((int32_t)t - 32767) * 32767 / (int32_t)dt);
+        return ((x * x) >> 15) + x + x + 32767;
+    }
+    return 0;
+}
+
+/* Causal BLEP residual for a one-off phase reset. Unlike periodic PolyBLEP,
+ * this only covers the post-event side; width is deliberately two samples. */
+static inline int32_t pr_blep_step_q15(uint32_t age, uint32_t width, int32_t delta)
+{
+    uint32_t t = age >> 17, dt = width >> 17, x;
+    int32_t shape;
+    if (!dt || t >= dt || !delta)
+        return 0;
+    x = t * 32767u / dt;
+    shape = (int32_t)(x + x) - (int32_t)((x * x) >> 15) - 32767;
+    return (int32_t)(((int64_t)delta * shape) >> 16);
+}
+
+/* Band-limited ramp and variable-width pulse. Pulse width is Q15: 16384 is 50%. */
+static inline int32_t pr_saw(uint32_t ph, uint32_t inc)
+{
+    uint32_t t = ph >> 17, dt = inc >> 17;
+    int32_t y = (int32_t)(t * 2u) - 32767;
+    y -= pr_polyblep_q15(t, dt);
     return clamp(y, -32767, 32767);
 }
-static inline int32_t pr_sq(uint32_t ph, uint32_t inc)    /* a square: two saws half a turn apart */
+static inline int32_t pr_pulse(uint32_t ph, uint32_t inc, uint16_t width)
 {
-    return clamp((pr_saw(ph, inc) - pr_saw(ph + 0x80000000u, inc)) >> 1, -32767, 32767);
+    uint32_t t = ph >> 17, dt = inc >> 17;
+    uint32_t edge;
+    int32_t y;
+    if (width < 1u) width = 1u;
+    if (width > 32766u) width = 32766u;
+    edge = (t - (uint32_t)width) & 32767u;
+    y = t < width ? 32767 : -32767;
+    y += pr_polyblep_q15(t, dt);
+    y -= pr_polyblep_q15(edge, dt);
+    return clamp(y, -32767, 32767);
+}
+static inline int32_t pr_sq(uint32_t ph, uint32_t inc)
+{
+    return pr_pulse(ph, inc, 16384u);
 }
 static inline int32_t pr_sat(int32_t x)          /* soft clip: x - 4/27 x^3 for |x| up to 1.5 (49151) */
 {
