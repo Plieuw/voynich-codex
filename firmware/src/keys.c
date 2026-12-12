@@ -153,41 +153,154 @@ static int32_t arp_note(uint32_t i)              /* the ARP's i-th note, -1: non
     }
     return clamp((int32_t)s[x % n] + 12 * (int32_t)(x / n), 0, 127);
 }
+/* 46 useful four-input logic profiles: 23 distinct truth tables and their inversions.
+ * Inputs: A=sequencer hit, B=arpeggiator clock, C=accent, D=alternate phrase bar.
+ * The constant-zero function is deliberately absent. If a selected function is silent for the
+ * actual repeating input pattern, its inverse is selected instead. */
+static const uint16_t PLAYER_LOGIC[46] = {
+    0xAAAAu, 0xCCCCu, 0xF0F0u, 0xFF00u, 0x8888u, 0xEEEEu, 0x6666u, 0x2222u,
+    0x4444u, 0xF8F8u, 0xE0E0u, 0xF6F6u, 0x7878u, 0xA8A8u, 0xEAEAu, 0x6060u,
+    0x9696u, 0xF888u, 0xEEE0u, 0x6996u, 0xFE00u, 0x8080u, 0xFFFEu,
+    0x5555u, 0x3333u, 0x0F0Fu, 0x00FFu, 0x7777u, 0x1111u, 0x9999u, 0xDDDDu,
+    0xBBBBu, 0x0707u, 0x1F1Fu, 0x0909u, 0x8787u, 0x5757u, 0x1515u, 0x9F9Fu,
+    0x6969u, 0x0777u, 0x111Fu, 0x9669u, 0x01FFu, 0x7F7Fu, 0x0001u
+};
+static uint16_t pl_logic_mask;
+static uint32_t pl_logic_bar = 0xFFFFFFFFu, pl_logic_profile = 0xFFFFFFFFu;
+static uint32_t player_gcd(uint32_t a, uint32_t b)
+{
+    while (b) { uint32_t t = a % b; a = b; b = t; }
+    return a ? a : 1u;
+}
+static uint32_t player_logic_state(uint32_t p, uint32_t len, uint32_t seq_steps,
+                                   uint32_t arp_steps, uint32_t form, uint32_t *idx_out)
+{
+    uint32_t master = seq_steps > arp_steps ? seq_steps : arp_steps;
+    uint32_t seq_tick = ((p * seq_steps) % master) < seq_steps;
+    uint32_t arp_tick = ((p * arp_steps) % master) < arp_steps;
+    uint32_t seq_pos = p * seq_steps / master;
+    uint32_t k = seq_pos % len, bar = seq_pos / len, idx = k;
+    uint32_t hits = 1u + (sys.seq[2] & 127u) * (len - 1u) / 127u;
+    uint32_t euclid = form == 2u ? ((k * hits) % len < hits) : 1u;
+    if (form == 1u && (bar & 1u)) idx = len - 1u - k;
+    else if (form == 2u) idx = (k * 5u) % len;
+    else if (form == 3u) idx = (k * 5u + bar) % len;
+    if (idx_out) *idx_out = idx;
+    return (seq_tick && euclid && seq_int[idx] != -128 ? 1u : 0u) |
+           (arp_tick ? 2u : 0u) |
+           (seq_acc[idx] < (sys.seq[2] & 127u) ? 4u : 0u) |
+           ((bar & 1u) ? 8u : 0u);
+}
+static uint32_t player_logic_period(uint32_t len, uint32_t seq_steps, uint32_t arp_steps)
+{
+    uint32_t master = seq_steps > arp_steps ? seq_steps : arp_steps;
+    uint32_t seq_period = len * master / player_gcd(master, seq_steps);
+    uint32_t arp_period = master / player_gcd(master, arp_steps);
+    return seq_period / player_gcd(seq_period, arp_period) * arp_period;
+}
+static uint32_t player_logic_mask_for(uint32_t profile, uint32_t seen)
+{
+    uint16_t mask = PLAYER_LOGIC[profile % 46u];
+    if (!(mask & seen))
+        mask = (uint16_t)~mask;                 /* no silent profile: use its distinct inversion */
+    return mask;
+}
+static uint32_t player_logic_output(uint32_t mask, uint32_t state)
+{
+    return (mask >> (state & 15u)) & 1u;
+}
+static uint32_t player_logic_seen(uint32_t len, uint32_t seq_steps, uint32_t arp_steps, uint32_t form)
+{
+    uint32_t p, period = player_logic_period(len, seq_steps, arp_steps), seen = 0;
+    for (p = 0; p < period; p++)
+        seen |= 1u << player_logic_state(p, len, seq_steps, arp_steps, form, 0);
+    return seen;
+}
+
 static void player_block(void)
 {
-    uint32_t seq = sys.seq[0] >= 8u, rate, steps, pos, frac, gate;
+    uint32_t seq = sys.seq[0] >= 8u, arp = sys.arp[0] != 0u, combo = seq && arp;
+    uint32_t seq_steps = RHYTHM_STEPS[(sys.seq[1] & 127u) * 6u / 128u];
+    uint32_t arp_steps = RHYTHM_STEPS[(sys.arp[1] & 127u) * 6u / 128u];
+    uint32_t rate = combo ? (sys.seq[1] > sys.arp[1] ? sys.seq[1] : sys.arp[1]) :
+                    seq ? sys.seq[1] & 127u : sys.arp[1] & 127u;
+    uint32_t steps = RHYTHM_STEPS[(rate & 127u) * 6u / 128u], pos, frac, gate;
     if (!pl_active()) {
         pl_off();
         pl_n = 0;
+        pl_i = 0;
         pl_last = 0xFFFFFFFFu;
+        pl_logic_bar = 0xFFFFFFFFu;
         return;
     }
-    rate = seq ? sys.seq[1] & 127u : sys.arp[1] & 127u;
-    steps = RHYTHM_STEPS[rate * 6u / 128u];
     pos = beat_count * steps + (uint32_t)(((uint64_t)synth_beat * steps) >> 32);
-    frac = synth_beat * steps;                   /* (how far into the step, 2^32 a step) */
-    if (pos != pl_last) {                        /* a new step */
+    frac = synth_beat * steps;
+    if (pos != pl_last) {
         int32_t note = -1, vel = pl_n ? pl_vel[pl_n - 1u] : 100;
         pl_last = pos;
         pl_off();
         pl_twice = 0;
         pl_walk = pl_n ? (pl_walk % (pl_n * (1u + (sys.arp[2] & 127u) * 3u / 127u))) : 0u;
-        if (seq) {
+        if (combo && pl_n) {
+            uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u;
+            uint32_t form = (sys.seq[3] & 127u) >> 5, evolve = (sys.seq[3] & 31u) * 4u;
+            uint32_t master = seq_steps > arp_steps ? seq_steps : arp_steps;
+            uint32_t seq_pos = pos * seq_steps / master, k = seq_pos % len, bar = seq_pos / len;
+            uint32_t idx, state, profile = (sys.arp[3] & 127u) * 46u / 128u;
+            uint32_t hits = 1u + (sys.seq[2] & 127u) * (len - 1u) / 127u;
+            uint32_t seq_tick = ((pos * seq_steps) % master) < seq_steps;
+            uint32_t arp_tick = ((pos * arp_steps) % master) < arp_steps;
+            uint32_t euclid = form == 2u ? ((k * hits) % len < hits) : 1u;
+            if (form == 1u && (bar & 1u)) idx = len - 1u - k;
+            else if (form == 2u) idx = (k * 5u) % len;
+            else if (form == 3u) idx = (k * 5u + bar) % len;
+            else idx = k;
+            if (seq_tick && k == 0u && evolve && (lcg(&pl_rnd) >> 25) < evolve) {
+                uint32_t rr = lcg(&pl_rnd), m = (rr >> 8) % len;
+                seq_int[m] = (rr >> 20 & 15u) == 9u ? -128 : SEQ_INT[(rr >> 24) & 15u];
+                seq_acc[m] = (uint8_t)(rr >> 13 & 127u);
+            }
+            if (seq_tick && k == 0u) {
+                uint32_t seen = player_logic_seen(len, seq_steps, arp_steps, form);
+                pl_logic_mask = (uint16_t)player_logic_mask_for(profile, seen);
+                pl_logic_bar = bar;
+                pl_logic_profile = profile;
+            }
+            if (pl_logic_bar != bar || pl_logic_profile != profile) {
+                uint32_t seen = player_logic_seen(len, seq_steps, arp_steps, form);
+                pl_logic_mask = (uint16_t)player_logic_mask_for(profile, seen);
+                pl_logic_bar = bar;
+                pl_logic_profile = profile;
+            }
+            state = (seq_tick && euclid && seq_int[idx] != -128 ? 1u : 0u) |
+                    (arp_tick ? 2u : 0u) |
+                    (seq_acc[idx] < (sys.seq[2] & 127u) ? 4u : 0u) |
+                    ((bar & 1u) ? 8u : 0u);
+            if (player_logic_output(pl_logic_mask, state)) {
+                int32_t base = arp_note(pl_i);
+                if (base >= 0) {
+                    int32_t interval = seq_tick && euclid && seq_int[idx] != -128 ? seq_int[idx] : 0;
+                    note = clamp(base + interval, 0, 127);
+                    vel = (seq_acc[idx] < (sys.seq[2] & 127u) && seq_tick) ? 127 :
+                          (pl_n ? pl_vel[pl_n - 1u] : 100);
+                    pl_i++;
+                }
+            }
+        } else if (seq) {
             uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u;
             uint32_t form = (sys.seq[3] & 127u) >> 5, evolve = ((sys.seq[3] & 31u) * 4u);
             uint32_t bar = pos / len, k = pos % len, idx = k, hits, hit;
-            if (form == 1u && (bar & 1u)) idx = len - 1u - k;       /* MIRROR: alternate the reading direction */
-            else if (form == 2u) idx = (k * 5u) % len;              /* EUCLID: five interleaved strands */
-            else if (form == 3u) idx = (k * 5u + bar) % len;        /* GOLDEN: each bar advances the spiral */
-            if (k == 0u && evolve && (lcg(&pl_rnd) >> 25) < evolve) { /* rewrite one marginal mark per chosen bar */
+            if (form == 1u && (bar & 1u)) idx = len - 1u - k;
+            else if (form == 2u) idx = (k * 5u) % len;
+            else if (form == 3u) idx = (k * 5u + bar) % len;
+            if (k == 0u && evolve && (lcg(&pl_rnd) >> 25) < evolve) {
                 uint32_t rr = lcg(&pl_rnd), m = (rr >> 8) % len;
                 seq_int[m] = (rr >> 20 & 15u) == 9u ? -128 : SEQ_INT[(rr >> 24) & 15u];
                 seq_acc[m] = (uint8_t)(rr >> 13 & 127u);
             }
             hit = form == 2u ? ((k * (1u + (sys.seq[2] & 127u) * (len - 1u) / 127u)) % len <
                                 (1u + (sys.seq[2] & 127u) * (len - 1u) / 127u)) : 1u;
-            hits = hit && pl_n && seq_int[idx] != -128;
-            if (hits) {
+            if (hit && pl_n && seq_int[idx] != -128) {
                 int32_t interval = seq_int[idx];
                 if (form == 1u && (bar & 1u)) interval = -interval;
                 note = clamp((int32_t)pl_held[pl_n - 1u] + interval, 0, 127);
@@ -195,10 +308,8 @@ static void player_block(void)
             }
         } else {
             note = arp_note(pl_i);
-            if (pl_n)
-                pl_i++;
-            else
-                pl_i = 0;
+            if (pl_n) pl_i++;
+            else pl_i = 0;
         }
         if (note >= 0) {
             ev_note(EV_NOTE_ON, SRC_GEN, (uint32_t)note, (uint32_t)vel, 0xFFu);
@@ -206,8 +317,8 @@ static void player_block(void)
         }
         return;
     }
-    gate = seq ? 0xC0000000u : 0x20000000u + (sys.arp[3] & 127u) * (0xD0000000u / 127u);   /* (SEQ 3/4; ARP 1/8 .. 15/16) */
-    if (seq && pl_on != KB_SILENT && !pl_twice && frac >= 0x80000000u) {   /* a ratchet: the step's second hit */
+    gate = seq ? 0xC0000000u : 0x20000000u + (sys.arp[3] & 127u) * (0xD0000000u / 127u);
+    if (seq && !combo && pl_on != KB_SILENT && !pl_twice && frac >= 0x80000000u) {
         uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u, k = pos % len;
         if (seq_acc[k] < (sys.seq[2] & 127u) / 3u) {
             uint8_t n = pl_on;
@@ -220,7 +331,6 @@ static void player_block(void)
     if (pl_on != KB_SILENT && frac >= gate && (!seq || pl_twice))
         pl_off();
 }
-
 static void keyboard_block(void)                 /* the keys: a plain keyboard, the key is the note */
 {
     uint32_t cur = fm1_in.notes, chg = cur ^ kb_prev, k, tx = sys.midi_tx & 15u;
