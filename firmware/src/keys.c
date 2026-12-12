@@ -276,7 +276,7 @@ static void player_block(void)
                 pl_logic_profile = profile;
             }
             if (pl_logic_bar != bar || pl_logic_profile != profile) {
-                uint32_t seen = player_logic_seen(len, seq_steps, arp_steps, form);
+                uint32_t seen = player_logic_seen(pos, len, seq_steps, arp_steps, form);
                 pl_logic_mask = (uint16_t)player_logic_mask_for(profile, seen);
                 pl_logic_bar = bar;
                 pl_logic_profile = profile;
@@ -296,7 +296,7 @@ static void player_block(void)
         } else if (seq) {
             uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u;
             uint32_t form = (sys.seq[3] & 127u) >> 5, evolve = ((sys.seq[3] & 31u) * 4u);
-            uint32_t bar = pos / len, k = pos % len, idx = k, hits, hit;
+            uint32_t bar = pos / len, k = pos % len, idx = k, hit;
             if (form == 1u && (bar & 1u)) idx = len - 1u - k;
             else if (form == 2u) idx = (k * 5u) % len;
             else if (form == 3u) idx = (k * 5u + bar) % len;
