@@ -435,7 +435,7 @@ static void midi_in_block(void)
 static void keys_init(void)
 {
     uint32_t k;
-    sys.player_seq_mod = sys.player_arp_mod = 0;
+    sys.player_seq_mod = sys.player_arp_mod = sys.player_logic_mod = 0;
     for (k = 0; k < NKEYS; k++)
         kb_note[k] = KB_SILENT;
     kb_prev = 0;
