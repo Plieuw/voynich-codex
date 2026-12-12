@@ -128,11 +128,17 @@ static void model_clear(voice_t *v)
     v->modal_return = 0;
     v->bloom = 0;
     v->fold_x0 = v->fold_fb = 0;
-    for (k = 0; k < 3u; k++) {
+    for (k = 0; k < 3u; k++)
         v->tw[k] = 0;
-        for (j = 0; j < TUBE_LEN; j++)
-            tube_mem[v - voice][k][j] = 0;
-    }
+    /* The three 1K-sample waveguides are the only large per-voice reset.
+       Most folios never touch them, so do not clear 6 KB on every note
+       start or every change between unrelated oscillator models. When the
+       previous model was TUBE, clear its lines before that voice can reuse
+       them; synth_kill() reaches this same path. */
+    if (v->model_id == OSC_TUBE)
+        for (k = 0; k < 3u; k++)
+            for (j = 0; j < TUBE_LEN; j++)
+                tube_mem[v - voice][k][j] = 0;
 }
 /* every note on: the bloom opens, the modes and the tubes are struck */
 static void model_strike(voice_t *v)
