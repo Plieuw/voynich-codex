@@ -1489,9 +1489,11 @@ static void folio_matrix(uint32_t t)
     for (lane = 0; lane < 4u; lane++) {
         uint32_t base = lane * 3u, src = sys.matrix[base] & 3u, dst = sys.matrix[base + 1u] % 13u;
         int32_t depth = (int32_t)sys.matrix[base + 2u] - 64;
-        int32_t sx = 20 + (int32_t)src * 48, dx = 20 + (int32_t)(dst > 11u ? 5u : dst % 6u) * 41;
-        int32_t sy = 36 + (int32_t)lane * 8, dy = 158 + (int32_t)lane * 8;
+        int32_t sx = 12, dx = dst <= 2u ? 20 : dst <= 4u ? 62 : dst == 5u ? 104 :
+                     dst <= 8u ? 146 : dst <= 11u ? 188 : 226;
+        int32_t sy = 36 + (int32_t)lane * 9, dy = 158 + (int32_t)lane * 8;
         int32_t bend = (int32_t)lane * 5 + depth / 8;
+        cv_text(2, sy - 5, &AF_S, "ABCD" + src, lane == matrix_lane ? T_THEME : T_DIM);
         fu_line(sx << 4, sy << 4, ((sx + dx) / 2) << 4, (dy + bend) << 4, lane == matrix_lane ? T_ACCENT : T_DIM);
         fu_line(((sx + dx) / 2) << 4, (dy + bend) << 4, dx << 4, dy << 4, lane == matrix_lane ? T_ACCENT : T_DIM);
         fu_ellipse(dx << 4, dy << 4, (3 + (depth < 0 ? -depth : depth) / 12) << 4,
