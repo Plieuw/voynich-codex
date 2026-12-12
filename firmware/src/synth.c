@@ -224,7 +224,8 @@ static struct {
     int32_t atk_step, dec_shift, sus, rel_shift; /* ADSR: attack per sample, decay and release time constants (2^n
                                                   * samples), the sustain level (of ENV_ONE) */
     int32_t vca_curve, vca_velo;                 /* VCA: the curve, -64 (log) .. 0 (linear) .. 63 (exp); velocity 0..127 */
-    int32_t lfo_val[4];                          /* LFO: the four LFOs now, Q15 (the drawing shows them too) */
+    int32_t lfo_val[4];                          /* LFO: four coupled phases, Q15 */
+    int32_t mod_src[8];                          /* matrix sources: LFO A-D, velocity, pitch, beat, S&H */
     uint32_t fold_type;                          /* FOLD: the type (FOLD_*, 0: none), drive Q8, bias, mix Q15 */
     int32_t fold_g, fold_bias, fold_mix;
     int16_t mod[13];                     /* Voynich Matrix: block-rate modulation, signed destination units */
@@ -800,11 +801,18 @@ static void synth_settle(void)
     blk.fold_bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
     blk.fold_mix = (int32_t)(sys.fold[3] & 127u) * 258;
     lfo_settle();
+    for (j = 0; j < 4u; j++)
+        blk.mod_src[j] = blk.lfo_val[j];
+    blk.mod_src[4] = ((int32_t)(sys.last_vel & 127u) - 64) * 512;
+    blk.mod_src[5] = ((int32_t)((sys.last_note < 128u) ? sys.last_note : 60u) - 60) * 512;
+    blk.mod_src[6] = blk.beat0 < 0x80000000u ? (int32_t)(blk.beat0 >> 15) - 32767 :
+                     32767 - (int32_t)((blk.beat0 - 0x80000000u) >> 15);
+    blk.mod_src[7] = lfo_sh[0];
     memset(blk.mod, 0, sizeof blk.mod);
     for (j = 0; j < 4u; j++) {
-        uint32_t b = j * 3u, src = sys.matrix[b] & 3u, dst = sys.matrix[b + 1u] % 13u;
+        uint32_t b = j * 3u, src = sys.matrix[b] & 7u, dst = sys.matrix[b + 1u] % 13u;
         int32_t depth = (int32_t)(sys.matrix[b + 2u] & 127u) - 64;
-        blk.mod[dst] = (int16_t)clamp(blk.mod[dst] + blk.lfo_val[src] * depth / 32767, -64, 63);
+        blk.mod[dst] = (int16_t)clamp(blk.mod[dst] + blk.mod_src[src] * depth / 32767, -64, 63);
     }
     blk.fold_g = clamp(blk.fold_g + blk.mod[3] * 32, 256, 4096);
     blk.fold_bias = clamp(blk.fold_bias + blk.mod[4] * 256, -32768, 32767);
