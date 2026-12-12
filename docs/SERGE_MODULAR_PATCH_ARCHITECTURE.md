@@ -41,3 +41,17 @@ The FOLD module has four linked folios selected with SELECT:
 - **PATCH BAY** — the fixed OSC → FOLD → X-MOD → FILTER → FX spine and its return paths.
 
 The patch bay is a stable overview; the detailed module folios remain independently selectable. The next refinement is to bind the orbit display to a read-only snapshot of the actual selected voice phase and expose the cross-mod topology state in the patch drawing.
+
+## The Voynich Matrix (HOME)
+
+HOME opens the full-screen matrix folio; HOME again returns to the current instrument folio. Four persistent modulation lanes each have a source, destination and signed depth. The four LFOs are the current modulation sources; the LFO master depth is controlled by KNOB 4. SELECT chooses the lane, KNOB 1 its source, KNOB 2 its destination, KNOB 3 its signed amount (centre = zero).
+
+Destinations span the complete chain:
+- OSC TIMBRE, OSC MOTION, OSC SPACE
+- FOLD DRIVE, FOLD BIAS
+- X-MOD DEPTH
+- FILTER K1, FILTER K2, ORGANISM CROSS
+- FX PARAM 1, FX PARAM 2, FX MIX
+- OUTPUT LEVEL
+
+Each route is summed at block rate and clamped to a bounded signed range before it reaches its destination. This is parameter modulation, distinct from the audio-rate feedback loops described above. FX parameter 1 and 2 deliberately remain mode-neutral: their musical meaning follows the selected FX hybrid's own knob labels. The route table is appended to the settings record, so older settings remain readable and new routes survive SAVE.
