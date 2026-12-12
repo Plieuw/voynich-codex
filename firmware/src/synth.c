@@ -346,13 +346,6 @@ typedef struct {
 /* ROSETTA's strike point: k of 24 (1..23) from POSITION 0..127 (the screen shows it too) */
 static uint32_t rosetta_pos(int32_t lvl) { return 1u + (uint32_t)clamp(lvl, 0, 127) * 22u / 127u; }
 
-#ifndef AUDIO_TEXT                               /* (FELUCCA_AUDIO_RAM, felucca.c: the hot DSP in internal SRAM) */
-#if defined(FELUCCA_AUDIO_RAM) && FELUCCA_AUDIO_RAM
-#define AUDIO_TEXT __attribute__((section(".audio_text"), noinline))   /* (not inlined into flash callers) */
-#else
-#define AUDIO_TEXT
-#endif
-#endif
 #include "dsp_prim.h"                            /* (the shared small functions: phases, folds, Chebyshev) */
 #include "osc_models.c"                          /* (the seventeen models of 7 Dec) */
 /* the SLOPE's places and its knob readers (the rest of it: before synth_settle) */
@@ -623,7 +616,7 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
 }
 
 /* one voice, n frames, added into the buses l, r (Q15 x velocity / 128) */
-AUDIO_TEXT static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
+static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
 {
     uint32_t i, cinc, steps, bph = blk.beat0, vid = (uint32_t)(v - voice);
     int32_t pan, g = 128 - blk.vca_velo * (127 - (int32_t)v->vel) / 127;   /* (VELO 0: every note the same) */
@@ -703,7 +696,7 @@ AUDIO_TEXT static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t 
 
 /* core 1's job: the voices in arg's low 8 bits (NVOICE <= 8), n = arg >> 8 frames, into its buses */
 static int32_t c1_l[CTL], c1_r[CTL];
-AUDIO_TEXT static void c1_voices(uint32_t arg)
+static void c1_voices(uint32_t arg)
 {
     uint32_t k, n = arg >> 8, i;
     for (i = 0; i < n; i++)

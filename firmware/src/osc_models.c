@@ -418,7 +418,7 @@ static inline int32_t tube_rd(const int16_t *m, uint32_t w, uint32_t dq8)
     return m[i0] + ((m[i1] - m[i0]) * (int32_t)f >> 8);
 }
 
-AUDIO_TEXT static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t i, uint32_t vid)
+static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t i, uint32_t vid)
 {
     int32_t y = 0;
     switch (blk.ch->osc) {

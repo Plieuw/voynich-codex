@@ -188,7 +188,7 @@ enum { FOLD_SINE, FOLD_LOCKHART, FOLD_BUCHLA, FOLD_SERGE, FOLD_WRAP, FOLD_PHASE,
 static const char *const FOLD_NAME[NFOLD] = {"SINE FOLD", "LOCKHART FOLD", "BUCHLA FOLD", "SERGE MULTIPLY",
                                              "WAVE WRAP", "PHASE FOLD", "ASYMMETRIC FOLD", "SPECTRAL FOLD", "CROSS FOLD",
                                              "FEEDBACK FOLD"};
-AUDIO_TEXT static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias, int32_t xb, int32_t fb, int32_t *adaa)
+static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias, int32_t xb, int32_t fb, int32_t *adaa)
 {
     switch (type) {
     case FOLD_SINE: return g < 2048 ? pf_sine(x, g) : pf_sine_adaa(x, adaa, g);   /* (ADAA, and its division,

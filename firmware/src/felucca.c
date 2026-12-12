@@ -46,8 +46,8 @@
 #endif
 #ifndef FELUCCA_AUDIO_RAM
 #define FELUCCA_AUDIO_RAM 0      /* 1 (FELUCCA_AUDIO_RAM=1 build.py; v0.3.5, an experiment for a hardware test): the voices'
-                                  * hot functions (AUDIO_TEXT: voice_render, model_sample, filter_a, pf_fold; ~20 KB)
-                                  * run from internal SRAM, copied with .c1_text at start (app.ld), as M-VAVE's SDK
+                                  * hot functions (voice_render, model_sample, pf_fold, c1_voices; ~20 KB) run from
+                                  * internal SRAM, copied with .c1_text at start (tools/build.py's linker script), as M-VAVE's SDK
                                   * does with FM1_AUDIO_CODE: the audio path (~47 KB) is larger than the 32 KB I-cache,
                                   * so every block fetched code again from the SPI flash. Needs FELUCCA_CPU2 (always).
                                   * 0: as before, byte for byte */

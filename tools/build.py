@@ -60,6 +60,8 @@ if re.fullmatch(r"[A-Za-z0-9._+-]{1,16}", _V):
 # stacks (firmware/hal/fm1_cpu1.S) linked and its waiting loop (.c1_text) checked; MENU > SYSTEM > 2ND CORE starts it
 # (OFF by default: one core, as 1.6). FELUCCA_CPU2=0: none of it is built (1.6's one-core code and RAM)
 CPU2 = os.environ.get("FELUCCA_CPU2") != "0"
+# FELUCCA_AUDIO_RAM=1 (v0.3.5, an experiment for a hardware test): these functions' sections run from SRAM
+AUDIO_RAM_FNS = ("voice_render", "model_sample", "pf_fold", "c1_voices")
 
 
 def toolchain():
@@ -226,7 +228,16 @@ def build_app():
         tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], *big, "-c",
            OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
     elf = OUT / "felucca.elf"
-    tc("pi32v2/bin/ld", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
+    ld_script = FW / "app.ld"
+    if os.environ.get("FELUCCA_AUDIO_RAM") == "1":   # (the SRAM experiment: the voices' hot DSP after core 1's loop)
+        ld_script = OUT / "app_sram.ld"
+        txt = (FW / "app.ld").read_text()
+        old = "KEEP(*(.c1_text*)) . = ALIGN(4); _c1_end = .;"
+        if old not in txt:
+            raise SystemExit("build: app.ld's .c1_text line changed; FELUCCA_AUDIO_RAM cannot place the DSP")
+        ld_script.write_text(txt.replace(old, "KEEP(*(.c1_text*)) " + " ".join(f"*(.text.{f})" for f in AUDIO_RAM_FNS) +
+                                         " . = ALIGN(4); _c1_end = .;"))
+    tc("pi32v2/bin/ld", "-T", ld_script, OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
        *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):
         (OUT / sect).unlink(missing_ok=True)
@@ -276,7 +287,7 @@ def check(img, syms, dis, rt):
         mf = re.match(r"^(?:[0-9a-f]+ <)?([A-Za-z_]\w*)(?:>:|:)$", ln.strip())
         if mf:
             c1_cur = mf.group(1)
-        if re.match(r"^(?:[0-9a-f]+ <)?(voice_render|model_sample|filter_a|pf_fold|c1_voices)(?:>:|:)$", ln.strip()):
+        if re.match(r"^(?:[0-9a-f]+ <)?(" + "|".join(AUDIO_RAM_FNS) + r")(?:>:|:)$", ln.strip()):
             c1_loop = False
         mm = re.match(r"^Disassembly of section (\S+):", ln)
         if mm:

@@ -213,7 +213,7 @@ static inline int32_t pipe_rd(const int16_t *m, uint32_t w, uint32_t dq8)
 }
 
 /* filter A: the world's filter on one sample (fl[] its state) */
-AUDIO_TEXT static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x, uint32_t vid)
+static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x, uint32_t vid)
 {
     int32_t lp, bp, hp, y = x;
     switch (f->w) {
