@@ -68,7 +68,7 @@ static void seq_reset(void)
         seq_acc[k] = (uint8_t)(h >> 9 & 127u);
     }
 }
-static int pl_active(void) { return sys.seq[0] >= 8u || sys.arp[0] >= 16u; }
+static int pl_active(void) { return sys.seq[0] >= 8u || sys.arp[0] != 0u; }
 static void pl_off(void)
 {
     if (pl_on != KB_SILENT) {
@@ -106,7 +106,9 @@ static void play_note(uint32_t on, uint32_t src, uint32_t note, uint32_t vel, ui
 static int32_t arp_note(uint32_t i)              /* the ARP's i-th note, -1: none */
 {
     uint8_t s[PL_MAX];
-    uint32_t n = pl_n, k, j, range = 1u + (sys.arp[2] & 127u) * 3u / 127u, L, mode = ((sys.arp[0] & 127u) - 16u) * 8u / 112u, x;
+    uint32_t av = sys.arp[0] & 127u;
+    uint32_t n = pl_n, k, j, range = 1u + (sys.arp[2] & 127u) * 3u / 127u, L;
+    uint32_t mode = av < 16u ? 5u + (av - 1u) * 3u / 15u : (av - 16u) * 5u / 112u, x;
     if (!n)
         return -1;
     for (k = 0; k < n; k++)                      /* (round the circle: by pitch) */
