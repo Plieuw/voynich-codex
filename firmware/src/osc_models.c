@@ -324,6 +324,19 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->u[1] = (uint32_t)k4 * (0x80000000u / 127u);
         break;
     }
+    case OSC_SERGE_TRIPLEX:
+        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u); /* B: 0.5 .. 3.3 x */
+        o->u[1] = mo_mul(cinc, 3072u + (uint32_t)k4 * 80u); /* C: 0.75 .. 2.7 x */
+        o->q[0] = k2 * 220;             /* reciprocal phase/frequency coupling */
+        o->q[1] = 256 + k3 * 20;        /* bounded fold drive */
+        o->q[2] = k4 * 258;             /* continuous output matrix */
+        break;
+    case OSC_SERGE_MIRROR:
+        o->u[0] = mo_mul(cinc, 4096u + (uint32_t)k2 * 48u);
+        o->q[0] = 256 + k1 * 22;        /* waveshaper curvature */
+        o->q[1] = k3 * 220;             /* phase-fold amount */
+        o->q[2] = k4 * 258;             /* mirror blend */
+        break;
     default:
         break;
     }
@@ -681,6 +694,33 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         y = clamp(y >> 1, -32767, 32767);
         v->pa += cinc;
         v->pb += mo_mul(cinc, 6144u);
+        break;
+    }
+    case OSC_SERGE_TRIPLEX: {
+        int32_t a = sine_at(v->pa), b = sine_at(v->pb), c = sine_at(v->pc);
+        int32_t ab = pf_buchla(a + (int32_t)((int64_t)b * o->q[0] >> 15), o->q[1]);
+        int32_t bc = pf_serge_cross(b, c, o->q[1]);
+        int32_t ca = pf_serge_cross(c, a, o->q[1]);
+        int32_t m = o->q[2] >> 8, f = o->q[2] & 255;
+        int32_t outv[4];
+        outv[0] = (ab + bc + ca) / 3;
+        outv[1] = pf_serge_cross(ab, bc, o->q[1]);
+        outv[2] = (ab - bc + ca) / 2;
+        outv[3] = pf_serge_cross(pf_serge_cross(ab, bc, o->q[1]), ca, o->q[1]);
+        y = outv[m < 3 ? m : 3] + (int32_t)((int64_t)(outv[m < 3 ? m + 1 : 3] - outv[m < 3 ? m : 3]) * f >> 8);
+        v->pa += cinc;
+        v->pb += pr_fm_step(o->u[0], a, o->q[0]);
+        v->pc += pr_fm_step(o->u[1], b, o->q[0] >> 1);
+        break;
+    }
+    case OSC_SERGE_MIRROR: {
+        int32_t a = sine_at(v->pa), b = pr_saw(v->pb, o->u[0]);
+        int32_t phase = (uint32_t)(v->pa + (uint32_t)((int64_t)b * o->q[1] * 65536 >> 15));
+        int32_t folded = pf_sine(a + (b >> 1), o->q[0]);
+        int32_t mirrored = pf_sine(pr_tri((uint32_t)phase), o->q[0] + o->q[1] / 2);
+        y = folded + (int32_t)((int64_t)(mirrored - folded) * o->q[2] >> 15);
+        v->pa += cinc;
+        v->pb += o->u[0];
         break;
     }
     default:
