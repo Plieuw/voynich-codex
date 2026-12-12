@@ -351,6 +351,18 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->q[1] = 256 + k3 * 20;        /* Serge sine-fold drive */
         o->q[2] = 8192 + k4 * 128;      /* pulse width: 25..75 percent */
         break;
+    case OSC_SERGE_SLOPE:
+        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u); /* independent slope orbit: 0.5 .. 3.25 */
+        o->q[0] = 8192 + k2 * 128;          /* comparator width, 25 .. 75 percent */
+        o->q[1] = 256 + k3 * 20;             /* fold drive */
+        o->q[2] = k4 * 258;                  /* slope-to-width and cross multiplication */
+        break;
+    case OSC_SERGE_WAVEMULT:
+        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u);
+        o->u[1] = 1u + (uint32_t)k4 * 3u / 127u; /* one to four multiplication stages */
+        o->q[0] = k2 * 258;                  /* wave multiplier depth */
+        o->q[1] = 256 + k3 * 22;             /* each stage's fold drive */
+        break;
     case OSC_SERGE_TRIPLE: {
         uint32_t inc1 = mo_mul(cinc, 4096u + (uint32_t)k1 * 4096u / 127u);
         uint32_t inc2 = mo_mul(cinc, 6627u);       /* golden-ratio third path */
@@ -788,6 +800,33 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t folded = pf_sine(a + (b >> 1), o->q[0]);
         int32_t mirrored = pf_sine(pr_tri((uint32_t)phase), o->q[0] + o->q[1] / 2);
         y = folded + ((mirrored - folded) * o->q[2] >> 15);
+        v->pa += cinc;
+        v->pb += o->u[0];
+        break;
+    }
+    case OSC_SERGE_SLOPE: {
+        int32_t slope = pr_saw(v->pb, o->u[0]);
+        uint16_t width = (uint16_t)clamp(o->q[0] + (int32_t)((int64_t)slope * o->q[2] >> 16), 1024, 31744);
+        int32_t pulse = pr_pulse(v->pa, cinc, width);
+        int32_t folded = pf_buchla(slope + (pulse >> 1), o->q[1]);
+        int32_t crossed = pf_serge_cross(pulse, folded, o->q[1]);
+        y = pulse + (int32_t)((int64_t)(crossed - pulse) * o->q[2] >> 15);
+        v->pa += cinc;
+        v->pb += o->u[0];
+        break;
+    }
+    case OSC_SERGE_WAVEMULT: {
+        int32_t a = sine_at(v->pa), b = sine_at(v->pb), x, mult;
+        uint32_t k;
+        mult = pf_serge_cross(a, b, o->q[0]);
+        x = a + (int32_t)((int64_t)mult * o->q[0] >> 15);
+        for (k = 0; k < o->u[1]; k++) {
+            int32_t shaped = pf_sine(x + (b >> (k + 2u)), o->q[1] + (int32_t)k * 192);
+            int32_t next = pf_serge_cross(shaped, b, o->q[0] >> 1);
+            x = shaped + (int32_t)((int64_t)(next - shaped) * o->q[0] >> 16);
+            b = (b + (shaped >> 1)) >> 1;
+        }
+        y = clamp(x, -32767, 32767);
         v->pa += cinc;
         v->pb += o->u[0];
         break;
