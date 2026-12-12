@@ -132,6 +132,24 @@ def main():
         m = re.match(r"^[0-9a-f]+\s.*\sF\s+(\S+)\s+([0-9a-f]+)\s+(\S+)$", ln)
         if m:
             sizes[m.group(3)] = (int(m.group(2), 16), m.group(1))
+    _, rel = run([OBJDUMP, "-dr", OUT / "ours_Os.o"])
+    cur, callees = None, collections.defaultdict(collections.Counter)
+    for ln in rel.splitlines():
+        m = FN.match(ln.strip())
+        if m and not ln.startswith(" ") and not m.group(1).startswith("."):
+            cur = m.group(1)
+            continue
+        m = re.search(r"R_PI32V2_\w*JUMP\w*\s+(\S+)", ln)
+        if m and cur:
+            callees[cur][m.group(1)] += 1
+    for f in ("voice_render", "model_sample", "filter_a", "pf_fold", "c1_voices", "synth_render"):
+        rep.append(f"calls from {f}: " + ", ".join(f"{k} x{v}" for k, v in callees[f].most_common()))
+    callers = collections.Counter()
+    for f, cs in callees.items():
+        for g in ("voice_render", "model_sample", "filter_a", "pf_fold", "c1_voices"):
+            if g in cs:
+                callers[(f, g)] += cs[g]
+    rep.append("callers of the SRAM set: " + ", ".join(f"{a}->{b} x{v}" for (a, b), v in callers.items()))
     hotb = ["synth_render", "voice_render", "c1_voices", "model_sample", "filter_a", "pf_fold", "fdn_run",
             "fx_block", "rev_block", "filter_collective", "sine_at", "xmod_capture", "osc_sample", "fm1_alnk0_irq",
             "keys_block", "synth_settle"]
