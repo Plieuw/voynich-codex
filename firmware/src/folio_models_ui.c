@@ -1138,7 +1138,7 @@ static void mo_serge_triple(uint32_t t)
         int32_t px = X[k] << 4, py = 202 << 4;
         for (i = 1; i <= 42; i++) {
             uint32_t a = t * (1000u + (uint32_t)k * 1300u) + (uint32_t)i * 0x03000000u;
-            int32_t x = (X[k] << 4) + fu_sin(a, (5 + sys.lvl[1] / 12) << 4) + (i * (k - 1) << 3);
+            int32_t x = (X[k] << 4) + fu_sin(a, (5 + sys.lvl[1] / 12) << 4) + (i * (k - 1) * 8);
             int32_t y = (202 - i * 4) << 4;
             fu_line(px, py, x, y, i % 7 ? T_THEME : T_ACCENT);
             if ((i % 9) == 0) fu_ellipse(x, y, 4 << 4, 2 << 4, 10, T_MID);
