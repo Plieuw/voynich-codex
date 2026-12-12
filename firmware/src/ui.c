@@ -78,6 +78,13 @@ enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, 
 /* (FOLD: v0.1.4, EDIT; FILTER and ORGANISM: v0.1.5, SCL) */
 static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD", "FILTER", "ORGANISM"};
 static uint8_t ui_mod;
+static uint8_t ui_matrix, matrix_lane;
+static const char *const MATRIX_SRC_NAME[4] = {"LFO A", "LFO B", "LFO C", "LFO D"};
+static const char *const MATRIX_DST_NAME[13] = {
+    "OSC TIMBRE", "OSC MOTION", "OSC SPACE", "FOLD DRIVE", "FOLD BIAS",
+    "X-MOD DEPTH", "FILTER CUTOFF", "FILTER RES", "ORGANISM CROSS",
+    "FX TIME", "FX FEEDBACK", "FX MIX", "OUTPUT LEVEL"
+};
 static const char *const MOD_KNOB[NMOD][4] = {   /* (the module pages' knobs; FOLIO, FX, FILTER: their own) */
     {"", "", "", ""}, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"LEVEL", "CURVE", "VELOCITY", "DRIVE"},
     {"STEPS", "RATE", "ACCENT", "FORM / EVOLVE"}, {"MODE", "RATE", "RANGE", "GATE"}, {"RATE", "DEPTH", "SPREAD", "SHAPE"},
@@ -130,6 +137,9 @@ static void settings_boot(void)          /* power-on, before the audio */
                 sys.fold[j] = s.fold[j] & 127u;
         if (n >= (int)__builtin_offsetof(settings_t, patch) + 1)   /* (the composed sound: since v0.1.8) */
             sys.patch = (uint8_t)(s.patch % NPATCH);
+        if (n >= (int)__builtin_offsetof(settings_t, matrix) + 12)
+            for (j = 0; j < 12u; j++)
+                sys.matrix[j] = s.matrix[j] & 127u;
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
             sys.filt_world = (uint8_t)(s.filt_world % NFW);
             for (j = 0; j < 4u; j++) {
@@ -169,6 +179,8 @@ static int settings_save(void)           /* 0 = saved */
             s.filt[j] = sys.filt[j];
             s.org[j] = sys.org[j];
         }
+        for (j = 0; j < 12u; j++)
+            s.matrix[j] = sys.matrix[j];
     }
     return st_save(OBJ_SETTINGS, &s, sizeof s);
 }
@@ -468,6 +480,7 @@ static void ui_input(void)
     rm_btn = 0;
     if (pressed & btn_bit(B_GLO)) {
         sys.page = sys.page == PAGE_MORPHIC ? PAGE_NETWORK : PAGE_MORPHIC;
+        ui_matrix = 0;
         ui_force = 1;
     }
     if (sys.page == PAGE_NETWORK) {              /* the NETWORK view: SELECT, PRESETS, PLAY, REC are its own */
@@ -507,7 +520,24 @@ static void ui_input(void)
         patch_apply((uint32_t)((int32_t)sys.patch + (int32_t)NPATCH * 8 + d) % NPATCH);
         ui_say(PATCHES[sys.patch].name);
     }
-    if (sys.page == PAGE_MORPHIC) {              /* the module pages: SELECT through them, or their own buttons */
+    if (sys.page == PAGE_MORPHIC && (pressed & btn_bit(B_HOME))) {
+        ui_matrix ^= 1u;
+        ui_force = 1;
+        ui_say(ui_matrix ? "VOYNICH MATRIX" : "RETURN TO FOLIO");
+    }
+    if (sys.page == PAGE_MORPHIC && ui_matrix) {
+        if ((d = ui_enc(EN_SELECT)) != 0)
+            matrix_lane = (uint8_t)(((int32_t)matrix_lane + d + 32) % 4);
+        if ((d = ui_enc(EN_K1)) != 0)
+            sys.matrix[matrix_lane * 3u] = (uint8_t)(((int32_t)sys.matrix[matrix_lane * 3u] + d + 64) % 4);
+        if ((d = ui_enc(EN_K2)) != 0)
+            sys.matrix[matrix_lane * 3u + 1u] = (uint8_t)(((int32_t)sys.matrix[matrix_lane * 3u + 1u] + d + 13 * 16) % 13);
+        if ((d = ui_enc(EN_K3)) != 0)
+            sys.matrix[matrix_lane * 3u + 2u] = (uint8_t)clamp(sys.matrix[matrix_lane * 3u + 2u] + d * 2, 0, 127);
+        if ((d = ui_enc(EN_K4)) != 0)
+            sys.lfo[1] = (uint8_t)clamp(sys.lfo[1] + d * 2, 0, 127);
+    }
+    if (sys.page == PAGE_MORPHIC && !ui_matrix) { /* module pages: SELECT and their own buttons */
         static const uint8_t BTN[6][2] = {{B_ENV, MOD_ADSR}, {B_SEQ, MOD_SEQ}, {B_ARP, MOD_ARP}, {B_LFO, MOD_LFO},
                                           {B_FX, MOD_FX}, {B_EDIT, MOD_FOLD}};
         uint32_t was = ui_mod;
@@ -527,7 +557,7 @@ static void ui_input(void)
                    ui_mod == MOD_FX ? FX_NAME[sys.fx_algo % NFX] :
                    ui_mod == MOD_FILTER ? FW_NAME[sys.filt_world % NFW] : MOD_NAME[ui_mod]);
     }
-    for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them; the name a moment) */
+    for (j = 0; j < 4u && sys.page == PAGE_MORPHIC && !ui_matrix; j++)   /* (the drawing shows them; the name a moment) */
         if ((d = ui_enc(EN_K1 + j)) != 0) {
             volatile uint8_t *kn = mod_knobs(ui_mod);
             uint32_t was = kn[j] * 13u / 128u;
