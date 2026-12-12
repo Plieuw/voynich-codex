@@ -1501,16 +1501,20 @@ static void folio_matrix(uint32_t t)
                    (3 + (depth < 0 ? -depth : depth) / 12) << 4, 8, lane == matrix_lane ? T_THEME : T_TINT);
     }
     if (matrix_view) {
-        char profile[12], inputs[20] = "A  B  C  D";
+        static const char *const logic_input[8] = {"SEQ HIT", "ARP CLK", "ACCENT", "PHRASE", "SEQ VEL", "ARP PHASE", "EUCLID", "STEP EVEN"};
+        char profile[12], label[20];
         uint32_t bit;
         fmt_int(profile, sys.matrix_logic[0] % 46u);
-        for (bit = 0; bit < 4u; bit++)
-            if (sys.matrix_logic[1] & (1u << bit)) inputs[bit * 3u + 1u] = '!';
         cv_text(8, 190, &AF_M, "LOGIC PROFILE", T_THEME);
         cv_text_r(232, 190, &AF_M, profile, T_TEXT, T_BG);
-        cv_text(8, 208, &AF_M, inputs, T_TEXT);
+        for (bit = 0; bit < 4u; bit++) {
+            label[0] = (char)('A' + bit); label[1] = ':'; label[2] = 0;
+            ui_cat(label, sizeof label, logic_input[sys.matrix_logic[2u + bit] & 7u]);
+            if (sys.matrix_logic[1] & (1u << bit)) ui_cat(label, sizeof label, "!");
+            cv_text((bit & 1u) ? 124 : 8, 205 + (int32_t)(bit / 2u) * 12, &AF_S, label, matrix_input == bit ? T_THEME : T_TEXT);
+        }
         cv_text_r(232, 208, &AF_S, (sys.matrix_logic[1] & 16u) ? "OUT INV" : "NORMAL", T_MID, T_BG);
-        cv_text(8, 230, &AF_S, "EDIT VIEW | SEL INPUT K1 PROFILE K2 INVERT K3 OUT", T_DIM);
+        cv_text(8, 230, &AF_S, "EDIT VIEW | SEL INPUT K1 PROFILE K2 SOURCE K3 INV K4 OUT", T_DIM);
     } else {
         char label[32], value[32], amount[12], master[12];
         uint32_t base = (uint32_t)matrix_lane * 3u;
