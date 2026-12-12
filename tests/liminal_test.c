@@ -1855,7 +1855,7 @@ static void dsp_primitive_tests(void)
         int rect_bounded = 1, independent = 1;
         uint32_t n;
         for (n = 0; n < 5120u; n++) {
-            uint32_t ph = n << 23;              /* 512 samples per cycle; many cycles settle the DC tracker */
+            uint32_t ph = n << 23;              /* 512 samples per cycle; enough low-note cycles settle the DC tracker */
             int32_t x = sine_at(ph);
             int32_t h = pf_rectify(x, 0u, &dc_half);
             int32_t f = pf_rectify(x, 1u, &dc_full);
