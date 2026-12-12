@@ -454,12 +454,12 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         break;
     }
     case OSC_ROOTD: {
-        int32_t root = sine_at(v->pc), c = o->q[0] + (o->q[0] * root >> 15) * o->q[3] / 32767;
+        int32_t root = sine_at(v->pc), c = o->q[0] + pr_div32767((o->q[0] * root >> 15) * o->q[3]);
         int32_t x = sine_at(v->pa + (uint32_t)(sine_at(v->pa) * c));   /* the phase bent by itself */
         v->pc += cinc >> 1;                      /* (the root: an octave down) */
         y = pf_asym(x, x >= 0 ? o->q[1] : o->q[2], 0);
         {
-            int32_t linked = pf_serge_cross(y, root, 256 + o->q[0] / 8);
+            int32_t linked = pf_serge_cross(y, root, 256 + pr_div2k(o->q[0], 3));
             y += (int32_t)((int64_t)(linked - y) * o->q[3] >> 15); /* ROOT MOD opens a second-signal Serge path */
         }
         y = pr_sat(y + (y * o->q[4] >> 15) + (o->q[4] >> 4));
@@ -486,7 +486,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         uint32_t n;
         int32_t x = sine_at(v->pa);             /* BLOOM morphs the Serge path, not the oscillator's input level */
         for (n = 0; n < 8u; n++)
-            w[n] = (int16_t)(o->q[n] / 3);
+            w[n] = (int16_t)pr_div3(o->q[n]);
         {
             int32_t base = pf_sine(clamp(pr_cheb(x, w, 8), -32767, 32767), o->q[8]);
             int32_t phase_partner = sine_at(v->pb + (uint32_t)(x * 0x4000));
@@ -600,7 +600,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             int32_t a = pf_sine(clamp(g[0], -32767, 32767), o->q[0]);
             int32_t b = pf_sine(clamp(g[1] * 2, -32767, 32767), o->q[0]);
             int32_t c = pf_sine(clamp(g[2] * 3, -32767, 32767), o->q[0]);
-            int32_t additive = (a + b + c) / 3;
+            int32_t additive = pr_div3(a + b + c);
             int32_t ab = pf_serge_cross(a, b, o->q[0]);
             int32_t bc = pf_serge_cross(b, c, o->q[0]);
             int32_t linked = (ab + bc) >> 1;
@@ -701,7 +701,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         r1 = mo_svf(&v->ms[0], &v->ms[1], (src + (v->ms[3] * o->q[4] >> 15)) * o->q[3] >> 14, o->q[0], o->q[3]);
         r2 = mo_svf(&v->ms[2], &v->ms[3], (src + (v->ms[1] * o->q[4] >> 15)) * o->q[3] >> 14, o->q[1], o->q[3]);
         {
-            int32_t body = (r1 + r2) * 3 / 2;
+            int32_t body = pr_div2k((r1 + r2) * 3, 1);
             int32_t linked = pf_serge_cross(r1, r2, 384 + (o->q[4] >> 2));
             y = clamp(body + ((linked - body) * clamp(o->q[4], 0, 32767) >> 15), -32767, 32767);
         }
@@ -736,23 +736,23 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     case OSC_ANIMISTIC: {
         int32_t a = sine_at(v->pa + (uint32_t)((int64_t)v->ms[10] * o->q[0]));
         int32_t b = sine_at(v->pb);
-        int32_t product = pf_serge_cross(a, b, 256 + o->q[0] / 8);
-        int32_t bent = pf_asym(a + ((int64_t)b * o->q[1] >> 15), 1024 + o->q[0], 1024 + o->q[0] / 2);
-        int32_t ret = pf_serge_cross(product, v->ms[11], 512 + o->q[2] / 8);
+        int32_t product = pf_serge_cross(a, b, 256 + pr_div2k(o->q[0], 3));
+        int32_t bent = pf_asym(a + ((int64_t)b * o->q[1] >> 15), 1024 + o->q[0], 1024 + pr_div2k(o->q[0], 1));
+        int32_t ret = pf_serge_cross(product, v->ms[11], 512 + pr_div2k(o->q[2], 3));
         v->ms[10] = mo_smooth_q15(v->ms[10], b, 9000);
-        v->ms[11] = mo_smooth_q15(v->ms[11], bent, 6000 + o->q[2] / 4);
+        v->ms[11] = mo_smooth_q15(v->ms[11], bent, 6000 + pr_div2k(o->q[2], 2));
         v->pa += cinc;
         v->pb += o->u[0] + (uint32_t)((int64_t)a * o->q[1] * 8);
-        y = clamp((bent + product + ret) / 3, -32767, 32767);
+        y = clamp(pr_div3(bent + product + ret), -32767, 32767);
         break;
     }
     case OSC_TRIPTYCH: {
         int32_t a = sine_at(v->pa), b = sine_at(v->pb), c = sine_at(v->pc);
-        int32_t ab = pf_serge_cross(a, b, 512 + o->q[0] / 6);
-        int32_t bc = pf_serge_cross(b, c, 512 + o->q[1] / 6);
-        int32_t ca = pf_serge_cross(c, a, 512 + o->q[2] / 6);
-        int32_t weave = (ab + bc + ca) / 3;
-        y = clamp((((weave * (32767 - o->q[2]) + ((a + b + c) / 3) * o->q[2]) >> 15) * 5) / 4, -32767, 32767);
+        int32_t ab = pf_serge_cross(a, b, 512 + pr_div6(o->q[0]));
+        int32_t bc = pf_serge_cross(b, c, 512 + pr_div6(o->q[1]));
+        int32_t ca = pf_serge_cross(c, a, 512 + pr_div6(o->q[2]));
+        int32_t weave = pr_div3(ab + bc + ca);
+        y = clamp(pr_div2k(((weave * (32767 - o->q[2]) + pr_div3(a + b + c) * o->q[2]) >> 15) * 5, 2), -32767, 32767);
         v->pa += cinc; v->pb += o->u[0]; v->pc += o->u[1];
         break;
     }
@@ -762,7 +762,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         for (k = 0; k < n; k++) {
             int32_t depth = o->q[0] + (int32_t)((int64_t)v->ms[12 + k] * o->q[1] >> 15);
             int32_t folded = pf_sine(clamp(prev + ((int64_t)v->ms[12 + k] * o->q[2] >> 15), -65534, 65534), depth);
-            v->ms[12 + k] = mo_smooth_q15(v->ms[12 + k], folded, 3000 + o->q[1] / 3);
+            v->ms[12 + k] = mo_smooth_q15(v->ms[12 + k], folded, 3000 + pr_div3(o->q[1]));
             prev = clamp(folded + ((v->ms[12 + k] - folded) * o->q[2] >> 15), -32767, 32767);
             sum += prev;
         }
@@ -789,7 +789,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t halo = pf_serge_cross(a, choir, 384 + (o->q[1] >> 2));
         int32_t ring = pf_serge_cross(halo, c, 512 + (o->q[1] >> 2));
         int32_t target = canon + (int32_t)((int64_t)(ring - canon) * o->q[2] >> 15);
-        v->ms[0] = mo_smooth_q15(v->ms[0], target, 1800 + o->q[3] / 3);
+        v->ms[0] = mo_smooth_q15(v->ms[0], target, 1800 + pr_div3(o->q[3]));
         y = clamp(target + (int32_t)((int64_t)v->ms[0] * o->q[3] >> 15), -32767, 32767);
         v->pa += cinc; v->pb += o->u[0]; v->pc += o->u[1];
         break;
@@ -826,15 +826,15 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     }
     /* Bring the quieter physical/relational folios up without hard clipping. */
     switch (blk.ch->osc) {
-    case OSC_ZODIAC:  y = pr_sat(y * 302 / 256); break;
-    case OSC_HYDRO:   y = pr_sat(y * 340 / 256); break;
-    case OSC_TUBE:    y = pr_sat(y * 1500 / 256); break;
-    case OSC_MPULSE:  y = pr_sat(y * 390 / 256); break;
-    case OSC_ANIMISTIC:y = pr_sat(y * 410 / 256); break;
-    case OSC_TRIPTYCH:y = pr_sat(y * 450 / 256); break;
-    case OSC_CASCADE: y = pr_sat(y * 290 / 256); break;
-    case OSC_MEDICINE: y = pr_sat(y * 300 / 256); break;
-    case OSC_RELIGION: y = pr_sat(y * 400 / 256); break;
+    case OSC_ZODIAC:  y = pr_sat(pr_div2k(y * 302, 8)); break;
+    case OSC_HYDRO:   y = pr_sat(pr_div2k(y * 340, 8)); break;
+    case OSC_TUBE:    y = pr_sat(pr_div2k(y * 1500, 8)); break;
+    case OSC_MPULSE:  y = pr_sat(pr_div2k(y * 390, 8)); break;
+    case OSC_ANIMISTIC:y = pr_sat(pr_div2k(y * 410, 8)); break;
+    case OSC_TRIPTYCH:y = pr_sat(pr_div2k(y * 450, 8)); break;
+    case OSC_CASCADE: y = pr_sat(pr_div2k(y * 290, 8)); break;
+    case OSC_MEDICINE: y = pr_sat(pr_div2k(y * 300, 8)); break;
+    case OSC_RELIGION: y = pr_sat(pr_div2k(y * 400, 8)); break;
     default: break;
     }
     return y;

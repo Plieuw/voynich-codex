@@ -526,7 +526,8 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
             linked += pf_serge_cross(rays[k], rays[next],
                                      256 + v->dim[D_TIMBRE] * 4);
         }
-        linked /= HERB_RAYS;
+        linked = pr_div6(linked);              /* (v0.3.3: was linked /= 6u, an unsigned division of a
+                                                  * signed sum: a negative sum became a huge positive one) */
         c += (int32_t)(((int64_t)(linked - c) * (v->dim[D_TIMBRE] * 129)) >> 15);
         return clamp(c, -32767, 32767);
     }
@@ -548,7 +549,7 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
         }
         {
             int32_t carrier = o->sub
-                ? clamp(v->level + (v->ms[16] * 16000 - v->level / 2) * o->sub / 32767, -32767, 32767)
+                ? clamp(v->level + pr_div32767((v->ms[16] * 16000 - pr_div2k(v->level, 1)) * o->sub), -32767, 32767)
                 : clamp(v->level, -32767, 32767);
             /* The entropy staircase is the carrier; a separate 3:2 orbit is
                the modulator, so the Serge product moves from noise to harmony. */
@@ -681,7 +682,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
            unrelated old sample to a new oscillator value. Blend over 32 samples. */
         if (v->xfade_left) {
             uint32_t left = v->xfade_left;
-            a = (v->xfade_from * (int32_t)left + a * (int32_t)(32u - left)) / 32;   /* (32-bit: the FM-1 has no
+            a = pr_div2k(v->xfade_from * (int32_t)left + a * (int32_t)(32u - left), 5);   /* (32-bit: the FM-1 has no
                                                   * 64-bit division; |a| < 2^16, so it fits) */
             v->xfade_left--;
         }
@@ -1057,7 +1058,7 @@ static void synth_render(int32_t *out, uint32_t n)
                     v = clamp((v * k8) >> 8, -49151, 49151);
                     sq = (v >> 1) * (v >> 1) >> 13;
                     t3 = (sq >> 1) * (v >> 1) >> 13;
-                    v -= t3 * 4 / 27;
+                    v -= pr_div27(t3 * 4);
                 }
                 out[2u * i + (uint32_t)c] = clamp(v, -32767, 32767);
             }

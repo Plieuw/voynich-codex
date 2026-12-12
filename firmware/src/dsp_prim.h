@@ -9,6 +9,23 @@
  *   shape   pr_sat (soft clip), pr_cheb (Chebyshev polynomials by their recursion)
  * (sine_at, clamp, lcg: synth.c) */
 
+/* ---- division by constants without the divider (v0.3.3, the user's wish 12 Dec: do more with the chipset) ----
+ * The PI32v2 compiler takes the chip's hardware divider for every division at -Os, by 2, 8, 256, 3, 27, 32767 too
+ * (tools/chipset_probe.py: ~250 in the audio functions, dozens per sample). These give C's own quotient, bit for bit
+ * (truncated toward zero), from the chip's 32 x 32 -> 64 multiply (one instruction: r1_r0 = r2 * r3) and shifts:
+ * the magic numbers of Hacker's Delight, checked against '/' by tests/liminal_test.c div_tests() */
+static inline int32_t pr_mulhs(int32_t a, int32_t b) { return (int32_t)((int64_t)a * b >> 32); }
+static inline int32_t pr_q_fix(int32_t q) { return q + (int32_t)((uint32_t)q >> 31); }   /* (toward zero) */
+static inline int32_t pr_div3(int32_t n) { return pr_q_fix(pr_mulhs(0x55555556, n)); }
+static inline int32_t pr_div5(int32_t n) { return pr_q_fix(pr_mulhs(0x66666667, n) >> 1); }
+static inline int32_t pr_div6(int32_t n) { return pr_q_fix(pr_mulhs(0x2AAAAAAB, n)); }
+static inline int32_t pr_div27(int32_t n) { return pr_q_fix(pr_mulhs(0x4BDA12F7, n) >> 3); }
+static inline int32_t pr_div32767(int32_t n) { return pr_q_fix((pr_mulhs((int32_t)0x80010003u, n) + n) >> 14); }
+static inline int32_t pr_div2k(int32_t n, uint32_t k)   /* n / 2^k as C has it (toward zero), k 1..30 */
+{
+    return (n + (int32_t)((uint32_t)(n >> 31) >> (32u - k))) >> k;
+}
+
 static inline int32_t pr_tri(uint32_t ph)        /* a triangle, its peak at a quarter turn (like the sine) */
 {
     int32_t t = (int32_t)(ph >> 16);
@@ -36,7 +53,7 @@ static inline int32_t pr_sq(uint32_t ph, uint32_t inc)    /* a square: two saws 
 static inline int32_t pr_sat(int32_t x)          /* soft clip: x - 4/27 x^3 for |x| up to 1.5 (49151) */
 {
     int32_t v = clamp(x, -49151, 49151), sq = (v >> 1) * (v >> 1) >> 13, t = (sq >> 1) * (v >> 1) >> 13;
-    return clamp(v - t * 4 / 27, -32767, 32767);
+    return clamp(v - pr_div27(t * 4), -32767, 32767);
 }
 
 /* ---- the folds. g: the drive, Q8 (256: unity, up to ~16 x) ---- */
@@ -53,7 +70,7 @@ static inline uint32_t pr_ang(int32_t x, int32_t g)   /* (x 1, g 1: a quarter tu
 static inline int32_t pf_sine(int32_t x, int32_t g) { return sine_at(pr_ang(x, g)); }
 static inline int32_t pf_lockhart(int32_t x, int32_t g)   /* organic: a sine fold, its peaks rounded off */
 {
-    return pr_sat(pf_sine(x, g) * 3 / 2);
+    return pr_sat(pr_div2k(pf_sine(x, g) * 3, 1));
 }
 static inline int32_t pf_buchla(int32_t x, int32_t g)     /* parallel stages: each fold back past its threshold */
 {
@@ -124,13 +141,13 @@ static inline int32_t pf_phase(int32_t x, int32_t g)      /* fold the phase, not
 }
 static inline int32_t pf_asym(int32_t x, int32_t g, int32_t bias)   /* the halves folded differently */
 {
-    return x >= 0 ? pf_sine(x, g + bias) : pf_sine(x, g - bias / 2);
+    return x >= 0 ? pf_sine(x, g + bias) : pf_sine(x, g - pr_div2k(bias, 1));
 }
 static inline int32_t pf_spectral(int32_t x, int32_t g)   /* the odd and the even parts folded apart */
 {
     int32_t e = 32767 - (x * x >> 14);           /* (the even part: the wave squared, centred and turned over; not
                                                   * x^2 - 1: the compiler folds that into a ROM-range constant) */
-    return (pf_sine(x, g) + pf_sine(e, g / 2 + 128)) >> 1;
+    return (pf_sine(x, g) + pf_sine(e, pr_div2k(g, 1) + 128)) >> 1;
 }
 /* SINE fold with ADAA (first order): the mean of the fold over the step, (F(x1) - F(x0)) / (x1 - x0), F = -cos / c;
  * for small steps the fold at the middle. Aliasing much lower at high drive (Parker, Zavalishin, Le Bivic 2016) */

@@ -145,7 +145,7 @@ static inline int32_t svf_bp(fxsvf_t *s, int32_t x, int32_t f, int32_t q)
 static inline int32_t fx_soft(int32_t x)         /* (a soft clip: v - 4/27 v^3 up to 1.5 x 65534, bus units) */
 {
     int32_t v = clamp(x, -98301, 98301) >> 1, sq = (v >> 1) * (v >> 1) >> 13, t = (sq >> 1) * (v >> 1) >> 13;
-    return (v - t * 4 / 27) * 2;
+    return (v - pr_div27(t * 4)) * 2;
 }
 
 /* the grains: windows read from the main lines, forward or reversed, pitched */
@@ -282,7 +282,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     } else if (fx.fade < 32767)
         fx.fade = fx.fade + 1024 > 32767 ? 32767 : fx.fade + 1024;
     for (k = 0; k < 4u; k++)                     /* the knobs glide (~6 ms) */
-        fx.p[k] += (slope_knob_q8(sys.fx[k], k == 0u ? SL_FX_MIX : SL_FX_A + k - 1u) * 258 / 256 - fx.p[k]) / 8;   /* (the SLOPE) */
+        fx.p[k] += pr_div2k(pr_div2k(slope_knob_q8(sys.fx[k], k == 0u ? SL_FX_MIX : SL_FX_A + k - 1u) * 258, 8) - fx.p[k], 3);   /* (the SLOPE) */
     if (fx.algo == FX_OFF || fx.clear < FXN) {
         for (k = 0; k < 8u; k++)
             fx.vis[k] -= fx.vis[k] >> 3;
@@ -429,7 +429,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 else { sum_l += y >> 1; sum_r += y >> 1; }
                 e[k] += y < 0 ? -y : y;
             }
-            wl = sum_l / 2; wr = sum_r / 2; break;
+            wl = pr_div2k(sum_l, 1); wr = pr_div2k(sum_r, 1); break;
         }
         case FX_CONST: {                         /* TIME: four taps on the tempo, turning round the stereo field */
             uint32_t step = beat_step;       /* (1/16 .. 1/4 in six steps; calculated once per block) */
@@ -566,8 +566,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             break;
         }
         case FX_ROOT: { int32_t y0=ln_get(&fx.rs[0],root_d[0]),y1=ln_get(&fx.rs[1],root_d[1]),y2=ln_get(&fx.rs[2],root_d[2]); int32_t m01=(y0+y1)>>1,m12=(y1+y2)>>1,cross=(y0-y2)>>2; ln_put(&fx.rs[0],fx_soft(xl+(int32_t)((int64_t)(y1+(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m12*root_couple>>15))); ln_put(&fx.rs[1],fx_soft(x+(int32_t)((int64_t)(y0+y2)*root_fb>>16)+(int32_t)((int64_t)m01*root_couple>>15))); ln_put(&fx.rs[2],fx_soft(xr+(int32_t)((int64_t)(y1-(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m01*root_couple>>15))); wl=y0+(y1>>1); wr=y2+(y1>>1); e[0]+=fx_abs(y0); e[1]+=fx_abs(y1); e[2]+=fx_abs(y2); break; }
-        case FX_MERCURY: { int32_t v[3],sum=0,coupling; for(k=0;k<3u;k++){v[k]=ln_getq(&fx.rs[k],mercury_d[k]);sum+=v[k];} coupling=fx_soft((v[0]-v[2])>>2); for(k=0;k<3u;k++){int32_t peer=(sum-v[k])/2; fx.rz[k]+=(int32_t)((int64_t)(v[k]-fx.rz[k])*(9000+(P2*18000>>15))>>15); ln_put(&fx.rs[k],fx_soft((x>>2)+(int32_t)((int64_t)fx.rz[k]*mercury_g>>15)+(peer>>2)+(k==1?coupling>>1:0))); e[k]+=fx_abs(v[k]);} wl=(v[0]+v[1])>>1; wr=(v[2]+v[1])>>1; break; }
-        case FX_GRAVITY: { uint32_t d0=(uint32_t)((int32_t)gravity_d+fu_sin_fx(fx.mod,(int32_t)(P2*gravity_d>>20))); uint32_t d1=(uint32_t)((int32_t)(gravity_d*3u/2u)+fu_sin_fx(fx.mod*3u/2u,(int32_t)(P2*gravity_d>>21))); int32_t a0=ln_get(&fx.a,d0),a1=ln_get(&fx.a,d1),b0=ln_get(&fx.b,d0+173u),b1=ln_get(&fx.b,d1+251u),fold=fx_soft((a0+a1+b0+b1)>>1); ln_put(&fx.a,fx_soft(xl+(int32_t)((int64_t)(b1+fold/3)*gravity_fb>>15))); ln_put(&fx.b,fx_soft(xr+(int32_t)((int64_t)(a1-fold/3)*gravity_fb>>15))); wl=a0+(a1>>1)+(fold*gravity_warp>>16); wr=b0+(b1>>1)-(fold*gravity_warp>>16); e[0]+=fx_abs(a0); e[1]+=fx_abs(a1); e[2]+=fx_abs(b0); e[3]+=fx_abs(b1); break; }
+        case FX_MERCURY: { int32_t v[3],sum=0,coupling; for(k=0;k<3u;k++){v[k]=ln_getq(&fx.rs[k],mercury_d[k]);sum+=v[k];} coupling=fx_soft((v[0]-v[2])>>2); for(k=0;k<3u;k++){int32_t peer=pr_div2k(sum-v[k],1); fx.rz[k]+=(int32_t)((int64_t)(v[k]-fx.rz[k])*(9000+(P2*18000>>15))>>15); ln_put(&fx.rs[k],fx_soft((x>>2)+(int32_t)((int64_t)fx.rz[k]*mercury_g>>15)+(peer>>2)+(k==1?coupling>>1:0))); e[k]+=fx_abs(v[k]);} wl=(v[0]+v[1])>>1; wr=(v[2]+v[1])>>1; break; }
+        case FX_GRAVITY: { uint32_t d0=(uint32_t)((int32_t)gravity_d+fu_sin_fx(fx.mod,(int32_t)(P2*gravity_d>>20))); uint32_t d1=(uint32_t)((int32_t)(gravity_d*3u/2u)+fu_sin_fx(fx.mod*3u/2u,(int32_t)(P2*gravity_d>>21))); int32_t a0=ln_get(&fx.a,d0),a1=ln_get(&fx.a,d1),b0=ln_get(&fx.b,d0+173u),b1=ln_get(&fx.b,d1+251u),fold=fx_soft((a0+a1+b0+b1)>>1); ln_put(&fx.a,fx_soft(xl+(int32_t)((int64_t)(b1+pr_div3(fold))*gravity_fb>>15))); ln_put(&fx.b,fx_soft(xr+(int32_t)((int64_t)(a1-pr_div3(fold))*gravity_fb>>15))); wl=a0+(a1>>1)+(fold*gravity_warp>>16); wr=b0+(b1>>1)-(fold*gravity_warp>>16); e[0]+=fx_abs(a0); e[1]+=fx_abs(a1); e[2]+=fx_abs(b0); e[3]+=fx_abs(b1); break; }
         case FX_ORGANISM: { int32_t ol,or_,a1,a2,b1,b2; fdn_run(&fx.fdn,fx_soft(xl),fx_soft(xr),space_size,organism_g,18000,fx.mod,&ol,&or_,0,0); a1=svf_bp(&fx.sv[0],ol,1200+(P0*5000>>15),9000); a2=svf_bp(&fx.sv[1],ol,4200+(P0*9000>>15),11000); b1=svf_bp(&fx.sv[2],or_,1200+(P0*5000>>15),9000); b2=svf_bp(&fx.sv[3],or_,4200+(P0*9000>>15),11000); wl=fx_soft((int32_t)((int64_t)(a1+a2)*organism_drive>>16)); wr=fx_soft((int32_t)((int64_t)(b1+b2)*organism_drive>>16)); e[0]+=fx_abs(a1);e[1]+=fx_abs(a2);e[2]+=fx_abs(b1);e[3]+=fx_abs(b2); break; }
         case FX_GLASS: {
             uint32_t ph_l = fx.mod;
@@ -776,7 +776,7 @@ static void rev_block(int32_t *l, int32_t *r, uint32_t n)
     }
     rev.fade = rev.fade + 768 > 32767 ? 32767 : rev.fade + 768;
     for (k = 0; k < 4u; k++)
-        rev.p[k] += ((int32_t)(sys.rev[k] & 127u) * 258 - rev.p[k]) / 8;
+        rev.p[k] += pr_div2k((int32_t)(sys.rev[k] & 127u) * 258 - rev.p[k], 3);
     if (!(sys.rev[0] & 127u) && rev.p[0] < 64) {   /* fully dry and settled: no work (v0.2.7); it fades in again */
         rev.fade = 0;
         for (k = 0; k < 4u; k++)

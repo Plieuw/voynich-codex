@@ -70,6 +70,11 @@ lines) gets them back. Before anything goes onto an FM-1:
   ble_app_meter (ble_app.c, read only: the chosen scanned device's RSSI words while HOST scans), drawn on the NETWORK
   page (ui.c draw_meter). Next, once measured on hardware: a HAND source (auto range, smoothing, dead zone) to two
   destinations like the SLOPE's; connection-event RSSI needs a BLE stack change and a hardware test first.
+- The chipset (the user, 12 Dec; v0.3.3): docs/CHIPSET_DSP.md. The PI32v2 backend takes the hardware divider for
+  every division, constants and powers of two included: in sample paths use dsp_prim.h pr_div3/5/6/27/32767/2k (exact,
+  from the 64-bit multiply; div_tests()). tools/chipset_probe.py (workflow chipset-probe, log only: artifacts are not
+  reachable from here) compares flags and counts divides. GLO a third time: the CHIP page, the FM-1 timing itself.
+  -O2 / -mcpu=r3 / FPU / HW FFT / DSP in .ram_text: not without a hardware test (they touch the platform).
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.

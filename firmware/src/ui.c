@@ -244,7 +244,7 @@ static void note_name(char *b, uint32_t n)
 }
 
 /* ----------------------------------------------------------- network --- */
-enum { PAGE_MORPHIC, PAGE_NETWORK, PAGE_MIDI };
+enum { PAGE_MORPHIC, PAGE_NETWORK, PAGE_MIDI, PAGE_CHIP };
 static uint8_t net_cursor;                       /* the scanned device KNOB 3 points at (HAWK CHUA's ble_sel) */
 static const char *const ROLE_NAME[3] = {"OFF", "DEVICE", "HOST"};
 static const char *const BLE_ST_NAME[7] = {"OFF", "ADVERTISING", "SCANNING", "CONNECTING", "CONNECTED", "MIDI READY",
@@ -381,6 +381,94 @@ static void draw_meter(void)                     /* rows 0 .. 76 of the bottom s
     cv_rect(7, 70 - (net_hand_q8 >> 8) * 48 / 100, 4, 2, T_ACCENT);   /* HAND, at the left edge */
 }
 
+/* the CHIP page (v0.3.3, the user's wish 12 Dec: see how the chipset does DSP): GLO a third time. On the FM-1 itself it
+ * times what the sound code is made of, so choices about the DSP rest on this chip's numbers, not on guesses: an add,
+ * a multiply, the 32 x 32 -> 64 multiply (pr_mulhs), the divider (by a variable and by a constant: what -Os makes of
+ * x / 27), the same division by multiplication (pr_div27, dsp_prim.h), a shift, and a table read from the flash (the
+ * SINE table every oscillator reads) and from internal SRAM. Each: 2048 in a chain, the fastest of nine runs (the
+ * audio interrupt keeps running), less the loop alone; TIMER4 counts 24 MHz. Main loop only: turning SELECT runs it
+ * again */
+#define CB_N 2048u
+#define CB_TESTS 9u
+static volatile int32_t cb_in1 = 1103515245, cb_in2 = 27, cb_out;
+static int16_t cb_ram[256];
+static uint32_t cb_ns10[CB_TESTS];               /* the results: tenths of a ns per operation */
+static uint8_t cb_done;
+static const char *const CB_NAME[CB_TESTS] = {"LOOP + LOAD", "ADD", "MULTIPLY", "MUL 32x32>64", "DIVIDE (VAR)",
+                                              "DIVIDE BY 27", "DIV27 BY MUL", "TABLE FLASH", "TABLE SRAM"};
+static uint32_t cb_run(uint32_t which)
+{
+    int32_t v = cb_in1;
+    uint32_t i, t0 = fm1_ticks();
+    switch (which) {
+    case 0: for (i = 0; i < CB_N; i++) v ^= cb_in2; break;
+    case 1: for (i = 0; i < CB_N; i++) v = (v ^ cb_in2) + (int32_t)i; break;
+    case 2: for (i = 0; i < CB_N; i++) v = (v ^ cb_in2) * 1103515245; break;
+    case 3: for (i = 0; i < CB_N; i++) v = pr_mulhs(v ^ cb_in2, 1431655766) + (int32_t)i; break;
+    case 4: for (i = 0; i < CB_N; i++) v = ((v ^ cb_in2) & 0x7FFFFFF) / cb_in2 + (int32_t)i; break;
+    case 5: for (i = 0; i < CB_N; i++) v = ((v ^ cb_in2) & 0x7FFFFFF) / 27 + (int32_t)i; break;
+    case 6: for (i = 0; i < CB_N; i++) v = pr_div27((v ^ cb_in2) & 0x7FFFFFF) + (int32_t)i; break;
+    case 7: for (i = 0; i < CB_N; i++) v = SINE[(uint32_t)(v ^ cb_in2) & 255u] + (int32_t)i; break;
+    default: for (i = 0; i < CB_N; i++) v = cb_ram[(uint32_t)(v ^ cb_in2) & 255u] + (int32_t)i; break;
+    }
+    cb_out = v;
+    return fm1_ticks() - t0;
+}
+static void chip_bench(void)
+{
+    uint32_t k, r, best[CB_TESTS];
+    for (k = 0; k < 256u; k++)
+        cb_ram[k] = SINE[k];
+    for (k = 0; k < CB_TESTS; k++) {
+        best[k] = 0xFFFFFFFFu;
+        for (r = 0; r < 9u; r++) {
+            uint32_t t = cb_run(k);
+            best[k] = t < best[k] ? t : best[k];
+        }
+    }
+    for (k = 0; k < CB_TESTS; k++) {             /* ticks of 1/24 us; k 0: the loop and the load alone */
+        uint32_t t = k ? (best[k] > best[0] ? best[k] - best[0] : 0u) : best[0];
+        cb_ns10[k] = t * 10000u / 24u / CB_N;    /* (t < 2^20: fits) */
+    }
+    cb_done = 1;
+}
+static void cb_fmt(char *b, uint32_t ns10)       /* "12.3 NS" */
+{
+    char v[12];
+    fmt_int(b, (int32_t)(ns10 / 10u));
+    ui_cat(b, 24, ".");
+    fmt_int(v, (int32_t)(ns10 % 10u));
+    ui_cat(b, 24, v);
+    ui_cat(b, 24, " NS");
+}
+static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239 */
+{
+    char b[24], c[24];
+    uint32_t k, k0 = half ? 5u : 0u, k1 = half ? CB_TESTS : 5u;
+    if (!cb_done)
+        chip_bench();
+    cv_begin(240, half ? 124 : 116, T_BG);
+    if (!half) {
+        cv_text(8, 4, &AF_S, "CHIP", T_MID);
+        cv_text_r(232, 4, &AF_S, "AC791N, MEASURED", T_THEME, T_BG);
+    } else
+        cv_rect(0, 0, 240, 1, T_LINE);
+    for (k = k0; k < k1; k++) {
+        int32_t y = (half ? 8 : 24) + (int32_t)(k - k0) * 18;
+        cv_text(8, y, &AF_S, CB_NAME[k], k == 5u || k == 6u ? T_TEXT : T_MID);
+        cb_fmt(b, cb_ns10[k]);
+        if (k && cb_ns10[1]) {                   /* (and against an add) */
+            ui_cat(b, sizeof b, "  x");
+            fmt_int(c, (int32_t)((cb_ns10[k] + cb_ns10[1] / 2u) / cb_ns10[1]));
+            ui_cat(b, sizeof b, c);
+        }
+        cv_text_r(232, y, &AF_S, b, k == 5u || k == 6u ? T_THEME : T_TEXT, T_BG);
+    }
+    if (half)
+        cv_text(8, 92, &AF_S, "TURN SELECT: MEASURE AGAIN", T_DIM);
+    cv_blit(0, half ? 116u : 0u);
+}
+
 static void draw_info(void)                      /* the NETWORK page, rows 116 .. 239: the numbers */
 {
     char b[40], v[12];
@@ -441,6 +529,11 @@ static void ui_draw(void)
     if (sys.page == PAGE_MIDI) {                 /* (it changes by itself: the beat, the clock) */
         draw_midi();
         draw_info();
+        return;
+    }
+    if (sys.page == PAGE_CHIP) {                 /* (v0.3.3) */
+        draw_chip(0);
+        draw_chip(1);
         return;
     }
     if (sys.page == PAGE_NETWORK) {
@@ -824,7 +917,10 @@ static void ui_input(void)
     int home = (fm1_in.buttons & btn_bit(B_HOME)) != 0u;
     rm_btn = 0;
     if (pressed & btn_bit(B_GLO)) {
-        sys.page = sys.page == PAGE_MORPHIC ? PAGE_NETWORK : sys.page == PAGE_NETWORK ? PAGE_MIDI : PAGE_MORPHIC;
+        sys.page = sys.page == PAGE_MORPHIC ? PAGE_NETWORK : sys.page == PAGE_NETWORK ? PAGE_MIDI :
+                   sys.page == PAGE_MIDI ? PAGE_CHIP : PAGE_MORPHIC;
+        if (sys.page == PAGE_CHIP)
+            cb_done = 0;                         /* (measured as it opens) */
         ui_force = 1;
     }
     if (sys.page == PAGE_NETWORK) {              /* the NETWORK view: SELECT, PRESETS, PLAY, REC are its own */
@@ -860,6 +956,10 @@ static void ui_input(void)
                        r == -3 ? "BLE: ALREADY CONNECTED" : "BLE: NO DEVICE");
             }
         }
+    }
+    if (sys.page == PAGE_CHIP && ui_enc(EN_SELECT) != 0) {   /* the CHIP page: SELECT measures again */
+        cb_done = 0;
+        ui_say("MEASURING");
     }
     if (sys.page == PAGE_MIDI) {                 /* the MIDI page: TRS IN, USB MIDI, RX and TX channels */
         if ((d = ui_enc(EN_K1)) != 0) {

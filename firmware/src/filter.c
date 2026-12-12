@@ -233,7 +233,7 @@ static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x, uint32_t 
         m[0][v->pw] = (int16_t)clamp(w0, -32767, 32767);
         m[1][v->pw] = (int16_t)clamp(w1, -32767, 32767);
         v->pw = (uint16_t)((v->pw + 1u) & (PIPE_LEN - 1u));
-        y = (w0 + w1) * 4 / 5;                  /* (level with the dry: FILTER OFF) */
+        y = pr_div5((w0 + w1) * 4);                  /* (level with the dry: FILTER OFF) */
         break;
     }
     case FW_CASCADE: {
@@ -257,7 +257,7 @@ static inline int32_t filter_a(voice_t *v, const filt_t *f, int32_t x, uint32_t 
             svf_tick(&f->c[j], &v->fl[2 * j], x, &lp, &bp, &hp);
             acc += (int32_t)((int64_t)bp * f->c[j].k >> 14) * G[j] >> 15;   /* (each at unity at its peak) */
         }
-        y = acc * 5 / 2;                         /* (level with the dry) */
+        y = pr_div2k(acc * 5, 1);                         /* (level with the dry) */
         break;
     }
     case FW_OILS: {
@@ -315,7 +315,7 @@ static inline int32_t filter_voice(voice_t *v, const filt_t *f, int32_t c, int32
         int32_t mod = (int32_t)(((int64_t)c * f->ovcm + (int64_t)ya * f->ocross) >> 15);
         int32_t fq = f->ofb0 + (int32_t)((int64_t)f->ofb0 * clamp(mod, -26000, 60000) >> 15), hp, bin;
         fq = clamp(fq, 60, 26000);
-        bin = c + (int32_t)((int64_t)c * v->fl[11] >> 15) * f->ovcm / 32767;   /* (VCM: wave multiplication) */
+        bin = c + pr_div32767((int32_t)((int64_t)c * v->fl[11] >> 15) * f->ovcm);   /* (VCM: wave multiplication) */
         v->fl[9] = clamp(v->fl[9] + (int32_t)((int64_t)fq * v->fl[10] >> 15), -(1 << 18), 1 << 18);
         hp = bin - v->fl[9] - (int32_t)((int64_t)f->oq * v->fl[10] >> 15);
         v->fl[10] = clamp(v->fl[10] + (int32_t)((int64_t)fq * hp >> 15), -(1 << 18), 1 << 18);

@@ -438,6 +438,19 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.3.3**: de chip beter benut (zie `docs/CHIPSET_DSP.md`).
+  - De AC791N heeft twee DSP-kernen (tot 320 MHz), een hardwaredeler en een vermenigvuldiger die 32 x 32 -> 64 bit
+    in één instructie doet. Hij heeft ook een FPU en een hardware-FFT; die worden nog niet gebruikt.
+  - **Delingen zonder de deler**: de compiler gebruikte voor elke deling de hardwaredeler, ook voor x / 2 of x / 27,
+    tientallen keren per sample. Die delingen gaan nu via de snelle vermenigvuldiger. De uitkomst is bit voor bit
+    gelijk, dus de klank verandert niet.
+  - **Rekenfout in HERBARIUM** opgelost: met TIMBRE open sloeg het geluid af en toe tegen de rail (een deling
+    rekende met een negatief getal alsof het positief was). HERBARIUM klinkt nu schoner. De vijf presets die erop
+    gebouwd zijn hebben een nieuw volume.
+  - **CHIP-pagina**: druk drie keer op GLO. De FM-1 meet hoe snel hij zelf optelt, vermenigvuldigt, deelt (met en
+    zonder de deler) en uit een tabel in flash of SRAM leest. Draai aan SELECT om opnieuw te meten. Met die cijfers
+    kiezen we de volgende DSP-stappen.
+  - Niet op de FM-1 getest.
 - **v0.3.2**: de **HAND METER**, stap 1 van besturing met je hand via Bluetooth. Dit is nog alleen meten.
   - Waar: de NETWORK-pagina (GLO), onder de BLE-vakken, in HOST-mode.
   - Gebruik: zet KNOB 1 op HOST, scan met KNOB 2 en kies met KNOB 3 een BLE MIDI-apparaat. Dat kan bijvoorbeeld een

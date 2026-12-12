@@ -314,6 +314,9 @@ int main(int argc, char **argv)
     sys.bpm_ext = 128; sys.clk_src = 2;          /* (an external clock on TRS) */
     shot(dir, "22_midi_ext", 1);
     sys.bpm_ext = 0; sys.clk_src = 0;
+    edges = btn_bit(B_GLO);                      /* the CHIP page (v0.3.3; on the host: the host's numbers) */
+    ui_input();
+    shot(dir, "23_chip", 1);
     edges = btn_bit(B_GLO);                      /* back to the folio */
     ui_input();
     sys.octave = 2; sys.bpm = 97; sys.coupling = 33;

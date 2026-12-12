@@ -2133,6 +2133,31 @@ static void clock_cc_tests(void)
     reset();
 }
 
+/* v0.3.3: the divisions by constants without the divider (dsp_prim.h) give C's own quotient, bit for bit */
+static void div_tests(void)
+{
+    uint32_t r = 12345u, k, bad = 0, j;
+    static const int32_t EDGE[] = {0, 1, -1, 2, -2, 3, -3, 26, 27, -27, 28, 32766, 32767, -32767, 32768, -32768,
+                                   65534, -65534, 2147483647, -2147483647 - 1, 1073741823, -1073741824};
+    for (k = 0; k < 400000u + sizeof EDGE / sizeof EDGE[0]; k++) {
+        int32_t n;
+        if (k < sizeof EDGE / sizeof EDGE[0])
+            n = EDGE[k];
+        else {
+            r = r * 1664525u + 1013904223u;
+            n = (int32_t)r >> (int32_t)(k % 17u);   /* (all sizes, both signs) */
+        }
+        bad += pr_div3(n) != n / 3;
+        bad += pr_div5(n) != n / 5;
+        bad += pr_div6(n) != n / 6;
+        bad += pr_div27(n) != n / 27;
+        bad += pr_div32767(n) != n / 32767;
+        for (j = 1; j <= 8u; j++)
+            bad += pr_div2k(n, j) != n / (1 << j);
+    }
+    check("DIV: the constant divisions without the divider equal C's '/' (3 5 6 27 32767, 2..256)", bad == 0);
+}
+
 /* FX delay memory: every active line must fit in the 160 KiB pool and regions must not overlap. */
 static void fx_memory_layout_tests(void)
 {
@@ -2525,6 +2550,7 @@ int main(int argc, char **argv)
     walker_tests();
     slope_tests();
     clock_cc_tests();
+    div_tests();
     startup_init_test();
     reverb_tests();
     osc_model_tests();
