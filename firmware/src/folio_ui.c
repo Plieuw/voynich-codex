@@ -1366,6 +1366,80 @@ static void folio_scene(uint32_t t)
     }
 }
 
+/* THE INTERLINEAR LANGUAGE: a second visual grammar, laid through every folio rather than
+ * replacing its illustration. Its fragments are deliberately cross-connected and only partly
+ * repeatable: oscillator phases pull the threads, voice energy opens the knots, and the selected
+ * oscillator/effect changes how the strands braid. Nothing here is a control legend. The sound
+ * teaches the eye by making relationships move together. */
+static void fu_interlinear_language(uint32_t t, uint32_t half)
+{
+    const voice_t *v = fu_loudest();
+    uint32_t pa = v ? v->pa : t * 173111u;
+    uint32_t pb = v ? v->pb : t * 291731u;
+    uint32_t pc = v ? v->pc : (pa ^ (pb >> 1));
+    int32_t energy = v ? fu_lvl(v) : 0;
+    int32_t note = v ? v->note : 60;
+    int32_t tension = 12 + energy / 9 + sys.lvl[2] / 5;
+    int32_t spread = 22 + sys.lvl[1] / 2 + sys.fx[1] / 3;
+    int32_t twist = 3 + sys.lvl[3] / 13 + sys.fx[2] / 17;
+    int32_t cx = 120 + fu_sin(pa + pc / 3u + t * 17000u, 13 + sys.lvl[0] / 9);
+    int32_t cy = 120 + fu_cos(pb + pa / 5u + t * 11000u, 11 + energy / 18);
+    uint32_t family = (uint32_t)CHARACTERS[sys.character % NCHAR].osc;
+    uint32_t seed = family * 0x9E3779B9u + (uint32_t)sys.fx_algo * 0x85EBCA6Bu;
+    int32_t lane, i;
+
+    /* Three incompatible currents share knots; they never settle into a clean flowchart. */
+    for (lane = 0; lane < 3; lane++) {
+        int32_t px = 0, py = 0;
+        for (i = 0; i <= 30; i++) {
+            uint32_t f = (uint32_t)i * 0x08888888u;
+            uint32_t a = pa + (uint32_t)lane * 0x55555555u + f * (uint32_t)(2 + twist) +
+                         pb / (uint32_t)(3 + lane) + t * (uint32_t)(7000 + sys.lvl[lane] * 170u);
+            int32_t r = 18 + (int32_t)i * (spread + lane * 7) / 30;
+            int32_t warp = fu_sin(a * (uint32_t)(2 + lane) + pc, tension + lane * 3);
+            int32_t x = cx + fu_cos(a + warp * 0x01000000u, r * 16) +
+                        fu_sin(pb + a * 3u, (warp + twist) << 3);
+            int32_t y = cy + fu_sin(a + pc / (uint32_t)(2 + lane), r * 13) +
+                        fu_cos(pa + a * 2u, (warp + twist) << 3);
+            if (i) fu_line(px, py, x, y, lane == 0 ? T_TINT : lane == 1 ? T_MID : T_DIM);
+            if ((i % 6) == 0 && i) {
+                fu_dot(x >> 4, y >> 4, 1 + (lane == 0 && energy > 80), lane == 0 ? T_ACCENT : T_THEME);
+                if (((i / 6 + lane + family) & 1u) == 0u)
+                    fu_glyph((x >> 4) - 3, (y >> 4) - 2, seed + (uint32_t)i * 19u + (uint32_t)lane * 7u,
+                             lane == 0 ? T_THEME : T_DIM);
+            }
+            px = x; py = y;
+        }
+    }
+
+    /* Cross-links: each knot listens to a different phase relationship. */
+    for (i = 0; i < 9; i++) {
+        uint32_t a = pa + (uint32_t)i * 0x1C71C71Cu + pb / (uint32_t)(i + 2) +
+                     t * (uint32_t)(13000 + sys.fx[0] * 90u);
+        uint32_t b = pc + (uint32_t)i * 0x2AAAAAAAu - pa / (uint32_t)(i + 3);
+        int32_t r0 = 24 + (int32_t)((i * 17 + note) % 53);
+        int32_t r1 = 30 + (int32_t)((i * 23 + sys.lvl[0]) % 61);
+        int32_t x0 = cx + fu_cos(a, r0 << 4), y0 = cy + fu_sin(a + pb, (r0 * 3 / 4) << 4);
+        int32_t x1 = cx + fu_cos(b, r1 << 4), y1 = cy + fu_sin(b + pa, (r1 * 3 / 4) << 4);
+        fu_line(x0, y0, x1, y1, (i % 3) ? T_DIM : T_TINT);
+        if ((i % 2) == 0) {
+            int32_t mx = (x0 + x1) / 2 + fu_sin(a ^ b, tension << 3);
+            int32_t my = (y0 + y1) / 2 + fu_cos(a + b, tension << 3);
+            fu_ellipse(mx, my, (2 + (i % 3)) << 4, (2 + (i % 2)) << 4, 7, T_MID);
+        }
+    }
+
+    /* A few marginal fragments migrate with the sound, like annotations that belong to no one page. */
+    for (i = 0; i < 5; i++) {
+        uint32_t a = pa + pb * (uint32_t)(i + 1) / 7u + (uint32_t)i * 0x33333333u;
+        int32_t x = 120 + fu_cos(a, (68 + i * 19) << 4);
+        int32_t y = 120 + fu_sin(a + pc, (54 + i * 13) << 4);
+        fu_glyph((x >> 4) - 3, (y >> 4) - 2, seed ^ (uint32_t)(i * 0x713u) ^ t / 180u,
+                 i == 0 ? T_ACCENT : T_DIM);
+    }
+    (void)half; /* both strips render the same continuous page; clipping is handled by cv_oy */
+}
+
 static void draw_folio(const char *say)
 {
     uint32_t half, t = fm1_ms;
@@ -1379,6 +1453,7 @@ static void draw_folio(const char *say)
         fu_vellum();
         fu_conical_field(t);
         folio_scene(t);
+        fu_interlinear_language(t, half); /* the extra language layer: entangled with the sounding folio */
         fu_page_script(half, seed);              /* Voynichese margin script on every page, like the original */
         cv_oy = 0;
         if (half && say)                         /* (a short word now and then: the folio's name, SAVED ...) */
