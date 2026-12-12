@@ -34,6 +34,7 @@ static volatile struct {
     uint8_t org[4];              /* filter.c: ORGANISM FEEDBACK VCM CROSS HARMONIC, 0..127 (the first three 0: off) */
     uint8_t patch;               /* patches.c: the last composed sound chosen with PRESETS (0..127) */
     uint8_t matrix[12];           /* four modulation lanes: source 0..7, destination, signed depth (64 = zero) */
+    int16_t player_seq_mod, player_arp_mod; /* live bipolar SEQ and ARP clock/pattern sources; audio-block writer */
 } sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 128, .coupling = 100,
          .lvl = {0, 0, 0, 64},
          .adsr = {10, 40, 127, 80}, .vca = {100, 64, 100, 0}, .lfo = {40, 0, 32, 0}, .arp = {0, 60, 0, 80},
