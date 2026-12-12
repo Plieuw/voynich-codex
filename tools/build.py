@@ -228,16 +228,11 @@ def build_app():
         tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], *big, "-c",
            OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
     elf = OUT / "felucca.elf"
-    ld_script = FW / "app.ld"
-    if os.environ.get("FELUCCA_AUDIO_RAM") == "1":   # (the SRAM experiment: the voices' hot DSP after core 1's loop)
-        ld_script = OUT / "app_sram.ld"
-        txt = (FW / "app.ld").read_text()
-        old = "KEEP(*(.c1_text*)) . = ALIGN(4); _c1_end = .;"
-        if old not in txt:
-            raise SystemExit("build: app.ld's .c1_text line changed; FELUCCA_AUDIO_RAM cannot place the DSP")
-        ld_script.write_text(txt.replace(old, "KEEP(*(.c1_text*)) " + " ".join(f"*(.text.{f})" for f in AUDIO_RAM_FNS) +
-                                         " . = ALIGN(4); _c1_end = .;"))
-    tc("pi32v2/bin/ld", "-T", ld_script, OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
+    if os.environ.get("FELUCCA_AUDIO_RAM") == "1":   # (the SRAM experiment: the voices' hot DSP after core 1's loop,
+        # by renaming their sections into .c1_text, which app.ld copies to SRAM and the PC guard covers)
+        tc("common/bin/objcopy", *[a for f in AUDIO_RAM_FNS
+                                   for a in ("--rename-section", f".text.{f}=.c1_text.{f}")], OUT / "felucca.o")
+    tc("pi32v2/bin/ld", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
        *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):
         (OUT / sect).unlink(missing_ok=True)
