@@ -204,11 +204,20 @@ static inline int32_t pr_cheb(int32_t x, const int16_t *w, uint32_t n)
 
 /* the FOLD module's ten, one call (type 1..10; 0: none). xb: another signal (CROSS), fb: the last out (FEEDBACK) */
 enum { FOLD_OFF, FOLD_SINE, FOLD_LOCKHART, FOLD_BUCHLA, FOLD_SERGE, FOLD_WRAP, FOLD_PHASE, FOLD_ASYM, FOLD_SPECTRAL,
-       FOLD_CROSS, FOLD_FEEDBACK, NFOLD };
+       FOLD_CROSS, FOLD_FEEDBACK, FOLD_HALF_RECTIFY, FOLD_FULL_RECTIFY, NFOLD };
 static const char *const FOLD_NAME[NFOLD] = {"FOLD OFF", "SINE FOLD", "LOCKHART FOLD", "BUCHLA FOLD", "SERGE MULTIPLY",
                                              "WAVE WRAP", "PHASE FOLD", "ASYMMETRIC FOLD", "SPECTRAL FOLD", "CROSS FOLD",
-                                             "FEEDBACK FOLD"};
-static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias, int32_t xb, int32_t fb, int32_t *adaa)
+                                             "FEEDBACK FOLD", "HALF RECTIFY", "FULL RECTIFY"};
+/* Rectification is phase-locked because it operates on this voice's current oscillator sample.
+ * A per-voice slow DC tracker recentres the unipolar result without a costly division or table. */
+static inline int32_t pf_rectify(int32_t x, uint32_t full, int32_t *dc)
+{
+    int32_t y = full ? (x < 0 ? -x : x) : (x > 0 ? x : 0);
+    *dc += (y - *dc) >> 10;
+    return clamp(y - *dc, -32767, 32767);
+}
+static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias, int32_t xb, int32_t fb,
+                              int32_t *adaa, int32_t *dc)
 {
     switch (type) {
     case FOLD_SINE: return pf_sine_adaa(x, adaa, g);
@@ -221,6 +230,8 @@ static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias,
     case FOLD_SPECTRAL: return pf_spectral(x, g);
     case FOLD_CROSS: return pf_sine(x, g + (int32_t)((int64_t)g * xb >> 15));   /* (the other's level its drive) */
     case FOLD_FEEDBACK: return pf_sine(clamp(x + (int32_t)((int64_t)fb * bias >> 15), -49151, 49151), g);
+    case FOLD_HALF_RECTIFY: return pf_rectify(x, 0u, dc);
+    case FOLD_FULL_RECTIFY: return pf_rectify(x, 1u, dc);
     default: return x;
     }
 }
