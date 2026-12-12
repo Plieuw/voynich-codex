@@ -1505,14 +1505,14 @@ static void osc_model_tests(void)
         memcpy((void *)sys.fx, save, 4);
         check("FX: every hybrid's four knobs each change the sound", ok);
     }
-    {   /* the FOLD module: each of the ten changes the sound, stays in range; ADAA smoother than the plain fold */
+    {   /* the FOLD module: every type changes the sound, stays in range; ADAA smoother than the plain fold */
         uint32_t t, all = 1, inr = 1;
         uint64_t h0;
         uint8_t kn[4] = {64, 64, 64, 64};
         mt_play(CHAR_BOOT, kn, 60, 100);
         h0 = mt_hash;
         for (t = 1; t < NFOLD; t++) {
-            sys.fold[0] = (uint8_t)((t * 128u + 10u) / 11u + 1u);
+            sys.fold[0] = (uint8_t)((t * 128u + 12u) / 13u);
             sys.fold[1] = 80;
             peak = 0;
             mt_play(CHAR_BOOT, kn, 60, 100);
@@ -1524,7 +1524,7 @@ static void osc_model_tests(void)
         }
         sys.fold[0] = 0;
         sys.fold[1] = 30;
-        check("FOLD: the ten types, each its own sound", all);
+        check("FOLD: all thirteen types, each its own sound", all);
         check("FOLD: in range", inr);
     }
     {
