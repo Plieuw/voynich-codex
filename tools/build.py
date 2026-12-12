@@ -271,8 +271,11 @@ def check(img, syms, dis, rt):
     # RAM code runs with the flash off: no calls into XIP. The second core's waiting loop (.c1_text) calls only its
     # job, through the pointer core 0 handed it (a register: "call rN")
     sect, rt_calls, c1_calls, c1_insns, rt_insns = None, [], [], 0, 0
-    c1_loop = True
+    c1_loop, c1_fns, c1_cur = True, {}, "?"
     for ln in rt.splitlines():
+        mf = re.match(r"^(?:[0-9a-f]+ <)?([A-Za-z_]\w*)(?:>:|:)$", ln.strip())
+        if mf:
+            c1_cur = mf.group(1)
         if re.match(r"^(?:[0-9a-f]+ <)?(voice_render|model_sample|filter_a|pf_fold|c1_voices)(?:>:|:)$", ln.strip()):
             c1_loop = False
         mm = re.match(r"^Disassembly of section (\S+):", ln)
@@ -283,6 +286,7 @@ def check(img, syms, dis, rt):
             continue
         if sect == ".c1_text":
             c1_insns += 1
+            c1_fns[c1_cur] = c1_fns.get(c1_cur, 0) + 1
             # (FELUCCA_AUDIO_RAM=1: the voices' DSP follows the waiting loop in .c1_text; only the loop, the code
             # before the first audio function, must call nothing but its job)
             if c1_loop and re.search(r"\bcall\b", ln) and not re.search(r"\bcall\s+r\d+\b", ln):
@@ -291,6 +295,8 @@ def check(img, syms, dis, rt):
             rt_insns += 1
             if re.search(r"\bcall\b", ln):
                 rt_calls.append(ln.strip())
+    if c1_fns:                      # (FELUCCA_AUDIO_RAM=1: what runs from SRAM, and how much)
+        notes.append(".c1_text functions: " + ", ".join(f"{k} {v}" for k, v in c1_fns.items()))
     if rt_calls:
         errors.append(f".ram_text contains calls: {rt_calls[:3]}")
     else:

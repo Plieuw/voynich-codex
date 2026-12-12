@@ -348,7 +348,7 @@ static uint32_t rosetta_pos(int32_t lvl) { return 1u + (uint32_t)clamp(lvl, 0, 1
 
 #ifndef AUDIO_TEXT                               /* (FELUCCA_AUDIO_RAM, felucca.c: the hot DSP in internal SRAM) */
 #if defined(FELUCCA_AUDIO_RAM) && FELUCCA_AUDIO_RAM
-#define AUDIO_TEXT __attribute__((section(".audio_text")))
+#define AUDIO_TEXT __attribute__((section(".audio_text"), noinline))   /* (not inlined into flash callers) */
 #else
 #define AUDIO_TEXT
 #endif
