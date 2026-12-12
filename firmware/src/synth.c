@@ -126,7 +126,7 @@ static const character_t CHARACTERS[] = {
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
 
 /* phase increments per MIDI note at the I2S clock (~44,117.6 Hz): 2^32 x f / fs */
-static const uint32_t NOTE_INC[128] = {
+static uint32_t NOTE_INC[128] = {           /* (v0.3.5: in SRAM (.data), not the flash: read every block) */
     795935u, 843264u, 893407u, 946532u, 1002816u, 1062446u, 1125622u, 1192555u,
     1263468u, 1338598u, 1418195u, 1502526u, 1591870u, 1686528u, 1786814u, 1893064u,
     2005631u, 2124892u, 2251245u, 2385111u, 2526937u, 2677196u, 2836391u, 3005051u,
@@ -145,7 +145,8 @@ static const uint32_t NOTE_INC[128] = {
     815037663u, 863502324u, 914848844u, 969248588u, 1026883108u, 1087944755u, 1152637316u, 1221176698u,
 };
 /* one sine period, 256 steps and the first again (for the interpolation), Q15 */
-static const int16_t SINE[257] = {
+static int16_t SINE[257] = {                   /* (v0.3.5: in SRAM (.data): every oscillator reads it every sample;
+                                                  * from the flash a cache miss goes out to the SPI chip) */
     0, 804, 1608, 2410, 3212, 4011, 4808, 5602, 6393, 7179, 7962, 8739, 9512, 10278, 11039, 11793,
     12539, 13279, 14010, 14732, 15446, 16151, 16846, 17530, 18204, 18868, 19519, 20159, 20787, 21403, 22005, 22594,
     23170, 23731, 24279, 24811, 25329, 25832, 26319, 26790, 27245, 27683, 28105, 28510, 28898, 29268, 29621, 29956,
@@ -761,11 +762,16 @@ static int32_t slope_v;                          /* now, 0..32767 */
 static uint8_t slope_up;                         /* TRIGGER, CYCLE: rising */
 static uint32_t slope_trig, slope_seen;          /* note ons counted (synth_note_on); those the SLOPE has seen */
 static uint8_t slope_note = 60;                  /* the last note played (FOLLOW) */
-static int32_t slope_step(uint32_t knob, uint32_t n)   /* full scale per block: ~1 ms .. ~7 s, exponential */
+static uint16_t slope_tab[128];                  /* (v0.3.5: the step a block for each knob value, made once: synth_init) */
+static int32_t slope_step_calc(uint32_t knob, uint32_t n)   /* full scale per block: ~1 ms .. ~7 s, exponential */
 {
     uint32_t k = knob & 127u, len = 44u << (k / 10u);
     len += len * (k % 10u) / 10u;
     return (int32_t)clamp((int32_t)(32767u * n / len), 1, 32767);
+}
+static int32_t slope_step(uint32_t knob, uint32_t n)
+{
+    return n == CTL && slope_tab[knob & 127u] ? slope_tab[knob & 127u] : slope_step_calc(knob, n);
 }
 static void slope_advance(uint32_t n)            /* (core 0, after the block) */
 {
@@ -944,8 +950,10 @@ static void synth_all_off(void)
 
 static void fx_reset(void);                      /* (fx.c, below) */
 static void rev_reset(void);                     /* (the second FX layer, fx.c) */
+static void tables_init(void);
 static void synth_kill(void)                     /* silence at once: shared by boot and tests */
 {
+    tables_init();
     uint32_t k;
     uint32_t j;
     for (k = 0; k < NVOICE; k++) {
@@ -1073,4 +1081,19 @@ static void synth_render(int32_t *out, uint32_t n)
     }
     lfo_advance(n);
     slope_advance(n);
+}
+
+/* the lookup tables made once at start (v0.3.5, the user's wish 12 Dec: lookup tables wherever they pay), in SRAM:
+ * the SLOPE's step per knob value (two divisions a block), the filter's tan(pi f / fs) (a division per coefficient;
+ * filter.c svf_tan). Made from the same formulas, so the values at the table's points are the ones computed before */
+static void tables_init(void)                    /* (once: synth_kill, at boot and in the tests) */
+{
+    static uint8_t made;
+    uint32_t k;
+    if (made)
+        return;
+    made = 1;
+    for (k = 0; k < 128u; k++)
+        slope_tab[k] = (uint16_t)slope_step_calc(k, CTL);
+    svf_tan_init();
 }

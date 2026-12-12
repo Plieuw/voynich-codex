@@ -438,6 +438,16 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.3.5**: tabellen in plaats van rekenwerk.
+  - De sinustabel, die elk model elke sample leest, en de nootfrequenties staan nu in het interne geheugen (SRAM) in
+    plaats van in de flash.
+  - De filtercoëfficiënten komen uit een tabel in plaats van uit een deling. Het verschil met de formule is kleiner
+    dan 0,5 %, dus niet te horen.
+  - De stappen van de SLOPE komen ook uit een tabel.
+  - Apart (geen release): een **testbestand waarin de DSP van de stemmen vanuit SRAM draait** in plaats van uit de
+    flash, zoals M-VAVE's eigen firmware doet. Zie de toelichting bij de release. Alleen proberen op één FM-1 met een
+    Transporter bij de hand.
+  - Niet op de FM-1 getest.
 - **v0.3.4**: verder met de chip.
   - Ook de delingen door een getal van 1 tot 9 die per sample lopen (in de modellen met trappen en modi, CASCADE,
     MODAL) gaan nu zonder de deler. Bit voor bit dezelfde klank.

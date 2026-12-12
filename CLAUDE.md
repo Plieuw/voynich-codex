@@ -76,8 +76,10 @@ lines) gets them back. Before anything goes onto an FM-1:
   reachable from here) compares flags and counts divides. GLO a third time: the CHIP page, the FM-1 timing itself.
   -O2 / -mcpu=r3 / FPU / HW FFT / DSP in .ram_text: not without a hardware test (they touch the platform).
   v0.3.5 experiment (branch experiment/dsp-sram, artifact only, never a release until it ran on an FM-1):
-  FELUCCA_AUDIO_RAM=1 puts AUDIO_TEXT (voice_render, model_sample, filter_a, pf_fold, c1_voices) after the core-1 loop
-  in .c1_text (SRAM, inside the PC guard window); the audio path is ~47 KB, larger than the 32 KB I-cache.
+  FELUCCA_AUDIO_RAM=1: build.py sets section .c1_text.<fn> on voice_render, model_sample, pf_fold, c1_voices in the
+  optimised IR (SRAM after the core-1 loop, inside the PC guard window; + -pi32v2-large-program for the far calls).
+  The audio path is ~47 KB, larger than the 32 KB I-cache. Lookup tables (v0.3.5): SINE, NOTE_INC in .data (SRAM);
+  svf_tan, slope_tab made once by tables_init (synth_kill).
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.

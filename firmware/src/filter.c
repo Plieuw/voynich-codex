@@ -39,14 +39,31 @@ static int16_t pipe_mem[NVOICE][2][PIPE_LEN] __attribute__((section(".pool"), al
 
 /* Simper's SVF, a block's coefficients (Q15; k Q14) */
 typedef struct { int32_t a1, a2, a3, k; } svfc_t;
+/* tan(pi f / fs), Q14, for inc = k 2^21 (k 0 .. SVF_TAN_N - 1: up to 1.5e9, ~15 kHz), made once (synth.c
+ * tables_init) by the formula below; between the points linear (v0.3.5: a lookup in place of a division) */
+#define SVF_TAN_N 718u
+static uint16_t svf_tan[SVF_TAN_N + 1u];
+static int32_t svf_tan_calc(uint32_t inc)
+{
+    return sine_at(inc >> 1) * 16384 / sine_at((inc >> 1) + 0x40000000u);
+}
+static void svf_tan_init(void)
+{
+    uint32_t k;
+    for (k = 0; k <= SVF_TAN_N; k++)
+        svf_tan[k] = (uint16_t)clamp(svf_tan_calc(k << 21), 0, 65535);
+}
 static void svf_coef(svfc_t *c, uint32_t inc, int32_t kq14)   /* inc: 2^32 f / fs; k = 1/Q, Q14 (328 .. 32768) */
 {
     int32_t g, den;
+    uint32_t i;
     if (inc > 1500000000u)                       /* (~15 kHz at most) */
         inc = 1500000000u;
     if (inc < 20000u)
         inc = 20000u;
-    g = sine_at(inc >> 1) * 16384 / sine_at((inc >> 1) + 0x40000000u);   /* tan(pi f / fs), Q14 */
+    i = inc >> 21;                               /* tan(pi f / fs), Q14: the table, between its points linear */
+    g = svf_tan[i] ? svf_tan[i] + (int32_t)(((svf_tan[i + 1u] - svf_tan[i]) * (int32_t)((inc >> 5) & 0xFFFFu)) >> 16)
+                   : svf_tan_calc(inc);          /* (not made yet: tests calling before synth_init) */
     den = 16384 + (g * (g + kq14) >> 14);
     c->a1 = (1 << 29) / den;
     c->a2 = g * c->a1 >> 14;

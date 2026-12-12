@@ -2158,6 +2158,18 @@ static void div_tests(void)
             bad += mo_div_small(n, j) != n / (int32_t)j;
     }
     check("DIV: the constant divisions without the divider equal C's '/' (3 5 6 27 32767, 2..256, 1..12)", bad == 0);
+    {   /* v0.3.5: the filter's tan table against the formula it replaces: within 0.5 % (or 2 in Q14) */
+        uint32_t inc, worst = 0;
+        tables_init();
+        for (inc = 2097152u; inc < 1500000000u; inc += 1234567u) {
+            int32_t want = svf_tan_calc(inc), i = (int32_t)(inc >> 21);
+            int32_t got = svf_tan[i] + (int32_t)(((svf_tan[i + 1] - svf_tan[i]) * (int32_t)((inc >> 5) & 0xFFFFu)) >> 16);
+            int32_t err = got > want ? got - want : want - got;
+            if (err > 2 && (uint32_t)err * 200u > (uint32_t)want && (uint32_t)err > worst)
+                worst = (uint32_t)err;
+        }
+        check("TABLES: the filter's tan table within 0.5 % of the formula", worst == 0);
+    }
 }
 
 /* FX delay memory: every active line must fit in the 160 KiB pool and regions must not overlap. */

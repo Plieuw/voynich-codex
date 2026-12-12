@@ -71,15 +71,31 @@ toolchain in CI, `tools/chipset_probe.py`) unless it says FM-1.
   19 892 (with the FX and reverb inlined), `voice_render` 9 442, `model_sample` 9 432, the audio ISR 4 754,
   `filter_a` 1 446, `pf_fold` 792, `fdn_run` 522. So with the UI and BLE code also passing through the I-cache, every
   block fetches code again from the SPI flash. M-VAVE's SDK puts the audio interrupt's code in SRAM for this reason.
-- The experiment puts the voices' inner loop (`voice_render`, `model_sample`, `filter_a`, `pf_fold`, `c1_voices`;
-  ~21 KB) in `.audio_text`, after the second core's waiting loop in `.c1_text` (RAMTEXT, 24 KB). That code is copied
-  with it at start (main.c) and lies inside the PC guard's RAM window (`_c1_end`), so `hal/` is unchanged. The linker
-  script and `build.py`'s `.c1_text` check change.
+- The experiment moves the voices' inner loop (`voice_render` 2902 insns, `model_sample` 3122, `pf_fold` 258,
+  `c1_voices`; ~19 KB) into `.c1_text`, after the second core's waiting loop (RAMTEXT, 24 KB). The code is copied
+  with it at start (main.c) and lies inside the PC guard's RAM window (`_c1_end`), so `hal/` and `app.ld` are
+  unchanged. `tools/build.py` optimises the IR as the normal build does, then gives those four functions the section
+  `.c1_text.<name>` and compiles. A section set in the C source stops the inliner, and the old objcopy cannot rename.
+  Code in SRAM (0x01C0....) and code in the flash (0x0200....) lie about 4 MB apart, past a direct call's reach, so
+  the experiment build uses M-VAVE's `-pi32v2-large-program`. That flag changes every call in the image: one more
+  reason it is a hardware test, not a release.
 - CI builds it on `experiment/**` only, as the artifact `voynich-codex-ble-SRAM-TEST`. The CHIP page says
   "DSP IN SRAM". To compare: one FM-1 with a Transporter at hand, the same model and chord, AUDIO % and PEAK on the
   CHIP page with v0.3.4 and with this file.
 - If it holds up on the device, next is `synth_render` (the FX and reverb) in the 8 KB above RAMTEXT or in the RAM
   region. That means a wider PC window: a `hal/` change with its own hardware test.
+
+## v0.3.5: lookup tables (the user's wish: lookup tables wherever they pay)
+
+- `SINE` (every oscillator, every sample) and `NOTE_INC` sit in SRAM (`.data`), not the flash: a D-cache miss now
+  goes to SRAM instead of the SPI chip. The FX lines and the TUBE lines stream through the D-cache, so misses
+  happen.
+- The filter's `tan(pi f / fs)` (`svf_coef`: per voice per block, up to four times) is a 719-point table with
+  linear steps, made at start from the same formula. It is within 0.5 % of the formula (test). One division of the
+  two is left.
+- The SLOPE's step per knob value: a 128-entry table made at start (two divisions a block).
+- Not tables: the soft clips and folds are already a few multiplies (`pr_sat`, `fx_soft`) or the sine table (the
+  folds). A table would not be faster than that.
 
 ## Not done, and why
 
