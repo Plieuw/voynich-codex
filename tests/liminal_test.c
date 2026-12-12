@@ -1279,7 +1279,7 @@ static void module_tests(void)
               player_logic_output(player_logic_mask_for(0u, 1u), 0u));
         sys.seq[2] = 96u;
         {
-            uint32_t seen = player_logic_seen(4u, 4u, 4u, 0u);
+            uint32_t seen = player_logic_seen(0u, 4u, 4u, 4u, 0u);
             for (p = 0; p < 46u; p++) audible &= (player_logic_mask_for(p, seen) & seen) != 0u;
         }
         check("LOGIC: every profile has at least one hit in the actual recipe/clock pattern", audible);
