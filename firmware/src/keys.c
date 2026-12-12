@@ -307,8 +307,8 @@ static void player_block(void)
                 pl_logic_profile = profile;
             }
             state = player_logic_state(pos, len, seq_steps, arp_steps, form, &idx);
-            sys.player_logic_mod = player_logic_output(pl_logic_mask, state) ? 32767 : -32767;
-            if (player_logic_output(pl_logic_mask, state)) {
+            sys.player_logic_mod = (player_logic_output(pl_logic_mask, state) ^ ((sys.matrix_logic[1] >> 4) & 1u)) ? 32767 : -32767;
+            if (player_logic_output(pl_logic_mask, state) ^ ((sys.matrix_logic[1] >> 4) & 1u)) {
                 int32_t base = arp_note(pl_i);
                 if (base >= 0) {
                     int32_t interval = seq_tick && euclid && seq_int[idx] != -128 ? seq_int[idx] : 0;
