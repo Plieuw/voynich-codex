@@ -240,7 +240,7 @@ static void player_block(void)
         pl_logic_bar = 0xFFFFFFFFu;
         return;
     }
-    if (!combo) pl_logic_bar = 0xFFFFFFFFu;
+    if (!combo) { pl_logic_bar = 0xFFFFFFFFu; sys.player_logic_mod = 0; }
     pos = beat_count * steps + (uint32_t)(((uint64_t)synth_beat * steps) >> 32);
     frac = synth_beat * steps;
     /* Publish the phrase as two independent bipolar control signals. These are control-rate values,
