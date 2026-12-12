@@ -147,7 +147,7 @@ static void settings_boot(void)          /* power-on, before the audio */
                 sys.matrix[j] = s.matrix[j] & 127u;
         if (n >= (int)__builtin_offsetof(settings_t, matrix_logic) + 2) {
             sys.matrix_logic[0] = s.matrix_logic[0] % 46u;
-            sys.matrix_logic[1] = s.matrix_logic[1] & 15u;
+            sys.matrix_logic[1] = s.matrix_logic[1] & 31u;
         }
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
             sys.filt_world = (uint8_t)(s.filt_world % NFW);
@@ -191,7 +191,7 @@ static int settings_save(void)           /* 0 = saved */
         for (j = 0; j < 12u; j++)
             s.matrix[j] = sys.matrix[j];
         s.matrix_logic[0] = sys.matrix_logic[0] % 46u;
-        s.matrix_logic[1] = sys.matrix_logic[1] & 15u;
+        s.matrix_logic[1] = sys.matrix_logic[1] & 31u;
     }
     return st_save(OBJ_SETTINGS, &s, sizeof s);
 }
@@ -550,8 +550,8 @@ static void ui_input(void)
                 sys.matrix_logic[0] = (uint8_t)(((int32_t)sys.matrix_logic[0] + d + 46 * 8) % 46);
             if ((d = ui_enc(EN_K2)) != 0 && (d & 1))
                 sys.matrix_logic[1] ^= (uint8_t)(1u << matrix_input);
-            if ((d = ui_enc(EN_K3)) != 0)
-                sys.matrix_logic[1] = (uint8_t)(((int32_t)sys.matrix_logic[1] + d + 16) % 16);
+            if ((d = ui_enc(EN_K3)) != 0 && (d & 1))
+                sys.matrix_logic[1] ^= 16u;
         } else {
             if ((d = ui_enc(EN_SELECT)) != 0)
                 matrix_lane = (uint8_t)(((int32_t)matrix_lane + d + 32) % 4);
