@@ -1231,6 +1231,30 @@ static void module_tests(void)
         sys.arp[0] = 0;
         run_ms(5);
     }
+    /* ARP: five legacy modes retain their positions; three new modes occupy the former off-only low range. */
+    {
+        static const uint8_t MODE_VALUE[8] = {16, 50, 70, 95, 127, 1, 8, 15};
+        uint32_t m, i, ok = 1, legacy;
+        reset();
+        pl_n = 4;
+        pl_held[0] = 48; pl_held[1] = 55; pl_held[2] = 60; pl_held[3] = 67;
+        pl_vel[0] = pl_vel[1] = pl_vel[2] = pl_vel[3] = 100;
+        sys.arp[2] = 64;
+        for (m = 0; m < 8u; m++) {
+            sys.arp[0] = MODE_VALUE[m];
+            pl_walk = 0; pl_rnd = 0xA5A5u;
+            for (i = 0; i < 32u; i++) {
+                int32_t note = arp_note(i);
+                ok &= note >= 48 && note <= 79;
+            }
+        }
+        sys.arp[2] = 0;
+        sys.arp[0] = 50; pl_walk = 0;
+        legacy = arp_note(0) == 67;
+        check("ARP: all eight zodiac paths stay within the held notes and octave range", ok);
+        check("ARP: legacy DOWN knob position remains unchanged", legacy);
+        reset();
+    }
     /* SEQ: four steps from the note held, a step an eighth; nothing held: it waits */
     {
         uint32_t n = 0, last = 0xFFu, notes_ok = 1;

@@ -1,0 +1,65 @@
+# Stratosphere — manuscript expansion
+
+This note records the current implementation direction for the FM-1 target. It is an original synthesis design informed by the historical references below; it does not reproduce proprietary DP/4 code or claim that the undeciphered Voynich text has been read.
+
+## Sequencer and arpeggiator
+
+The sequencer remains a fixed 16-step pattern with bounded per-step interval/accent data. The fourth control is now FORM / EVOLVE:
+
+- 0–31: recipe-script form; low five bits set mutation probability.
+- 32–63: mirrored reading; alternate bars reverse the path and invert intervals.
+- 64–95: interleaved / Euclidean reading; the accent control also determines pulse density.
+- 96–127: golden-spiral reading; each bar shifts the interleaving and the low five bits set mutation probability.
+
+The arpeggiator keeps the original five positions for values 16–127. Values 1–15 now expose three extra traversals, with 0 still OFF:
+
+- inward/outward: alternate between the low and high ends;
+- octave fan: traverse octaves before advancing the note;
+- drift: a bounded random walk over the held-note/octave set.
+
+All note generation still passes through the existing SRC_GEN event path. It does not duplicate held notes or alter the keyboard/MIDI note-off bookkeeping. The ARP's additional state is one 32-bit walk index.
+
+## Serge oscillator additions
+
+Two new models are appended to the existing model list, preserving earlier character indices:
+
+- SERGE SLOPE — PolyBLEP variable-width pulse, independent slope oscillator, fold and cross-multiply. The variable comparator edges use the existing BLEP pulse primitive.
+- SERGE WAVE MULT — one to four staged wave-multiplication passes, reusing the existing sine lookup, fold and Serge cross-multiply primitives.
+
+The previous Serge models now each have their own manuscript drawing as well: Triplex (three rosettes), Mirror (paired astronomical paths), Rung (marginal ladder of stars), Triple (three vessel roots), Slope (unequal rising/descending arcs), and Wave Mult (nested rosette petals). These are page-specific interpretations of MS 408's visual grammar, not generic controls.
+
+## Ensoniq-inspired effects
+
+Three mutually exclusive hybrids are added to the existing FX atlas:
+
+- VELLUM PLATE — stereo pre-delay, two short all-pass diffusion stages per side, then the existing four-line FDN.
+- GATED CATHEDRAL — the same FDN memory and lines, with an envelope-controlled output gate; the internal reverb tail continues to decay naturally.
+- SIX VOICE ENSEMBLE — six modulated taps from the existing stereo delay lines.
+
+They reuse the existing 81,920-sample FX pool. No additional long delay, grain, or FDN arrays are allocated. The plate's four all-pass memories and the gate follower are scalar state only. The new FX pages have separate illustrations instead of sharing one generic world drawing.
+
+## FM-1 resource rules
+
+- 8 voices maximum; 32-frame audio blocks; 44.1 kHz nominal sample rate.
+- One FX hybrid runs at a time, after the voice sum.
+- The FDN, pitch shifter, grains, resonators, pre-delay and chorus taps share the existing FX pool layout.
+- The three TUBE waveguides and SERGE TRIPLE use the existing per-voice TUBE pool; the new models allocate no additional audio buffers.
+- New audio paths use bounded fixed-point operations, lookup tables, PolyBLEP edges, fixed loop bounds and block-rate parameter preparation. No floating point, heap allocation, or runtime-generated tables are introduced.
+- The existing audio-load guard remains authoritative: it reduces the voice cap when a block is late or load exceeds its high threshold, and restores voices only after sustained low load. Do not promise eight voices for every model/FX combination.
+- UI geometry is main-loop work; it is not called from the sample loop.
+
+### Measured baseline
+
+The preceding green CI build (before these additions) reported 26,244 bytes of .data + .bss and 317,288 of 368,640 bytes in the pool. The new features above intentionally reuse the pool, but the updated build must be measured again for flash image size, ordinary RAM, pool high-water mark, tests and screenshots. Those post-change numbers—not the earlier baseline—are the acceptance evidence.
+
+## Manuscript and synthesis references
+
+- Yale Beinecke MS 408 record and section descriptions: https://beinecke.library.yale.edu/beinecke/collections/beinecke-cipher-voynich-manuscript
+- Yale's high-resolution manuscript access note: https://ask.library.yale.edu/faq/174903
+- Digital folio index for the manuscript's sections and surviving leaves: https://www.thevoynich.org/manuscript
+- Ensoniq DP/4 musician's manual: four independent processors, parallel/serial routing, feedback paths and a broad algorithm family: https://umlsrt.com/StudioDocuments/Ensoniq%20DP4%20Manual%20.pdf
+- Serge Modular La Bestia manual, Wave Multipliers: https://serge-modular.com/docs/Serge%20LaBestia3%20manual.pdf
+- Serge TANTRA manual, Wave Multiplier and sequencer concepts: https://serge-modular.com/docs/TANTRA%20user%20manual.pdf
+- Research paper on virtual analog models of the Serge middle Wave Multiplier: https://www.mdpi.com/2076-3417/7/12/1328
+
+The folio references used for the UI are based on the manuscript's conventional sectioning: astronomical/zodiac pages (f68r–f73v), bathing pages (around f78v), pharmaceutical/root imagery (around f82v), rosettes (f85v–86r), and starred recipes (f103r–f116r). Folio scans are the visual source; the firmware drawings are original vector interpretations sized for the FM-1 display.

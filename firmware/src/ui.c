@@ -80,7 +80,7 @@ static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP",
 static uint8_t ui_mod;
 static const char *const MOD_KNOB[NMOD][4] = {   /* (the module pages' knobs; FOLIO, FX, FILTER: their own) */
     {"", "", "", ""}, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"LEVEL", "CURVE", "VELOCITY", "DRIVE"},
-    {"STEPS", "RATE", "ACCENT", "VARIATION"}, {"MODE", "RATE", "RANGE", "GATE"}, {"RATE", "DEPTH", "SPREAD", "SHAPE"},
+    {"STEPS", "RATE", "ACCENT", "FORM / EVOLVE"}, {"MODE", "RATE", "RANGE", "GATE"}, {"RATE", "DEPTH", "SPREAD", "SHAPE"},
     {"", "", "", ""}, {"TYPE", "DRIVE", "BIAS", "MIX"}, {"", "", "", ""}, {"FEEDBACK", "VCM", "CROSS", "HARMONIC"}};
 static const char *knob_name(uint32_t m, uint32_t j)   /* the name of KNOB j + 1 on page m */
 {
