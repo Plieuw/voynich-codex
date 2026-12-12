@@ -449,8 +449,8 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
         chip_bench();
     cv_begin(240, half ? 124 : 116, T_BG);
     if (!half) {
-        cv_text(8, 4, &AF_S, "CHIP", T_MID);
-        cv_text_r(232, 4, &AF_S, "AC791N, MEASURED", T_THEME, T_BG);
+        cv_text(8, 4, &AF_S, "CHIP  AC791N", T_MID);
+        cv_text_r(232, 4, &AF_S, "SELECT: MEASURE", T_THEME, T_BG);
     } else
         cv_rect(0, 0, 240, 1, T_LINE);
     for (k = k0; k < k1; k++) {
@@ -464,8 +464,22 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
         }
         cv_text_r(232, y, &AF_S, b, k == 5u || k == 6u ? T_THEME : T_TEXT, T_BG);
     }
-    if (half)
-        cv_text(8, 92, &AF_S, "TURN SELECT: MEASURE AGAIN", T_DIM);
+    if (half) {   /* the audio's own load, live (v0.3.4): play and read; PRESETS steps the model here, to compare them */
+        char d[40];
+        str_cpy(d, "AUDIO ", sizeof d);
+        fmt_int(c, (int32_t)(sys.cpu_q8 * 100u / 256u)); ui_cat(d, sizeof d, c);
+        ui_cat(d, sizeof d, "%   PEAK ");
+        fmt_int(c, (int32_t)felucca_dbg.max_us); ui_cat(d, sizeof d, c);
+        ui_cat(d, sizeof d, " US");
+        cv_text(8, 82, &AF_S, d, T_THEME);
+        str_cpy(d, "V ", sizeof d);
+        fmt_int(c, (int32_t)sys.voices); ui_cat(d, sizeof d, c);
+        ui_cat(d, sizeof d, "/");
+        fmt_int(c, (int32_t)synth_max); ui_cat(d, sizeof d, c);
+        cv_text_r(232, 82, &AF_S, d, T_THEME, T_BG);
+        cv_text(8, 102, &AF_S, CHARACTERS[sys.character % NCHAR].name, T_TEXT);
+        cv_text_r(232, 102, &AF_S, "PRESETS", T_DIM, T_BG);
+    }
     cv_blit(0, half ? 116u : 0u);
 }
 
@@ -957,9 +971,16 @@ static void ui_input(void)
             }
         }
     }
-    if (sys.page == PAGE_CHIP && ui_enc(EN_SELECT) != 0) {   /* the CHIP page: SELECT measures again */
-        cb_done = 0;
-        ui_say("MEASURING");
+    if (sys.page == PAGE_CHIP) {                 /* the CHIP page: SELECT measures again, PRESETS steps the model */
+        if (ui_enc(EN_SELECT) != 0) {
+            cb_done = 0;
+            ui_say("MEASURING");
+        }
+        if ((d = ui_enc(EN_PRESET)) != 0) {
+            character_load((uint32_t)((int32_t)sys.character + d + NCHAR * 4) % NCHAR);
+            felucca_dbg.max_us = 0;              /* (the peak: this model's from now) */
+            ui_say(CHARACTERS[sys.character].name);
+        }
     }
     if (sys.page == PAGE_MIDI) {                 /* the MIDI page: TRS IN, USB MIDI, RX and TX channels */
         if ((d = ui_enc(EN_K1)) != 0) {

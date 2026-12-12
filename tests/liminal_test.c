@@ -2154,8 +2154,10 @@ static void div_tests(void)
         bad += pr_div32767(n) != n / 32767;
         for (j = 1; j <= 8u; j++)
             bad += pr_div2k(n, j) != n / (1 << j);
+        for (j = 1; j <= 12u; j++)
+            bad += mo_div_small(n, j) != n / (int32_t)j;
     }
-    check("DIV: the constant divisions without the divider equal C's '/' (3 5 6 27 32767, 2..256)", bad == 0);
+    check("DIV: the constant divisions without the divider equal C's '/' (3 5 6 27 32767, 2..256, 1..12)", bad == 0);
 }
 
 /* FX delay memory: every active line must fit in the 160 KiB pool and regions must not overlap. */

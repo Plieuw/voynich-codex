@@ -125,6 +125,7 @@ static uint8_t midi_in_source[MQ];
 static volatile uint32_t mi_w, mi_r;
 static volatile uint8_t midi_in_overflow;
 #include "../firmware/src/keys.c"
+static struct { uint32_t max_us; } felucca_dbg = {312u};   /* (audio.c's diagnostics: the CHIP page reads the peak) */
 #include "../firmware/src/ui.c"
 
 static int32_t abuf_[2 * CTL];

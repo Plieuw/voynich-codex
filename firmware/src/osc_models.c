@@ -384,12 +384,21 @@ static inline int32_t mo_smooth_q15(int32_t current, int32_t target, int32_t amo
     return current + ((target - current) * amount >> 15);
 }
 
-/* Signed division by a bounded positive model stage/mode count (1..9).
- * PI32V2 lowers this to its signed divide instruction; avoid a switch that
- * adds dispatch code without removing the variable divide. */
+/* Signed division by a bounded positive model stage/mode count (1..9), per sample. v0.3.3: no longer the hardware
+ * divider: a table of Hacker's Delight magic numbers (dsp_prim.h), C's quotient bit for bit; above 9 the divider */
+static const int32_t MO_DIV_M[10] = {0, 0, (int32_t)0x80000001u, 0x55555556, (int32_t)0x80000001u, 0x66666667,
+                                     0x2AAAAAAB, (int32_t)0x92492493u, (int32_t)0x80000001u, 0x38E38E39};
+static const uint8_t MO_DIV_S[10] = {0, 0, 0, 0, 1, 1, 0, 2, 2, 1};
 static inline int32_t mo_div_small(int32_t value, uint32_t divisor)
 {
-    return value / (int32_t)divisor;
+    int32_t m, q;
+    if (divisor <= 1u || divisor > 9u)
+        return divisor == 1u ? value : value / (int32_t)divisor;
+    m = MO_DIV_M[divisor];
+    q = pr_mulhs(m, value);
+    if (m < 0)
+        q += value;
+    return pr_q_fix(q >> MO_DIV_S[divisor]);
 }
 
 static inline int32_t mo_svf(int32_t *lo, int32_t *bp, int32_t x, int32_t f, int32_t q)
@@ -767,7 +776,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             sum += prev;
         }
         v->pa += cinc;
-        y = clamp(sum / (int32_t)n, -32767, 32767);
+        y = clamp(mo_div_small(sum, n), -32767, 32767);
         break;
     }
     case OSC_MEDICINE: {

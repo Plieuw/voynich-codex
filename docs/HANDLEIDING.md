@@ -438,6 +438,13 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.3.4**: verder met de chip.
+  - Ook de delingen door een getal van 1 tot 9 die per sample lopen (in de modellen met trappen en modi, CASCADE,
+    MODAL) gaan nu zonder de deler. Bit voor bit dezelfde klank.
+  - **CHIP-pagina** uitgebreid: onderaan staan de audiolast nu (%), de piek van een audioblok in microseconden en
+    het aantal stemmen (gespeeld/toegestaan). Met PRESETS wissel je daar het model, en de piek begint dan opnieuw.
+    Zo meet je op de FM-1 zelf welk model hoeveel kost: speel een akkoord, lees, draai verder.
+  - Niet op de FM-1 getest.
 - **v0.3.3**: de chip beter benut (zie `docs/CHIPSET_DSP.md`).
   - De AC791N heeft twee DSP-kernen (tot 320 MHz), een hardwaredeler en een vermenigvuldiger die 32 x 32 -> 64 bit
     in één instructie doet. Hij heeft ook een FPU en een hardware-FFT; die worden nog niet gebruikt.

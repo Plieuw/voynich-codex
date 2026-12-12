@@ -53,6 +53,18 @@ toolchain in CI, `tools/chipset_probe.py`) unless it says FM-1.
    nanoseconds and as a multiple of an add. This turns the open question (how slow is the divider? how much does a
    flash table cost against SRAM?) into a number from this chip.
 
+## v0.3.4
+
+- `mo_div_small` (the per-sample division by a model's stage or mode count, 1..9) uses a table of magic numbers
+  instead of the divider. CASCADE's mean uses it too.
+- The CHIP page shows the audio's own load live: the load %, the peak block time in us and the voices against the
+  CPU guard's limit. PRESETS steps the model there, which gives per-model cost on the device.
+- The two cores are already balanced for how the work is laid out. Core 1 renders every other voice. The FX and the
+  reverb (each about one voice's work on the host) run on core 0 after both cores have finished their voices, so
+  giving core 1 more voices would not shorten the block. A real gain would pipeline them: the FX and reverb of block
+  n-1 on core 1 while block n's voices render, at the cost of one block of latency (0.73 ms). That puts `fx` state
+  on another core while the main loop changes presets: it needs a careful handover and a hardware test.
+
 ## Not done, and why
 
 - **-O2 / -mcpu=r3 for the audio code.** This changes the code of the whole translation unit, the platform layer
