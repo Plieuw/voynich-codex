@@ -27,20 +27,20 @@
 #define FXN 81920u                               /* the shared memory: 160 KiB of int16 (0.93 s a side at most) */
 static int16_t fxbuf[FXN] FX_POOL;
 
-enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, FX_SERGE_CLOUD, FX_SERGE_ECHO, NFX };
+enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, FX_SERGE_CLOUD, FX_SERGE_ECHO, FX_VELLUM_PLATE, FX_GATED_HALL, FX_SIX_VOICE, NFX };
 enum { W_NONE, W_TIME, W_PITCH, W_SPACE, W_MATTER, W_MUTATION, W_TEXTURE, W_RHYTHM };
 static const char *const FX_NAME[NFX] = {"FX OFF", "MOVING CONSTELLATION", "CELESTIAL VOICE", "FRACTAL CHOIR",
                                          "INFINITE GARDEN", "LIQUID METAL", "BOTANICAL ECHO", "TIME ALCHEMIST",
-                                         "ORGANIC SPACE", "FRACTAL ECHO", "SERGE RESONANT CLOUD", "SERGE FOLD ECHO"};
+                                         "ORGANIC SPACE", "FRACTAL ECHO", "SERGE RESONANT CLOUD", "SERGE FOLD ECHO", "VELLUM PLATE", "GATED CATHEDRAL", "SIX VOICE ENSEMBLE"};
 static const uint8_t FX_WORLD[NFX] = {W_NONE, W_TIME, W_PITCH, W_SPACE, W_SPACE, W_MATTER, W_MUTATION, W_MUTATION,
-                                      W_TEXTURE, W_RHYTHM, W_MATTER, W_MUTATION};
-static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 205, 205};   /* (the wet levelled with
+                                      W_TEXTURE, W_RHYTHM, W_MATTER, W_MUTATION, W_SPACE, W_SPACE, W_TIME};
+static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 205, 205, 256, 256, 256};   /* (the wet levelled with
                                                   * the dry, measured: tests/liminal_test.c fx_tests; Q8) */
 static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while one turns) */
     {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"TIME", "FEEDBACK", "MOTION", "MIX"}, {"INTERVAL", "ORBIT", "DELAY", "MIX"},
     {"SIZE", "PITCH", "DECAY", "MIX"}, {"SIZE", "SHIMMER", "FREEZE", "MIX"}, {"TUNE", "DECAY", "TONE", "MIX"},
     {"DENSITY", "GRAIN", "ECHO", "MIX"}, {"REVERSE", "PITCH", "FREEZE", "MIX"}, {"VOWEL", "SIZE", "DRIVE", "MIX"},
-    {"TIME", "FEEDBACK", "STARS", "MIX"}, {"INTERVAL", "DAMP", "RETURN", "MIX"}, {"TIME", "FEEDBACK", "FOLD", "MIX"}};
+    {"TIME", "FEEDBACK", "STARS", "MIX"}, {"INTERVAL", "DAMP", "RETURN", "MIX"}, {"TIME", "FEEDBACK", "FOLD", "MIX"}, {"PREDELAY", "DECAY", "DAMP", "MIX"}, {"SIZE", "GATE", "DECAY", "MIX"}, {"RATE", "DEPTH", "SPREAD", "MIX"}};
 static const char *const FX_WORLD_NAME[8] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM"};
 
 typedef struct { uint32_t base, len, w; } fxline_t;
@@ -163,6 +163,7 @@ static struct {
     fxgrain_t gr[NGRAIN];
     uint32_t mod, gtimer, rnd, step_last;
     int32_t rz[3], lp[2];
+    int32_t ap[4], gate_env;              /* tiny diffuser and envelope state; no extra audio pool */
     int32_t vis[8];                              /* for the drawing: energies (taps, lines, grains ...), Q15-ish */
     uint8_t freeze;
 } fx;
@@ -172,7 +173,7 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
     uint32_t k;
     fx.a.base = 0; fx.a.len = 40000u;
     fx.b.base = 40000u; fx.b.len = 40000u;
-    if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC || algo == FX_SERGE_CLOUD) {   /* (FDN in the main's place) */
+    if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC || algo == FX_SERGE_CLOUD || algo == FX_VELLUM_PLATE || algo == FX_GATED_HALL) {   /* (FDN in the main's place) */
         for (k = 0; k < 4u; k++) {
             fx.fdn.ln[k].base = k * 6000u;
             fx.fdn.ln[k].len = 6000u;
@@ -206,6 +207,8 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
     fx.ps[0].p = 0;
     fx.ps[1].p = 0x800000u;
     fx.lp[0] = fx.lp[1] = 0;
+    for (k = 0; k < 4u; k++) fx.ap[k] = 0;
+    fx.gate_env = 0;
     fx.freeze = 0;
 }
 
@@ -241,6 +244,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     uint32_t cloud_d[3] = {0, 0, 0}, echo_d[2] = {0, 0};
     int32_t cloud_g = 0, cloud_damp = 0, cloud_fold = 0, cloud_size = 0;
     int32_t echo_fb = 0, echo_fold = 0;
+    uint32_t plate_pre = 0, chorus_base = 0, chorus_depth = 0;
+    int32_t plate_g = 0, plate_damp = 0, gate_threshold = 0, gate_g = 0;
     if ((uint8_t)(sys.fx_algo % NFX) != fx.next)
         fx.next = (uint8_t)(sys.fx_algo % NFX);
     if (fx.next != fx.algo) {                    /* a new hybrid: the wet away first (~23 ms) */
@@ -296,6 +301,19 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         echo_d[1] = d < fx.b.len - 2u ? d : fx.b.len - 3u;
         echo_fb = 6000 + (P1 * 25500 >> 15);   /* always below unity */
         echo_fold = 256 + (P2 * 3800 >> 15);
+    }
+    if (fx.algo == FX_VELLUM_PLATE) {
+        plate_pre = 24u + (uint32_t)(P0 * 900 >> 15);
+        plate_g = 18500 + (P1 * 13500 >> 15);
+        plate_damp = 5000 + (P2 * 24500 >> 15);
+    }
+    if (fx.algo == FX_GATED_HALL) {
+        gate_threshold = 300 + (P1 * 5000 >> 15);
+        gate_g = 18500 + (P2 * 13500 >> 15);
+    }
+    if (fx.algo == FX_SIX_VOICE) {
+        chorus_base = 480u + (uint32_t)(P2 * 2500 >> 15);
+        chorus_depth = 12u + (uint32_t)(P1 * 1100 >> 15);
     }
     if (fx.algo == FX_SERGE_CLOUD) {
         cloud_g = 9000 + (P2 >> 1);
@@ -377,6 +395,46 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 e[k] += y < 0 ? -y : y;
             }
             e[4] += sh < 0 ? -sh : sh;
+            break;
+        }
+        case FX_VELLUM_PLATE: {            /* diffused plate: shared pre-delay and FDN, four scalar all-pass states */
+            int32_t dl, ol, or_, x1, x2, y1, y2;
+            ln_put(&fx.sl, x);
+            dl = ln_get(&fx.sl, plate_pre);
+            x1 = dl; y1 = fx.ap[0] - (x1 * 21000 >> 15); fx.ap[0] = x1 + (y1 * 21000 >> 15);
+            x2 = y1; y2 = fx.ap[1] - (x2 * 17000 >> 15); fx.ap[1] = x2 + (y2 * 17000 >> 15);
+            fdn_run(&fx.fdn, x2, x2, 88 + (P0 >> 8), plate_g, plate_damp, fx.mod, &ol, &or_, 0);
+            wl = ol + (x2 >> 2);
+            wr = or_ + (x2 >> 2);
+            e[0] += ol < 0 ? -ol : ol; e[1] += or_ < 0 ? -or_ : or_;
+            e[2] += x2 < 0 ? -x2 : x2;
+            break;
+        }
+        case FX_GATED_HALL: {                /* the FDN tail remains alive; its output passes a musical gate */
+            int32_t ol, or_, level = (xl < 0 ? -xl : xl) + (xr < 0 ? -xr : xr), gate;
+            fx.gate_env += (level - fx.gate_env) >> (level > fx.gate_env ? 2 : 7);
+            gate = clamp((fx.gate_env - gate_threshold) * 32767 / (gate_threshold + 1), 0, 32767);
+            fdn_run(&fx.fdn, xl, xr, 72 + (P0 >> 8), gate_g, 15000 + (P1 >> 1), fx.mod, &ol, &or_, 0);
+            wl = (int32_t)((int64_t)ol * gate >> 15);
+            wr = (int32_t)((int64_t)or_ * gate >> 15);
+            e[0] += ol < 0 ? -ol : ol; e[1] += or_ < 0 ? -or_ : or_;
+            e[2] += gate; e[3] += fx.gate_env;
+            break;
+        }
+        case FX_SIX_VOICE: {                 /* six modulated taps on the existing stereo delay pair */
+            int32_t sl = 0, sr = 0;
+            ln_put(&fx.a, xl); ln_put(&fx.b, xr);
+            for (k = 0; k < 6u; k++) {
+                uint32_t ph = fx.mod + (uint32_t)k * 0x2AAAAAAAu + (uint32_t)P2 * k * 0x01000000u;
+                int32_t wobble = sine_at(ph);
+                uint32_t d = (uint32_t)clamp((int32_t)chorus_base + (int32_t)((int64_t)wobble * chorus_depth >> 15),
+                                             8, (int32_t)fx.a.len - 4);
+                int32_t tl = ln_get(&fx.a, d), tr = ln_get(&fx.b, d + k * 37u);
+                if (k & 1u) { sl += tr >> 2; sr += tl >> 2; }
+                else { sl += tl >> 2; sr += tr >> 2; }
+                e[k] += (tl < 0 ? -tl : tl) + (tr < 0 ? -tr : tr);
+            }
+            wl = sl; wr = sr;
             break;
         }
         case FX_SERGE_ECHO: {             /* MUTATION: crossed stereo delay, Serge multiplication in the feedback path */
@@ -551,7 +609,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     for (k = 0; k < 8u; k++)                     /* (the drawing's energies: a block's mean, smoothed) */
         fx.vis[k] += (e[k] / (int32_t)n - fx.vis[k]) >> 2;
     {
-        uint32_t rate = fx.algo == FX_CONST ? 20000u + (uint32_t)P2 * 40u : fx.algo == FX_CELEST ? 30000u + (uint32_t)P1 * 50u : 25000u;
+        uint32_t rate = fx.algo == FX_CONST ? 20000u + (uint32_t)P2 * 40u : fx.algo == FX_CELEST ? 30000u + (uint32_t)P1 * 50u : fx.algo == FX_SIX_VOICE ? 5000u + (uint32_t)P0 * 240u : 25000u;
         fx.mod += rate * n / CTL * 16u;          /* (the slow motion inside: orbits, rotation, the FDN's wobble) */
     }
 }
