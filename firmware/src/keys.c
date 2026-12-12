@@ -191,10 +191,10 @@ static uint32_t player_logic_state(uint32_t p, uint32_t len, uint32_t seq_steps,
     else if (form == 2u) idx = (k * 5u) % len;
     else if (form == 3u) idx = (k * 5u + bar) % len;
     if (idx_out) *idx_out = idx;
-    return (seq_tick && euclid && seq_int[idx] != -128 ? 1u : 0u) |
-           (arp_tick ? 2u : 0u) |
-           (seq_acc[idx] < (sys.seq[2] & 127u) ? 4u : 0u) |
-           ((bar & 1u) ? 8u : 0u);
+    return ((seq_tick && euclid && seq_int[idx] != -128 ? 1u : 0u) |
+            (arp_tick ? 2u : 0u) |
+            (seq_acc[idx] < (sys.seq[2] & 127u) ? 4u : 0u) |
+            ((bar & 1u) ? 8u : 0u)) ^ (sys.matrix_logic[1] & 15u);
 }
 static uint32_t player_logic_period(uint32_t len, uint32_t seq_steps, uint32_t arp_steps)
 {
@@ -232,7 +232,7 @@ static void player_block(void)
                     seq ? sys.seq[1] & 127u : sys.arp[1] & 127u;
     uint32_t steps = RHYTHM_STEPS[(rate & 127u) * 6u / 128u], pos, frac, gate;
     if (!pl_active()) {
-        sys.player_seq_mod = sys.player_arp_mod = 0;
+        sys.player_seq_mod = sys.player_arp_mod = sys.player_logic_mod = 0;
         pl_off();
         pl_n = 0;
         pl_i = 0;
@@ -279,7 +279,7 @@ static void player_block(void)
             uint32_t form = (sys.seq[3] & 127u) >> 5, evolve = (sys.seq[3] & 31u) * 4u;
             uint32_t master = seq_steps > arp_steps ? seq_steps : arp_steps;
             uint32_t seq_pos = player_seq_position(pos, len, seq_steps, master, form), k = seq_pos % len, bar = seq_pos / len;
-            uint32_t idx, state, profile = (sys.arp[3] & 127u) * 46u / 128u;
+            uint32_t idx, state, profile = sys.matrix_logic[0] % 46u;
             uint32_t hits = 1u + (sys.seq[2] & 127u) * (len - 1u) / 127u;
             uint32_t phase = pos % master;
             uint32_t seq_tick = ((phase * seq_steps) % master) < seq_steps;
@@ -307,6 +307,7 @@ static void player_block(void)
                 pl_logic_profile = profile;
             }
             state = player_logic_state(pos, len, seq_steps, arp_steps, form, &idx);
+            sys.player_logic_mod = player_logic_output(pl_logic_mask, state) ? 32767 : -32767;
             if (player_logic_output(pl_logic_mask, state)) {
                 int32_t base = arp_note(pl_i);
                 if (base >= 0) {
