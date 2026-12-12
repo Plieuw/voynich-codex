@@ -320,19 +320,32 @@ int main(int argc, char **argv)
     shot(dir, "23_chip", 1);
     edges = btn_bit(B_GLO);                      /* back to the folio */
     ui_input();
+    edges = btn_bit(B_HOME);                     /* the HOME key, let go, opens the full-chain VOYNICH MATRIX */
+    fm1_in.buttons = btn_bit(B_HOME);
+    ui_input();
+    fm1_in.buttons = 0;
+    ui_input();
+    shot(dir, "22_voynich_matrix", 1);
+    edges = btn_bit(B_HOME);                     /* HOME returns to the current folio */
+    fm1_in.buttons = btn_bit(B_HOME);
+    ui_input();
+    fm1_in.buttons = 0;
+    ui_input();
     sys.octave = 2; sys.bpm = 97; sys.coupling = 33;
     sys.rev_algo = REV_ASCENSION; sys.rev[0] = 88; sys.rev[1] = 99; sys.rev[2] = 111; sys.rev[3] = 77;
+    sys.matrix[0] = 7; sys.matrix[1] = 12; sys.matrix[2] = 0;
     edges = btn_bit(B_SAVE);
     ui_input();
     {
         int8_t o = sys.octave;
         uint8_t c = sys.character, l0 = sys.lvl[0], b = sys.bpm, cp = sys.coupling;
         uint8_t ra = sys.rev_algo, r0 = sys.rev[0], r1 = sys.rev[1], r2 = sys.rev[2], r3 = sys.rev[3];
-        sys.octave = 0; sys.bpm = 120; sys.coupling = 0;
+        sys.octave = 0; sys.bpm = 120; sys.coupling = 0; sys.matrix[0] = 0;
         sys.rev_algo = REV_VESSEL; sys.rev[0] = sys.rev[1] = sys.rev[2] = sys.rev[3] = 0;
         settings_boot();
         bad += !(sys.octave == o && sys.character == c && sys.lvl[0] == l0 && sys.bpm == b && sys.coupling == cp &&
-                 sys.rev_algo == ra && sys.rev[0] == r0 && sys.rev[1] == r1 && sys.rev[2] == r2 && sys.rev[3] == r3);
+                 sys.rev_algo == ra && sys.rev[0] == r0 && sys.rev[1] == r1 && sys.rev[2] == r2 && sys.rev[3] == r3 &&
+                 sys.matrix[0] == 7u && sys.matrix[1] == 12u && sys.matrix[2] == 0u);
         printf("settings round trip %s\n", bad ? "FAIL" : "ok");
     }
     printf("nothing off the screen %s\n", off_screen ? "FAIL" : "ok");

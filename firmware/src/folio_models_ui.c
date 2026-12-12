@@ -787,63 +787,133 @@ static void mo_complex(uint32_t t)
  * TYPE the curve, DRIVE how often it turns back, BIAS shifts it, MIX between the straight line and the curve */
 /* FOLD atlas: each of the ten Serge/Buchla-derived curves has its own living folio.
  * The selected curve is always active; MIX blends it with the unshaped source. */
+/* (and three more views, SELECT on the FOLD page: four linked folios, selected with SELECT while FOLD is open.
+ * TRANSFER shows the nonlinear curve; ORBIT shows this note's phase-locked waveform;
+ * RECTIFY compares the two rectifier laws; PATCH shows the modular signal path. */
+static uint8_t fold_view;
+static const char *const FOLD_VIEW_NAME[4] = {"TRANSFER CURVE", "PHASE ORBIT", "RECTIFIER PAIR", "PATCH BAY"};
+static void folio_fold_view_step(int32_t d)
+{
+    fold_view = (uint8_t)(((int32_t)fold_view + d + 16) & 3);
+}
 static void mod_fold(uint32_t t)
 {
-    uint32_t type = (sys.fold[3] & 127u) * 10u / 128u, i;
+    uint32_t type = (sys.fold[3] & 127u) * NFOLD / 128u, i;
     int32_t g = 256 + (int32_t)(sys.fold[1] & 127u) * 28;
     int32_t bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
     int32_t mix = (int32_t)(sys.fold[0] & 127u) * 258;
-    int32_t ppx = 0, ppy = 0, x0 = 0, qx = 0, qy = 0;
+    int32_t ppx = 0, ppy = 0, x0 = 0, qx = 0, qy = 0, dc = 0;
     int32_t cx = 120 << 4, cy = 120 << 4;
-    /* Distinct page anatomy: these are not ten recolours of one graph. */
-    switch (type) {
-    case FOLD_SINE: /* SINE: a continuous resonant shell */
-        for (i=0;i<7;i++) fu_ellipse(cx,cy,(24+i*12)<<4,(12+i*15)<<4,40,T_TINT);
-        break;
-    case FOLD_LOCKHART: /* LOCKHART: soft lobes, like paired leaves */
-        for (i=0;i<6;i++) { uint32_t a=i*0x2AAAAAAAu+t*90000u; fu_leaf(cx+fu_cos(a,34<<4),cy+fu_sin(a,34<<4),a,48<<4,9000,T_THEME); }
-        break;
-    case FOLD_BUCHLA: /* BUCHLA: parallel fold stages */
-        for (i=0;i<6;i++) { int32_t y=42+(int32_t)i*27; fu_line(24<<4,y<<4,216<<4,y<<4,T_DIM); fu_ellipse(cx,y<<4,(18+i*5)<<4,7<<4,24,T_TINT); }
-        break;
-    case FOLD_SERGE: /* SERGE: two signals multiply through a crossing lattice */
-        for (i=0;i<9;i++) { int32_t x=(30+(int32_t)i*22)<<4; fu_line(x,38<<4,(240<<4)-x,202<<4,T_TINT); fu_line(x,202<<4,(240<<4)-x,38<<4,T_THEME); }
-        break;
-    case FOLD_WRAP: /* WRAP: periodic return paths */
-        for (i=0;i<8;i++) fu_ellipse(cx,cy,(18+i*11)<<4,(18+i*11)<<4,28,i&1?T_THEME:T_TINT);
-        break;
-    case FOLD_PHASE: /* PHASE: a rotating phase wheel */
-        for (i=0;i<12;i++) { uint32_t a=i*0x15555555u+t*130000u; fu_line(cx,cy,cx+fu_cos(a,100<<4),cy+fu_sin(a,100<<4),T_TINT); fu_dot((cx+fu_cos(a,100<<4))>>4,(cy+fu_sin(a,100<<4))>>4,2,T_ACCENT); }
-        break;
-    case FOLD_ASYM: /* ASYMMETRIC: upper and lower halves diverge */
-        fu_line(18<<4,cy,222<<4,cy,T_ACCENT); fu_ellipse(cx,84<<4,92<<4,48<<4,36,T_THEME); fu_ellipse(cx,164<<4,58<<4,32<<4,36,T_TINT);
-        break;
-    case FOLD_SPECTRAL: /* SPECTRAL: harmonic partials in separate bands */
-        for (i=1;i<=12;i++) { int32_t h=8+(int32_t)i*7; fu_line((120-(int32_t)i*8)<<4,(210-h*2)<<4,(120+(int32_t)i*8)<<4,(210-h*2)<<4,T_TINT); fu_ellipse(cx,(210-h*2)<<4,(i*5)<<4,(h/2)<<4,18,T_THEME); }
-        break;
-    case FOLD_CROSS: /* CROSS: A and B braid across one another */
-        for (i=0;i<5;i++) { uint32_t a=t*170000u+i*0x33333333u; fu_ellipse(cx,cy,(42+i*13)<<4,(18+i*8)<<4,36,T_THEME); fu_line(22<<4,(50+i*28)<<4,218<<4,(190-(int32_t)i*28)<<4,T_ACCENT); (void)a; }
-        break;
-    default: /* FEEDBACK: a recursive spiral returning to its source */
-        for (i=1;i<=48;i++) { uint32_t a=i*0x05555555u+t*170000u; int32_t r=2+(int32_t)i*2; int32_t x=cx+fu_cos(a,r<<4),y=cy+fu_sin(a,(r*3/4)<<4); if(i>1) fu_line(ppx,ppy,x,y,T_ACCENT); ppx=x; ppy=y; }
-        break;
+    if (fold_view == 0u) {                       /* the atlas: each curve its own page */
+        /* Distinct page anatomy: these are not ten recolours of one graph. */
+        switch (type) {
+        case FOLD_SINE: /* SINE: a continuous resonant shell */
+            for (i=0;i<7;i++) fu_ellipse(cx,cy,(24+i*12)<<4,(12+i*15)<<4,40,T_TINT);
+            break;
+        case FOLD_LOCKHART: /* LOCKHART: soft lobes, like paired leaves */
+            for (i=0;i<6;i++) { uint32_t a=i*0x2AAAAAAAu+t*90000u; fu_leaf(cx+fu_cos(a,34<<4),cy+fu_sin(a,34<<4),a,48<<4,9000,T_THEME); }
+            break;
+        case FOLD_BUCHLA: /* BUCHLA: parallel fold stages */
+            for (i=0;i<6;i++) { int32_t y=42+(int32_t)i*27; fu_line(24<<4,y<<4,216<<4,y<<4,T_DIM); fu_ellipse(cx,y<<4,(18+i*5)<<4,7<<4,24,T_TINT); }
+            break;
+        case FOLD_SERGE: /* SERGE: two signals multiply through a crossing lattice */
+            for (i=0;i<9;i++) { int32_t x=(30+(int32_t)i*22)<<4; fu_line(x,38<<4,(240<<4)-x,202<<4,T_TINT); fu_line(x,202<<4,(240<<4)-x,38<<4,T_THEME); }
+            break;
+        case FOLD_WRAP: /* WRAP: periodic return paths */
+            for (i=0;i<8;i++) fu_ellipse(cx,cy,(18+i*11)<<4,(18+i*11)<<4,28,i&1?T_THEME:T_TINT);
+            break;
+        case FOLD_PHASE: /* PHASE: a rotating phase wheel */
+            for (i=0;i<12;i++) { uint32_t a=i*0x15555555u+t*130000u; fu_line(cx,cy,cx+fu_cos(a,100<<4),cy+fu_sin(a,100<<4),T_TINT); fu_dot((cx+fu_cos(a,100<<4))>>4,(cy+fu_sin(a,100<<4))>>4,2,T_ACCENT); }
+            break;
+        case FOLD_ASYM: /* ASYMMETRIC: upper and lower halves diverge */
+            fu_line(18<<4,cy,222<<4,cy,T_ACCENT); fu_ellipse(cx,84<<4,92<<4,48<<4,36,T_THEME); fu_ellipse(cx,164<<4,58<<4,32<<4,36,T_TINT);
+            break;
+        case FOLD_SPECTRAL: /* SPECTRAL: harmonic partials in separate bands */
+            for (i=1;i<=12;i++) { int32_t h=8+(int32_t)i*7; fu_line((120-(int32_t)i*8)<<4,(210-h*2)<<4,(120+(int32_t)i*8)<<4,(210-h*2)<<4,T_TINT); fu_ellipse(cx,(210-h*2)<<4,(i*5)<<4,(h/2)<<4,18,T_THEME); }
+            break;
+        case FOLD_CROSS: /* CROSS: A and B braid across one another */
+            for (i=0;i<5;i++) { uint32_t a=t*170000u+i*0x33333333u; fu_ellipse(cx,cy,(42+i*13)<<4,(18+i*8)<<4,36,T_THEME); fu_line(22<<4,(50+i*28)<<4,218<<4,(190-(int32_t)i*28)<<4,T_ACCENT); (void)a; }
+            break;
+        default: /* FEEDBACK: a recursive spiral returning to its source */
+            for (i=1;i<=48;i++) { uint32_t a=i*0x05555555u+t*170000u; int32_t r=2+(int32_t)i*2; int32_t x=cx+fu_cos(a,r<<4),y=cy+fu_sin(a,(r*3/4)<<4); if(i>1) fu_line(ppx,ppy,x,y,T_ACCENT); ppx=x; ppy=y; }
+            break;
+        }
+    } else if (fold_view == 1u) {                /* ORBIT: oscillator phase, raw and folded */
+        int32_t ix = 0, iy = 0, ox = 0, oy = 0;
+        for (i = 0; i <= 64u; i++) {
+            uint32_t ph = i * 0x04000000u;
+            int32_t x = sine_at(ph), y = type ? pf_fold(type, x, g, bias, 0, 0, &x0, &dc) : x;
+            int32_t px = (32 + (int32_t)i * 176 / 64) << 4;
+            int32_t py = (92 << 4) - (x * (38 << 4) >> 15);
+            int32_t qy = (178 << 4) - ((x + (int32_t)((int64_t)(y - x) * mix >> 15)) * (38 << 4) >> 15);
+            if (i) { fu_line(ix, iy, px, py, T_MID); fu_line(ox, oy, px, qy, T_ACCENT); }
+            ix = px; iy = py; ox = px; oy = qy;
+        }
+        fu_ellipse(120 << 4, 92 << 4, 90 << 4, 42 << 4, 48, T_DIM);
+        fu_ellipse(120 << 4, 178 << 4, 90 << 4, 42 << 4, 48, T_DIM);
+    } else if (fold_view == 2u) {                /* RECTIFIER: half-wave and full-wave in separate streams */
+        int32_t half_dc = 0, full_dc = 0, hx = 0, hy = 0, fx = 0, fy = 0;
+        for (i = 0; i <= 64u; i++) {
+            int32_t x = sine_at(i * 0x04000000u);
+            int32_t h = pf_rectify(x, 0u, &half_dc), f = pf_rectify(x, 1u, &full_dc);
+            int32_t px = (32 + (int32_t)i * 176 / 64) << 4;
+            int32_t py = (82 << 4) - (h * (34 << 4) >> 15);
+            int32_t qy = (174 << 4) - (f * (34 << 4) >> 15);
+            if (i) { fu_line(hx, hy, px, py, T_ACCENT); fu_line(fx, fy, px, qy, T_THEME); }
+            hx = px; hy = py; fx = px; fy = qy;
+        }
+        fu_ellipse(120 << 4, 82 << 4, 90 << 4, 38 << 4, 48, T_DIM);
+        fu_ellipse(120 << 4, 174 << 4, 90 << 4, 38 << 4, 48, T_DIM);
+    } else {                                    /* PATCH: modular signal route, not a generic menu */
+        static const int16_t px[5] = {24, 68, 116, 164, 216};
+        static const int16_t py[5] = {112, 70, 112, 70, 112};
+        static const char *const node[5] = {"OSC", "FOLD", "X-MOD", "FILTER", "FX"};
+        uint32_t k;
+        /* The horizontal spine is fixed: every folio uses the same patch grammar. */
+        for (k = 0; k < 4u; k++) {
+            fu_line(px[k] << 4, py[k] << 4, px[k + 1u] << 4, py[k + 1u] << 4, T_ACCENT);
+            fu_ellipse(px[k] << 4, py[k] << 4, 21 << 4, 21 << 4, 32, k == 1u ? T_THEME : T_TINT);
+            cv_text(px[k] - text_w(&AF_S, node[k]) / 2, py[k] + 25, &AF_S, node[k], T_MID);
+        }
+        fu_ellipse(px[4] << 4, py[4] << 4, 21 << 4, 21 << 4, 32, T_THEME);
+        cv_text(px[4] - text_w(&AF_S, node[4]) / 2, py[4] + 25, &AF_S, node[4], T_MID);
+        /* Real feedback relationships, drawn as return paths rather than extra menu items:
+           fold's own sample memory, X-MOD's previous-block voice ring, and filter A/B feedback. */
+        fu_line(68 << 4, 70 << 4, 68 << 4, 34 << 4, T_TINT);
+        fu_line(68 << 4, 34 << 4, 116 << 4, 34 << 4, T_TINT);
+        fu_line(116 << 4, 34 << 4, 116 << 4, 90 << 4, T_TINT);
+        fu_line(164 << 4, 70 << 4, 164 << 4, 24 << 4, T_ACCENT);
+        fu_line(164 << 4, 24 << 4, 116 << 4, 24 << 4, T_ACCENT);
+        fu_line(116 << 4, 24 << 4, 116 << 4, 90 << 4, T_ACCENT);
+        fu_line(164 << 4, 112 << 4, 164 << 4, 184 << 4, T_DIM);
+        fu_line(164 << 4, 184 << 4, 116 << 4, 184 << 4, T_DIM);
+        fu_line(116 << 4, 184 << 4, 116 << 4, 134 << 4, T_DIM);
+        cv_text(16, 202, &AF_S, "LOCAL / PEER / RETURN", T_TEXT);
+        for (k = 0; k < 8u; k++) {
+            uint32_t a = t * 170000u + k * 0x20000000u;
+            int32_t x = 120 + fu_cos(a, 82), y = 120 + fu_sin(a, 82) / 2;
+            fu_line(120 << 4, 120 << 4, x << 4, y << 4, k & 1u ? T_DIM : T_MID);
+            fu_dot(x, y, 2, T_ACCENT);
+        }
     }
-    /* Every folio carries its own transfer curve; the incoming and shaped waves remain visible. */
-    for (i=0;i<=64u;i++) {
-        int32_t x=-32767+(int32_t)i*1023, y=pf_fold(type,x,g,bias,fu_sin(t*500000u,20000),0,&x0);
-        y=x+(int32_t)((int64_t)(clamp(y,-32767,32767)-x)*mix>>15);
-        { int32_t px=(120<<4)+x*(82<<4)/32767, py=(120<<4)-y*(82<<4)/32767;
-          if(i) fu_line(qx,qy,px,py,T_ACCENT); qx=px; qy=py; }
-    }
-    /* live input/output traces, with the selected character in the page itself */
-    for(i=0;i<=48u;i++) {
-        uint32_t ph=i*0x05555555u+t*300000u;
-        int32_t x=sine_at(ph), y=pf_fold(type,x,g,bias,fu_sin(ph*2u,18000),0,&x0);
-        y=x+(int32_t)((int64_t)(clamp(y,-32767,32767)-x)*mix>>15);
-        { int32_t px=(40+(int32_t)i*160/48)<<4, py=(214<<4)-(x*(7<<4)>>15);
-          int32_t oy=(26<<4)-(y*(7<<4)>>15);
-          if(i) fu_line(ppx,ppy,px,py,T_MID);
-          fu_line(px,oy,px+(2<<4),oy,T_THEME); ppx=px; ppy=py; }
+    if (fold_view == 0u) {
+        /* Every folio carries its own transfer curve; the incoming and shaped waves remain visible. */
+        for (i=0;i<=64u;i++) {
+            int32_t x=-32767+(int32_t)i*1023, y=pf_fold(type,x,g,bias,fu_sin(t*500000u,20000),0,&x0,&dc);
+            y=x+(int32_t)((int64_t)(clamp(y,-32767,32767)-x)*mix>>15);
+            { int32_t px=(120<<4)+x*(82<<4)/32767, py=(120<<4)-y*(82<<4)/32767;
+              if(i) fu_line(qx,qy,px,py,T_ACCENT); qx=px; qy=py; }
+        }
+        /* live input/output traces, with the selected character in the page itself */
+        for(i=0;i<=48u;i++) {
+            uint32_t ph=i*0x05555555u+t*300000u;
+            int32_t x=sine_at(ph), y=pf_fold(type,x,g,bias,fu_sin(ph*2u,18000),0,&x0,&dc);
+            y=x+(int32_t)((int64_t)(clamp(y,-32767,32767)-x)*mix>>15);
+            { int32_t px=(40+(int32_t)i*160/48)<<4, py=(214<<4)-(x*(7<<4)>>15);
+              int32_t oy=(26<<4)-(y*(7<<4)>>15);
+              if(i) fu_line(ppx,ppy,px,py,T_MID);
+              fu_line(px,oy,px+(2<<4),oy,T_THEME); ppx=px; ppy=py; }
+        }
     }
 }
 /* ================================================================ the FILTER (SCL) ===
@@ -1393,6 +1463,123 @@ static void mo_cascade(uint32_t t)
     fu_voice_dots(120 << 4, 214 << 4, 12 << 4, t);
 }
 
+/* SERGE TRIPLEX — three unequal rosettes sharing a central seed (f85v-86r). */
+static void mo_serge_triplex(uint32_t t)
+{
+    static const int16_t P[3][2] = {{72,82},{168,82},{120,174}};
+    int32_t k, i;
+    for (k = 0; k < 3; k++) {
+        int32_t px = 0, py = 0, r = 22 + sys.lvl[2] / 8;
+        for (i = 0; i <= 36; i++) {
+            uint32_t a = (uint32_t)i * 0x071C71C7u + t * (uint32_t)(1800 + k * 500);
+            int32_t rr = (r << 4) + fu_sin(a * (uint32_t)(3 + k), (4 + sys.lvl[1] / 24) << 4);
+            int32_t x = (P[k][0] << 4) + fu_cos(a, rr), y = (P[k][1] << 4) + fu_sin(a, rr);
+            if (i) fu_line(px, py, x, y, k == 1 ? T_THEME : T_TINT);
+            px = x; py = y;
+        }
+        fu_line(120 << 4, 120 << 4, P[k][0] << 4, P[k][1] << 4, T_MID);
+        fu_dot(P[k][0], P[k][1], 2, T_ACCENT);
+    }
+    fu_ellipse(120 << 4, 120 << 4, 12 << 4, 12 << 4, 20, T_ACCENT);
+}
+
+/* SERGE MIRROR — paired celestial paths around a mirrored axis (f68r). */
+static void mo_serge_mirror(uint32_t t)
+{
+    int32_t k, i, spread = 26 + sys.lvl[3] / 3;
+    for (k = 0; k < 2; k++) {
+        int32_t px = 0, py = 0, r = 34 + k * spread / 2;
+        uint32_t ph = t * (2200u + (uint32_t)sys.lvl[1] * 40u) + (k ? 0x80000000u : 0u);
+        for (i = 0; i <= 64; i++) {
+            uint32_t a = (uint32_t)i * 0x04000000u;
+            int32_t warp = fu_sin(a * (uint32_t)(2 + k) + ph, 4 + sys.lvl[2] / 12);
+            int32_t x = (120 << 4) + fu_cos(a + ph, (r << 4) + (warp << 4));
+            int32_t y = (120 << 4) + fu_sin(a + ph, (r * 3 / 4 << 4) + (warp << 4));
+            if (i) fu_line(px, py, x, y, k ? T_MID : T_THEME);
+            px = x; py = y;
+        }
+    }
+    fu_line(120 << 4, 24 << 4, 120 << 4, 216 << 4, T_TINT);
+    fu_ellipse(120 << 4, 120 << 4, 8 << 4, 8 << 4, 16, T_ACCENT);
+}
+
+/* SERGE RUNG — a ladder of little binary stars, after the zodiac's uneven stations (f71r). */
+static void mo_serge_rung(uint32_t t)
+{
+    int32_t row, col, depth = 1 + sys.lvl[1] / 24;
+    for (row = 0; row < 8; row++) {
+        int32_t y = 30 + row * 25, x0 = 34 + (row & 1) * 9;
+        for (col = 0; col < 6; col++) {
+            uint32_t h = fu_hash((uint32_t)(row * 17 + col * 31 + (t / 90u) * (1u + depth)));
+            int32_t x = x0 + col * 34 + (int32_t)(h % 7u) - 3;
+            int32_t r = 2 + (int32_t)((h >> 8) % (uint32_t)(2 + depth));
+            if (col) fu_line((x - 34) << 4, (y - 2) << 4, x << 4, (y + 2) << 4, T_TINT);
+            fu_ellipse(x << 4, y << 4, r << 4, (r + 2) << 4, 10, (h & 1u) ? T_THEME : T_MID);
+            if ((h & 7u) < 3u) fu_dot(x, y, 1, T_ACCENT);
+        }
+    }
+    fu_ellipse(120 << 4, 120 << 4, 16 << 4, 16 << 4, 20, T_ACCENT);
+}
+
+/* SERGE TRIPLE — three long waveguide roots, joined at their growing tips (f82v). */
+static void mo_serge_triple(uint32_t t)
+{
+    int32_t k, i;
+    static const int32_t X[3] = {62,120,178};
+    for (k = 0; k < 3; k++) {
+        int32_t px = X[k] << 4, py = 202 << 4;
+        for (i = 1; i <= 42; i++) {
+            uint32_t a = t * (1000u + (uint32_t)k * 1300u) + (uint32_t)i * 0x03000000u;
+            int32_t x = (X[k] << 4) + fu_sin(a, (5 + sys.lvl[1] / 12) << 4) + (i * (k - 1) * 8);
+            int32_t y = (202 - i * 4) << 4;
+            fu_line(px, py, x, y, i % 7 ? T_THEME : T_ACCENT);
+            if ((i % 9) == 0) fu_ellipse(x, y, 4 << 4, 2 << 4, 10, T_MID);
+            px = x; py = y;
+        }
+    }
+    for (k = 0; k < 3; k++)
+        fu_line(X[k] << 4, 34 << 4, 120 << 4, 20 << 4, T_TINT);
+}
+
+/* SERGE SLOPE — two opposed comparator arcs with an asymmetric rising ramp (f70v). */
+static void mo_serge_slope(uint32_t t)
+{
+    int32_t i, k, width = 24 + sys.lvl[1] / 3, bend = 4 + sys.lvl[2] / 12;
+    for (k = 0; k < 2; k++) {
+        int32_t px = 0, py = 0;
+        for (i = 0; i <= 72; i++) {
+            uint32_t a = (uint32_t)i * 0x038E38E3u + (k ? 0x80000000u : 0u) + t * 1700u;
+            int32_t x = 120 + fu_cos(a, (width + k * 22) << 4) / 16;
+            int32_t y = 120 + fu_sin(a, (width * 2 + bend * (i % 9)) << 4) / 16;
+            if (i) fu_line(px, py, x << 4, y << 4, k ? T_MID : T_THEME);
+            px = x; py = y;
+        }
+    }
+    for (i = 0; i < 12; i++) {
+        int32_t x = 30 + i * 16, y = 188 - i * 12 + fu_sin(t * 2100u + (uint32_t)i * 0x15555555u, 3);
+        fu_line(x << 4, 204 << 4, x << 4, y << 4, i & 1 ? T_TINT : T_ACCENT);
+    }
+}
+
+/* SERGE WAVE MULT — nested multiplication petals, a rosette that grows another ring per stage (f85v). */
+static void mo_serge_wavemult(uint32_t t)
+{
+    int32_t stage = 1 + sys.lvl[3] * 3 / 127, k, i;
+    for (k = 0; k < stage; k++) {
+        int32_t px = 0, py = 0, radius = 20 + k * 22 + sys.lvl[2] / 5;
+        for (i = 0; i <= 72; i++) {
+            uint32_t a = (uint32_t)i * 0x038E38E3u + t * (uint32_t)(900 + k * 700);
+            int32_t petal = fu_sin(a * (uint32_t)(3 + k * 2), 8 + sys.lvl[1] / 10);
+            int32_t r = (radius + petal) << 4;
+            int32_t x = (120 << 4) + fu_cos(a, r), y = (120 << 4) + fu_sin(a, r);
+            if (i) fu_line(px, py, x, y, k == stage - 1 ? T_THEME : T_TINT);
+            px = x; py = y;
+        }
+        fu_ellipse(120 << 4, 120 << 4, (radius / 3) << 4, (radius / 3) << 4, 16, T_MID);
+    }
+    fu_ellipse(120 << 4, 120 << 4, 7 << 4, 7 << 4, 16, T_ACCENT);
+}
+
 /* the model playing: its drawing (folio_scene) */
 static int fu_model_scene(uint32_t osc, uint32_t t)
 {
@@ -1419,6 +1606,12 @@ static int fu_model_scene(uint32_t osc, uint32_t t)
     case OSC_CASCADE: mo_cascade(t); return 1;
     case OSC_MEDICINE: mo_medicine(t); return 1;
     case OSC_RELIGION: mo_religion(t); return 1;
+    case OSC_SERGE_TRIPLEX: mo_serge_triplex(t); return 1;
+    case OSC_SERGE_MIRROR: mo_serge_mirror(t); return 1;
+    case OSC_SERGE_RUNG: mo_serge_rung(t); return 1;
+    case OSC_SERGE_TRIPLE: mo_serge_triple(t); return 1;
+    case OSC_SERGE_SLOPE: mo_serge_slope(t); return 1;
+    case OSC_SERGE_WAVEMULT: mo_serge_wavemult(t); return 1;
     default: return 0;
     }
 }

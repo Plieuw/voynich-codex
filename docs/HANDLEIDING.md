@@ -438,6 +438,32 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.3.6**: de branch *experiment/serge-cross-multiply* zit erin, plus minder aliasing.
+  - Zes nieuwe Serge-oscillatoren (na RELIGION): SERGE TRIPLEX, MIRROR, RUNG, TRIPLE, SLOPE, WAVE MULT.
+  - Vijf nieuwe FX (na VOYNICH ORGANISM): SERGE RESONANT CLOUD, SERGE FOLD ECHO, VELLUM PLATE, GATED CATHEDRAL,
+    SIX VOICE ENSEMBLE. Knop 1 is ook hier MIX.
+  - FOLD: twee typen erbij, HALF RECTIFY en FULL RECTIFY (TYPE heeft er nu twaalf). SELECT op de FOLD-pagina
+    bladert door vier tekeningen: het atlasblad, PHASE ORBIT, RECTIFIER PAIR, PATCH BAY.
+  - De VOYNICH MATRIX: HOME kort indrukken en loslaten op het folio opent hem (nog eens: terug). Vier banen,
+    bron -> bestemming x diepte (SELECT de baan, K1 bron, K2 bestemming, K3 diepte, K4 de LFO-diepte). Bronnen:
+    LFO A-D, velocity, toonhoogte, beat, S&H, SEQ, ARP, LOGIC; bestemmingen o.a. de knoppen, FOLD, X-MOD, filter
+    A/B, FX A/B/MIX en het uitgangsniveau. EDIT in de matrix: de LOGIC-pagina (46 logische profielen voor SEQ+ARP
+    samen). Standaard staan alle dieptes op nul, zodat de presets klinken zoals ze waren. HOME ingedrukt houden
+    voor het tempo (HOME + ALGORITHM) opent de matrix niet.
+  - SEQ + ARP samen: één frase (de SEQ geeft intervallen en accenten, de ARP de toonbaan, LOGIC beslist welke
+    stappen klinken). SEQ-knop 4 heet nu FORM / EVOLVE (vorm: recht, gespiegeld, euclidisch, roterend; en hoe
+    vaak een stap verandert). De ARP heeft vier modes erbij onder in het bereik van MODE (IN/OUT, OCTAVE FAN,
+    DRIFT, CIRCULUS QUINTARUM); MODE 0 is uit. CUBE DANCE, TONNETZ en DUAL werken als voorheen.
+  - MIDI CC 11 (expressie) regelt het uitgangsniveau. CC 74 blijft XG: filter A (de branch zette hem op de
+    eerste knop; de XG-indeling die je vroeg gaat voor).
+  - BLEP: ASTRA's trapsprongen en BALNEA's harde sync worden over twee samples afgerond, op de juiste fractie van
+    een sample (de branch had een eenvoudiger versie zonder die fractie: op een blokgolf -19 dB tegen -31 dB voor
+    deze). Gemeten op ASTRA ca. 3 dB minder aliasing op elke toon, BALNEA ca. 0,5 dB (zijn ruwheid zit vooral in
+    de fasevervorming). Het geluid komt één sample (23 µs) later.
+  - Niet overgenomen: de "interlinear language"-laag over elk folio (die tekende een kluwen over alle tekeningen;
+    aan te zetten met FU_INTERLINEAR=1). AHAE (adaptieve anti-aliasing) staat als code klaar maar is niet
+    aangesloten, zoals in de branch.
+  - Niets hiervan is op een FM-1 getest.
 - **v0.3.5**: tabellen in plaats van rekenwerk.
   - De sinustabel, die elk model elke sample leest, en de nootfrequenties staan nu in het interne geheugen (SRAM) in
     plaats van in de flash.

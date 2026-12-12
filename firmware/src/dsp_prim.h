@@ -32,23 +32,60 @@ static inline int32_t pr_tri(uint32_t ph)        /* a triangle, its peak at a qu
     int32_t y = t < 16384 ? t * 2 : t < 49152 ? 32767 - (t - 16384) * 2 : (t - 65536) * 2;
     return clamp(y, -32767, 32767);
 }
-static inline int32_t pr_saw(uint32_t ph, uint32_t inc)   /* a saw, its jump smoothed (polyBLEP) */
+/* Q15 PolyBLEP residual for a periodic discontinuity. t and dt are phase fractions
+ * in Q15 turns; dt must be the phase advance per sample. */
+static inline int32_t pr_polyblep_q15(uint32_t t, uint32_t dt)
 {
-    int32_t t = (int32_t)(ph >> 17), dt = (int32_t)(inc >> 17), y = t * 2 - 32767;   /* (t 0..32767) */
-    if (dt < 1)
-        dt = 1;
-    if (t < dt) {                                /* just after the jump */
-        int32_t x = t * 32767 / dt;              /* 0 .. 1 */
-        y -= x + x - (x * x >> 15) - 32767;
-    } else if (t > 32767 - dt) {                 /* just before it */
-        int32_t x = (t - 32767) * 32767 / dt;    /* -1 .. 0 */
-        y -= (x * x >> 15) + x + x + 32767;
+    int32_t x;
+    if (!dt) dt = 1;
+    if (t < dt) {
+        x = (int32_t)(t * 32767u / dt);
+        return (x + x) - ((x * x) >> 15) - 32767;
     }
+    if (t > 32767u - dt) {
+        x = (int32_t)(((int32_t)t - 32767) * 32767 / (int32_t)dt);
+        return ((x * x) >> 15) + x + x + 32767;
+    }
+    return 0;
+}
+
+/* Causal BLEP residual for a one-off phase reset. Unlike periodic PolyBLEP,
+ * this only covers the post-event side; width is deliberately two samples. */
+static inline int32_t pr_blep_step_q15(uint32_t age, uint32_t width, int32_t delta)
+{
+    uint32_t t = age >> 17, dt = width >> 17, x;
+    int32_t shape;
+    if (!dt || t >= dt || !delta)
+        return 0;
+    x = t * 32767u / dt;
+    shape = (int32_t)(x + x) - (int32_t)((x * x) >> 15) - 32767;
+    return (int32_t)(((int64_t)delta * shape) >> 16);
+}
+
+/* Band-limited ramp and variable-width pulse. Pulse width is Q15: 16384 is 50%. */
+static inline int32_t pr_saw(uint32_t ph, uint32_t inc)
+{
+    uint32_t t = ph >> 17, dt = inc >> 17;
+    int32_t y = (int32_t)(t * 2u) - 32767;
+    y -= pr_polyblep_q15(t, dt);
     return clamp(y, -32767, 32767);
 }
-static inline int32_t pr_sq(uint32_t ph, uint32_t inc)    /* a square: two saws half a turn apart */
+static inline int32_t pr_pulse(uint32_t ph, uint32_t inc, uint16_t width)
 {
-    return clamp((pr_saw(ph, inc) - pr_saw(ph + 0x80000000u, inc)) >> 1, -32767, 32767);
+    uint32_t t = ph >> 17, dt = inc >> 17;
+    uint32_t edge;
+    int32_t y;
+    if (width < 1u) width = 1u;
+    if (width > 32766u) width = 32766u;
+    edge = (t - (uint32_t)width) & 32767u;
+    y = t < width ? 32767 : -32767;
+    y += pr_polyblep_q15(t, dt);
+    y -= pr_polyblep_q15(edge, dt);
+    return clamp(y, -32767, 32767);
+}
+static inline int32_t pr_sq(uint32_t ph, uint32_t inc)
+{
+    return pr_pulse(ph, inc, 16384u);
 }
 static inline int32_t pr_sat(int32_t x)          /* soft clip: x - 4/27 x^3 for |x| up to 1.5 (49151) */
 {
@@ -182,13 +219,24 @@ static inline int32_t pr_cheb(int32_t x, const int16_t *w, uint32_t n)
     return s;
 }
 
-/* the FOLD module's ten, one call (type 1..10; 0: none). xb: another signal (CROSS), fb: the last out (FEEDBACK) */
+/* the FOLD module's twelve, one call (type 0..11). xb: another signal (CROSS), fb: the last out (FEEDBACK) */
 enum { FOLD_SINE, FOLD_LOCKHART, FOLD_BUCHLA, FOLD_SERGE, FOLD_WRAP, FOLD_PHASE, FOLD_ASYM, FOLD_SPECTRAL,
-       FOLD_CROSS, FOLD_FEEDBACK, NFOLD };
+       FOLD_CROSS, FOLD_FEEDBACK, FOLD_HALF_RECTIFY, FOLD_FULL_RECTIFY, NFOLD };
 static const char *const FOLD_NAME[NFOLD] = {"SINE FOLD", "LOCKHART FOLD", "BUCHLA FOLD", "SERGE MULTIPLY",
                                              "WAVE WRAP", "PHASE FOLD", "ASYMMETRIC FOLD", "SPECTRAL FOLD", "CROSS FOLD",
-                                             "FEEDBACK FOLD"};
-static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias, int32_t xb, int32_t fb, int32_t *adaa)
+                                             "FEEDBACK FOLD", "HALF RECTIFY", "FULL RECTIFY"};
+/* Rectification is phase-locked because it operates on this voice's current oscillator sample.
+ * A per-voice DC tracker recentres the unipolar result; 1/256 settles within a few low-note cycles. */
+static inline int32_t pf_rectify(int32_t x, uint32_t full, int32_t *dc)
+{
+    int32_t y = full ? (x < 0 ? -x : x) : (x > 0 ? x : 0);
+    int32_t delta = y - *dc;
+    /* Symmetric rounding is important: an arithmetic shift alone biases every positive DC estimate upward. */
+    *dc += delta >= 0 ? (delta + 128) >> 8 : -(((-delta) + 128) >> 8);
+    return clamp(y - *dc, -32767, 32767);
+}
+static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias, int32_t xb, int32_t fb,
+                              int32_t *adaa, int32_t *dc)
 {
     switch (type) {
     case FOLD_SINE: return g < 2048 ? pf_sine(x, g) : pf_sine_adaa(x, adaa, g);   /* (ADAA, and its division,
@@ -202,6 +250,8 @@ static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias,
     case FOLD_SPECTRAL: return pf_spectral(x, g);
     case FOLD_CROSS: return pf_sine(x, g + (int32_t)((int64_t)g * xb >> 15));   /* (the other's level its drive) */
     case FOLD_FEEDBACK: return pf_sine(clamp(x + (int32_t)((int64_t)fb * bias >> 15), -49151, 49151), g);
+    case FOLD_HALF_RECTIFY: return pf_rectify(x, 0u, dc);
+    case FOLD_FULL_RECTIFY: return pf_rectify(x, 1u, dc);
     default: return x;
     }
 }

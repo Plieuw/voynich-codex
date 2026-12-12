@@ -18,6 +18,7 @@ static volatile struct {
     uint32_t ev_count;           /* events.c: events dispatched since power-on (the screen shows it moving) */
     uint8_t midi_trs, midi_usb;  /* keys.c: TRS in on; USB 0 off 1 in 2 out 3 both */
     uint8_t midi_rx, midi_tx;    /* keys.c: RX channel 0 omni, 1..16; TX channel 0..15 */
+    uint8_t midi_expr;           /* keys.c: BLE / MIDI CC 11 expression, 0..127; final output level */
     uint8_t character;           /* synth.c: the playing folio (CHARACTERS[], PRESETS) */
     uint8_t lvl[4];              /* synth.c: the zone levels TIMBRE MOTION RHYTHM SPACE, 0..127 (KNOB 1..4) */
     uint8_t bpm;                 /* synth.c: the RHYTHM zone's tempo, 40..240 (ALGORITHM) */
@@ -43,8 +44,12 @@ static volatile struct {
     uint8_t filt[4];             /* filter.c: its four knobs, 0..127 */
     uint8_t org[4];              /* filter.c: ORGANISM FEEDBACK VCM CROSS HARMONIC, 0..127 (the first three 0: off) */
     uint8_t patch;               /* patches.c: the last composed sound chosen with PRESETS (0..127) */
-} sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 120, .coupling = 100,
+    uint8_t matrix[12];           /* four modulation lanes: source, destination, signed depth (64 = zero) */
+    uint8_t matrix_logic[6];      /* HOME LOGIC: profile, inversion/output flags, four selectable input sources */
+    int16_t player_seq_mod, player_arp_mod, player_logic_mod; /* live bipolar player control sources */
+} sys = {.octave = 0, .master_q12 = 2048, .last_note = 0xFF, .cpu2 = 1, .bpm = 128, .coupling = 100,
          .lvl = {0, 0, 0, 64},
          .adsr = {10, 40, 127, 80}, .vca = {100, 64, 100, 0}, .lfo = {40, 0, 32, 0}, .arp = {0, 60, 0, 80},
          .seq = {0, 60, 40, 20}, .slope = {20, 60, 64, 0}, .fx_algo = 0, .fx = {64, 50, 50, 50}, .rev_algo = 0, .rev = {0, 64, 72, 64}, .fold = {127, 30, 64, 0}, .filt_world = 0, .filt = {90, 30, 0, 40}, .org = {0, 0, 0, 40},
-         .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0};
+         .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0, .midi_expr = 127,
+         .matrix = {0, 0, 64, 1, 3, 64, 2, 6, 64, 3, 11, 64}, .matrix_logic = {0, 0, 0, 1, 2, 3}};

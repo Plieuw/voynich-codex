@@ -27,17 +27,19 @@
 #define FXN 81920u                               /* the shared memory: 160 KiB of int16 (0.93 s a side at most) */
 static int16_t fxbuf[FXN] FX_POOL;
 
-enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, FX_TAPE, FX_ENSEMBLE, FX_REVERSE, FX_HARMONIC, FX_GLASS, FX_SHIMMER, FX_GATE, FX_FORMANT, FX_ROOT, FX_MERCURY, FX_GRAVITY, FX_ORGANISM, NFX };
+enum { FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, FX_TAPE, FX_ENSEMBLE, FX_REVERSE, FX_HARMONIC, FX_GLASS, FX_SHIMMER, FX_GATE, FX_FORMANT, FX_ROOT, FX_MERCURY, FX_GRAVITY, FX_ORGANISM, FX_SERGE_CLOUD, FX_SERGE_ECHO, FX_VELLUM_PLATE, FX_GATED_HALL, FX_SIX_VOICE, NFX };
 enum { W_NONE, W_TIME, W_PITCH, W_SPACE, W_MATTER, W_MUTATION, W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC, W_GLASS, W_SHIMMER, W_GATE, W_FORMANT, W_ROOT, W_MERCURY, W_GRAVITY, W_ORGANISM };
 static const char *const FX_NAME[NFX] = {"FX OFF", "MOVING CONSTELLATION", "CELESTIAL VOICE", "FRACTAL CHOIR",
                                          "INFINITE GARDEN", "LIQUID METAL", "BOTANICAL ECHO", "TIME ALCHEMIST",
                                          "ORGANIC SPACE", "FRACTAL ECHO", "TAPE ORBIT", "RESONANT ENSEMBLE",
                                          "REVERSE BLOOM", "HARMONIC ORBIT", "GLASS CHORUS", "SHIMMER WELL",
-                                         "MIRROR GATE", "FORMANT ECHO", "ROOT MEMORY", "MERCURY ENGINE", "GRAVITY WELL", "VOYNICH ORGANISM"};
+                                         "MIRROR GATE", "FORMANT ECHO", "ROOT MEMORY", "MERCURY ENGINE", "GRAVITY WELL", "VOYNICH ORGANISM",
+                                         "SERGE RESONANT CLOUD", "SERGE FOLD ECHO", "VELLUM PLATE", "GATED CATHEDRAL", "SIX VOICE ENSEMBLE"};
 static const uint8_t FX_WORLD[NFX] = {W_NONE, W_TIME, W_PITCH, W_SPACE, W_SPACE, W_MATTER, W_MUTATION, W_MUTATION,
                                       W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC,
-                                      W_GLASS, W_SHIMMER, W_GATE, W_FORMANT, W_ROOT, W_MERCURY, W_GRAVITY, W_ORGANISM};
-static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 256, 220, 256, 230, 300, 180, 260, 240, 260, 240, 260, 220};   /* (the wet levelled with
+                                      W_GLASS, W_SHIMMER, W_GATE, W_FORMANT, W_ROOT, W_MERCURY, W_GRAVITY, W_ORGANISM,
+                                      W_MATTER, W_MUTATION, W_SPACE, W_SPACE, W_TIME};
+static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 256, 220, 256, 230, 300, 180, 260, 240, 260, 240, 260, 220, 205, 205, 256, 256, 256};   /* (the wet levelled with
                                                   * the dry, measured: tests/liminal_test.c fx_tests; Q8) */
 static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while one turns) */
     {"DRY/WET", "TIME", "FEEDBACK", "MOTION"}, {"MIX", "TIME", "FEEDBACK", "MOTION"}, {"MIX", "INTERVAL", "ORBIT", "DELAY"},
@@ -47,7 +49,9 @@ static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while
     {"MIX", "WIDTH", "RATE", "RESONANCE"}, {"MIX", "DENSITY", "PITCH", "REGEN"},
     {"MIX", "INTERVAL", "SPREAD", "ORBIT"}, {"MIX", "RATE", "DEPTH", "WIDTH"},
     {"MIX", "INTERVAL", "SIZE", "REGEN"}, {"MIX", "TIME", "REGEN", "GATE"},
-    {"MIX", "VOWEL", "TIME", "REGEN"}, {"MIX", "ROOTS", "GROWTH", "MUTATION"}, {"MIX", "MASS", "TENSION", "HEAT"}, {"MIX", "GRAVITY", "MASS", "ORBIT"}, {"MIX", "SPECIES", "EVOLUTION", "CHAOS"}};
+    {"MIX", "VOWEL", "TIME", "REGEN"}, {"MIX", "ROOTS", "GROWTH", "MUTATION"}, {"MIX", "MASS", "TENSION", "HEAT"}, {"MIX", "GRAVITY", "MASS", "ORBIT"}, {"MIX", "SPECIES", "EVOLUTION", "CHAOS"},
+    {"MIX", "INTERVAL", "DAMP", "RETURN"}, {"MIX", "TIME", "FEEDBACK", "FOLD"}, {"MIX", "PREDELAY", "DECAY", "DAMP"},
+    {"MIX", "SIZE", "GATE", "DECAY"}, {"MIX", "RATE", "DEPTH", "SPREAD"}};
 static const char *const FX_WORLD_NAME[20] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM",
                                                "TAPE", "ENSEMBLE", "REVERSE", "HARMONIC", "GLASS", "SHIMMER", "GATE", "FORMANT", "ROOT", "MERCURY", "GRAVITY", "ORGANISM"};
 
@@ -147,6 +151,21 @@ static inline int32_t fx_soft(int32_t x)         /* (a soft clip: v - 4/27 v^3 u
     int32_t v = clamp(x, -98301, 98301) >> 1, sq = (v >> 1) * (v >> 1) >> 13, t = (sq >> 1) * (v >> 1) >> 13;
     return (v - pr_div27(t * 4)) * 2;
 }
+/* First-order ADAA for the same cubic soft clip. The divided difference of
+ * F(v)=v^2/2-v^4/(27*32768^2) simplifies to
+ * (v1+v0)/2 - (v1+v0)(v1^2+v0^2)/(27*32768^2).
+ * Squares/products are Q15; only 32x32->64 multiplies, no runtime division
+ * except the small constant 27. History is per stereo channel and reset on layout. */
+static inline int32_t fx_soft_adaa(int32_t x, int32_t *x0p)
+{
+    int32_t v = clamp(x, -98301, 98301) >> 1;
+    int32_t x0 = *x0p, sum = v + x0;
+    int32_t sq = (int32_t)(((int64_t)v * v + (int64_t)x0 * x0) >> 15);
+    int32_t cubic = (int32_t)(((int64_t)sum * sq) >> 15);
+    int32_t y = (sum >> 1) - pr_div27(cubic);
+    *x0p = v;
+    return y * 2;
+}
 
 /* the grains: windows read from the main lines, forward or reversed, pitched */
 #define NGRAIN 6u
@@ -167,6 +186,7 @@ static struct {
     fxgrain_t gr[NGRAIN];
     uint32_t mod, gtimer, rnd, step_last;
     int32_t rz[3], lp[2];
+    int32_t ap[4], gate_env, adaa[2];              /* tiny diffuser and envelope state; no extra audio pool */
     int32_t vis[8];                              /* for the drawing: energies (taps, lines, grains ...), Q15-ish */
     uint8_t freeze;
     uint16_t freeze_size;
@@ -177,7 +197,8 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
     uint32_t k;
     fx.a.base = 0; fx.a.len = 40000u;
     fx.b.base = 40000u; fx.b.len = 40000u;
-    if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC || algo == FX_SHIMMER || algo == FX_MERCURY || algo == FX_ORGANISM) {   /* (FDN in the main's place) */
+    if (algo == FX_CHOIR || algo == FX_GARDEN || algo == FX_METAL || algo == FX_ORGANIC || algo == FX_SHIMMER || algo == FX_MERCURY || algo == FX_ORGANISM ||
+        algo == FX_SERGE_CLOUD || algo == FX_VELLUM_PLATE || algo == FX_GATED_HALL) {   /* (FDN in the main's place) */
         for (k = 0; k < 4u; k++) {
             fx.fdn.ln[k].base = k * 6000u;
             fx.fdn.ln[k].len = 6000u;
@@ -217,6 +238,9 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
     fx.ps[0].p = 0;
     fx.ps[1].p = 0x800000u;
     fx.lp[0] = fx.lp[1] = 0;
+    for (k = 0; k < 4u; k++) fx.ap[k] = 0;
+    fx.gate_env = 0;
+    fx.adaa[0] = fx.adaa[1] = 0;
     fx.freeze = 0;
     fx.freeze_size = 0;
 }
@@ -264,6 +288,11 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     int32_t root_fb=0, root_couple=0, mercury_g=0, gravity_fb=0, gravity_warp=0, organism_g=0, organism_drive=32768;
     int32_t tape_fb = 0, tape_depth = 0, ensemble_fb = 18000, ensemble_depth = 0, reverse_fb = 0, harmonic_fb = 13000;
     uint8_t space_freeze = 0, space_is_choir = 0, grain_freeze = 0, organic_has_drive = 0;
+    uint32_t cloud_d[3] = {0, 0, 0}, echo_d[2] = {0, 0};
+    int32_t cloud_g = 0, cloud_damp = 0, cloud_fold = 0, cloud_size = 0;
+    int32_t echo_fb = 0, echo_fold = 0;
+    uint32_t plate_pre = 0, chorus_base = 0, chorus_depth = 0;
+    int32_t plate_g = 0, plate_damp = 0, gate_threshold = 0, gate_g = 0, gate_inv = 0;
     if ((uint8_t)(sys.fx_algo % NFX) != fx.next)
         fx.next = (uint8_t)(sys.fx_algo % NFX);
     if (fx.next != fx.algo) {                    /* a new hybrid: the wet away first (~23 ms) */
@@ -288,8 +317,11 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             fx.vis[k] -= fx.vis[k] >> 3;
         return;
     }
-    mix = (int32_t)((int64_t)fx.p[0] * fx.fade >> 15);
-    P0 = fx.p[1]; P1 = fx.p[2]; P2 = fx.p[3];
+    /* (the Voynich Matrix: FX A, FX B and MIX are destinations) */
+    mix = (int32_t)((int64_t)clamp(fx.p[0] + blk.mod[11] * 258, 0, 32767) * fx.fade >> 15);
+    P0 = clamp(fx.p[1] + blk.mod[9] * 258, 0, 32767);
+    P1 = clamp(fx.p[2] + blk.mod[10] * 258, 0, 32767);
+    P2 = fx.p[3];
     /* Tempo and resonator periods are block controls, not sample controls.
        Keep the integer arithmetic identical, but do the divisions once per block. */
     if (fx.algo == FX_CONST || fx.algo == FX_FRACTAL || fx.algo == FX_GATE)
@@ -403,6 +435,40 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 metal_d[k] = (fx.rs[k].len - 3u) << 8;
         }
     }
+    if (fx.algo == FX_SERGE_ECHO) {
+        uint32_t tail = P0 > 16384 ? (uint32_t)(((int64_t)(P0 - 16384) * (P0 - 16384) * 147000u) >> 30) : 0u;
+        uint32_t d = 96u + (uint32_t)(P0 * 2000 >> 15) + tail;
+        echo_d[0] = d < fx.a.len - 2u ? d : fx.a.len - 3u;
+        d = echo_d[0] + (echo_d[0] >> 2) + 1u;
+        echo_d[1] = d < fx.b.len - 2u ? d : fx.b.len - 3u;
+        echo_fb = 6000 + (P1 * 25500 >> 15);   /* always below unity */
+        echo_fold = 256 + (P2 * 3800 >> 15);
+    }
+    if (fx.algo == FX_VELLUM_PLATE) {
+        plate_pre = 24u + (uint32_t)(P0 * 900 >> 15);
+        plate_g = 18500 + (P1 * 13500 >> 15);
+        plate_damp = 5000 + (P2 * 24500 >> 15);
+    }
+    if (fx.algo == FX_GATED_HALL) {
+        gate_threshold = 300 + (P1 * 5000 >> 15);
+        gate_g = 18500 + (P2 * 13500 >> 15);
+        gate_inv = (32767 << 4) / (gate_threshold + 1);   /* (the gate's slope, once a block: no divide per sample) */
+    }
+    if (fx.algo == FX_SIX_VOICE) {
+        chorus_base = 480u + (uint32_t)(P2 * 2500 >> 15);
+        chorus_depth = 12u + (uint32_t)(P1 * 1100 >> 15);
+    }
+    if (fx.algo == FX_SERGE_CLOUD) {
+        cloud_g = 9000 + (P2 >> 1);
+        cloud_damp = 5000 + (P1 * 19000 >> 15);
+        cloud_fold = 256 + (P2 >> 6);
+        cloud_size = 56 + (P0 >> 8);
+        for (k = 0; k < 3u; k++) {
+            uint32_t d = 180u + (uint32_t)(P0 >> 7) + k * (110u + (uint32_t)(P1 >> 7));
+            if (d + 2u >= fx.rs[k].len) d = fx.rs[k].len - 3u;
+            cloud_d[k] = d << 8;
+        }
+    }
     for (i = 0; i < n; i++) {
         int32_t xl = l[i] >> 1, xr = r[i] >> 1, x = (xl + xr) >> 1, wl = 0, wr = 0;
         e[7] += (xl < 0 ? -xl : xl) + (xr < 0 ? -xr : xr); /* stereo input energy; avoid L/R cancellation */
@@ -490,6 +556,85 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 e[k] += y < 0 ? -y : y;
             }
             e[4] += sh < 0 ? -sh : sh;
+            break;
+        }
+        case FX_VELLUM_PLATE: {            /* diffused plate: shared pre-delay and FDN, four scalar all-pass states */
+            int32_t dl, dr, ol, or_, x1, x2, x3, x4, y1, y2, y3, y4;
+            ln_put(&fx.a, xl); ln_put(&fx.b, xr);
+            dl = ln_get(&fx.a, plate_pre); dr = ln_get(&fx.b, plate_pre);
+            x1 = dl; y1 = fx.ap[0] - (x1 * 21000 >> 15); fx.ap[0] = x1 + (y1 * 21000 >> 15);
+            x2 = y1; y2 = fx.ap[1] - (x2 * 17000 >> 15); fx.ap[1] = x2 + (y2 * 17000 >> 15);
+            x3 = dr; y3 = fx.ap[2] - (x3 * 21000 >> 15); fx.ap[2] = x3 + (y3 * 21000 >> 15);
+            x4 = y3; y4 = fx.ap[3] - (x4 * 17000 >> 15); fx.ap[3] = x4 + (y4 * 17000 >> 15);
+            fdn_run(&fx.fdn, x2, y4, 88 + (P0 >> 8), plate_g, plate_damp, fx.mod, &ol, &or_, 0, 0);
+            wl = ol + (x2 >> 2);
+            wr = or_ + (y4 >> 2);
+            e[0] += ol < 0 ? -ol : ol; e[1] += or_ < 0 ? -or_ : or_;
+            e[2] += x2 < 0 ? -x2 : x2; e[3] += y4 < 0 ? -y4 : y4;
+            break;
+        }
+        case FX_GATED_HALL: {                /* the FDN tail remains alive; its output passes a musical gate */
+            int32_t ol, or_, level = (xl < 0 ? -xl : xl) + (xr < 0 ? -xr : xr), gate;
+            fx.gate_env += (level - fx.gate_env) >> (level > fx.gate_env ? 2 : 7);
+            gate = clamp((int32_t)(((int64_t)(fx.gate_env - gate_threshold) * gate_inv) >> 4), 0, 32767);
+            fdn_run(&fx.fdn, xl, xr, 72 + (P0 >> 8), gate_g, 15000 + (P1 >> 1), fx.mod, &ol, &or_, 0, 0);
+            wl = (int32_t)((int64_t)ol * gate >> 15);
+            wr = (int32_t)((int64_t)or_ * gate >> 15);
+            e[0] += ol < 0 ? -ol : ol; e[1] += or_ < 0 ? -or_ : or_;
+            e[2] += gate; e[3] += fx.gate_env;
+            break;
+        }
+        case FX_SIX_VOICE: {                 /* six modulated taps on the existing stereo delay pair */
+            int32_t sl = 0, sr = 0;
+            ln_put(&fx.a, xl); ln_put(&fx.b, xr);
+            for (k = 0; k < 6u; k++) {
+                uint32_t ph = fx.mod + (uint32_t)k * 0x2AAAAAAAu + (uint32_t)P2 * k * 0x01000000u;
+                int32_t wobble = sine_at(ph);
+                uint32_t d = (uint32_t)clamp((int32_t)chorus_base + (int32_t)((int64_t)wobble * chorus_depth >> 15),
+                                             8, (int32_t)fx.a.len - 4);
+                int32_t tl = ln_get(&fx.a, d), tr = ln_get(&fx.b, d + k * 37u);
+                if (k & 1u) { sl += tr >> 2; sr += tl >> 2; }
+                else { sl += tl >> 2; sr += tr >> 2; }
+                e[k] += (tl < 0 ? -tl : tl) + (tr < 0 ? -tr : tr);
+            }
+            wl = sl; wr = sr;
+            break;
+        }
+        case FX_SERGE_ECHO: {             /* MUTATION: crossed stereo delay, Serge multiplication in the feedback path */
+            int32_t dl = ln_get(&fx.a, echo_d[0]), dr = ln_get(&fx.b, echo_d[1]);
+            int32_t cl = pf_serge_cross(dl, dr, echo_fold);
+            int32_t cr = pf_serge_cross(dr, dl, echo_fold);
+            /* Cross the channels only inside the feedback loop. A dry centre remains
+               stable while the two delay orbits exchange and fold their energy. */
+            ln_put(&fx.a, xl + (cr * echo_fb >> 15));
+            ln_put(&fx.b, xr + (cl * echo_fb >> 15));
+            wl = dl + (cl >> 1);
+            wr = dr + (cr >> 1);
+            e[0] += dl < 0 ? -dl : dl;
+            e[1] += dr < 0 ? -dr : dr;
+            e[2] += cl < 0 ? -cl : cl;
+            e[3] += cr < 0 ? -cr : cr;
+            break;
+        }
+        case FX_SERGE_CLOUD: {             /* MATTER: three tuned feedback combs, Serge cross-product and a small FDN */
+            int32_t resonant = 0, delayed, cross, ol, or_;
+            ln_put(&fx.sl, x);
+            for (k = 0; k < 3u; k++) {
+                int32_t y = ln_getq(&fx.rs[k], cloud_d[k]);
+                fx.rz[k] += (int32_t)((int64_t)(y - fx.rz[k]) * cloud_damp >> 15);
+                ln_put(&fx.rs[k], clamp((x >> 2) + (int32_t)((int64_t)fx.rz[k] * cloud_g >> 15),
+                                        -65534, 65534));
+                resonant += y;
+                e[k] += y < 0 ? -y : y;
+            }
+            delayed = ln_get(&fx.sl, 320u + (uint32_t)(P0 >> 6));
+            cross = pf_serge_cross(pr_div3(resonant), delayed, cloud_fold);
+            fdn_run(&fx.fdn, cross >> 1, cross >> 1, cloud_size, clamp(19000 + (P2 >> 2), 0, 30000),
+                    clamp(19000 + (P1 >> 1), 0, 32000), fx.mod, &ol, &or_, 0, 0);
+            wl = (resonant >> 1) + ol + (cross >> 2);
+            wr = (resonant >> 1) + or_ - (cross >> 2);
+            e[3] += cross < 0 ? -cross : cross;
+            e[4] += ol < 0 ? -ol : ol;
             break;
         }
         case FX_METAL: {                         /* MATTER: three combs on the note and its fifth and octave, a
@@ -651,8 +796,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             wl = (a1 + a2) >> 1;
             wr = (b1 + b2) >> 1;
             if (organic_has_drive) {               /* DRIVE */
-                wl = fx_soft((int32_t)((int64_t)wl * organic_drive >> 15));
-                wr = fx_soft((int32_t)((int64_t)wr * organic_drive >> 15));
+                wl = fx_soft_adaa((int32_t)((int64_t)wl * organic_drive >> 15), &fx.adaa[0]);
+                wr = fx_soft_adaa((int32_t)((int64_t)wr * organic_drive >> 15), &fx.adaa[1]);
             }
             e[0] += a1 < 0 ? -a1 : a1;
             e[1] += a2 < 0 ? -a2 : a2;
@@ -710,7 +855,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                         fx.algo == FX_TAPE ? 8000u + (uint32_t)P2 * 45u :
                         fx.algo == FX_ENSEMBLE ? 8000u + (uint32_t)P1 * 40u :
                         fx.algo == FX_GLASS ? 10000u + (uint32_t)P0 * 30u :
-                        fx.algo == FX_HARMONIC ? 10000u + (uint32_t)P2 * 50u : fx.algo == FX_ROOT ? 9000u+(uint32_t)P1*180u : fx.algo == FX_MERCURY ? 7000u+(uint32_t)P2*120u : fx.algo == FX_GRAVITY ? 5000u+(uint32_t)P2*20u : fx.algo == FX_ORGANISM ? 11000u+(uint32_t)P1*120u : 25000u;
+                        fx.algo == FX_HARMONIC ? 10000u + (uint32_t)P2 * 50u : fx.algo == FX_ROOT ? 9000u+(uint32_t)P1*180u : fx.algo == FX_MERCURY ? 7000u+(uint32_t)P2*120u : fx.algo == FX_GRAVITY ? 5000u+(uint32_t)P2*20u : fx.algo == FX_ORGANISM ? 11000u+(uint32_t)P1*120u :
+                        fx.algo == FX_SIX_VOICE ? 5000u + (uint32_t)P0 * 240u : 25000u;
         fx.mod += rate * n / CTL * 16u;          /* (the slow motion inside: orbits, rotation, the FDN's wobble) */
     }
 }

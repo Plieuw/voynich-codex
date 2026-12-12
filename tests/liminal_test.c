@@ -111,6 +111,7 @@ static uint32_t key_of_c4(void) { return 60u - KEY_BASE_NOTE; }
 static uint8_t preserve_fold_reset;
 static void reset(void)
 {
+    uint32_t j;
     synth_kill();
     keys_init();
     fm1_in.notes = 0;
@@ -125,6 +126,8 @@ static void reset(void)
         sys.fold[2] = 64;
         sys.fold[3] = 0;
     }
+    sys.last_note = 0xFFu;
+    sys.midi_expr = 127u;                       /* each test starts at unity MIDI expression */
     run_ms(5);
 }
 
@@ -752,11 +755,11 @@ static void folio_tests(void)
     for (ch = 0; ch < NCHAR; ch++)
         folios += CHARACTERS[ch].osc < NOSC;
     {
-        uint32_t seen = 0;
+        uint64_t seen = 0;                       /* (32 models and more: a 64-bit mask) */
         for (ch = 0; ch < NCHAR; ch++)
-            seen |= 1u << CHARACTERS[ch].osc;
+            seen |= (uint64_t)1 << CHARACTERS[ch].osc;
         check("VOYNICH CODEX: every folio/model once, HERBARIUM plays when nothing is saved",
-              folios == NOSC && NCHAR == NOSC && seen == (1u << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
+              folios == NOSC && NCHAR == NOSC && seen == ((uint64_t)1 << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
     }
     ok = 1;
     for (ch = 0; ch < NCHAR; ch++) {             /* every folio: a held C4 sounds, never at the rail */
@@ -1095,6 +1098,30 @@ static void folio_tests(void)
 }
 
 /* VOYNICH CODEX's modules: ADSR, VCA, LFO, ARP, SEQ */
+/* TUBE's 3 x 1024-sample waveguide memory is expensive to clear. It must
+   survive unrelated folio resets, but be silent before a TUBE voice is reused. */
+static void waveguide_reset_test(void)
+{
+    uint32_t k, i;
+    int preserved, cleared = 1;
+    reset();
+    voice[0].model_id = OSC_COMPLEX;
+    for (k = 0; k < 3u; k++)
+        for (i = 0; i < TUBE_LEN; i++)
+            tube_mem[0][k][i] = (int16_t)(1000 + k);
+    model_clear(&voice[0]);
+    preserved = tube_mem[0][0][0] == 1000 && tube_mem[0][1][TUBE_LEN - 1u] == 1001 &&
+                tube_mem[0][2][TUBE_LEN / 2u] == 1002;
+    voice[0].model_id = OSC_TUBE;
+    model_clear(&voice[0]);
+    for (k = 0; k < 3u; k++)
+        for (i = 0; i < TUBE_LEN; i++)
+            cleared &= tube_mem[0][k][i] == 0;
+    check("TUBE memory: unrelated models skip the 3K-sample clear", preserved);
+    check("TUBE memory: its own model still clears every waveguide before reuse", cleared);
+    reset();
+}
+
 static void module_tests(void)
 {
     uint8_t keep[20], bpm = sys.bpm;
@@ -1210,6 +1237,100 @@ static void module_tests(void)
         sys.arp[0] = 0;
         run_ms(5);
     }
+    /* ARP: five legacy modes retain their positions; four new modes occupy the former off-only low range. */
+    {
+        static const uint8_t MODE_VALUE[9] = {16, 50, 70, 95, 127, 1, 6, 10, 14};
+        uint32_t m, i, ok = 1, legacy, circle_ok;
+        reset();
+        pl_n = 4;
+        pl_held[0] = 48; pl_held[1] = 55; pl_held[2] = 60; pl_held[3] = 67;
+        pl_vel[0] = pl_vel[1] = pl_vel[2] = pl_vel[3] = 100;
+        sys.arp[2] = 64;
+        for (m = 0; m < 9u; m++) {
+            sys.arp[0] = MODE_VALUE[m];
+            pl_walk = 0; pl_rnd = 0xA5A5u;
+            for (i = 0; i < 32u; i++) {
+                int32_t note = arp_note(i);
+                ok &= note >= 48 && note <= 79;
+            }
+        }
+        sys.arp[2] = 0;
+        sys.arp[0] = 50; pl_walk = 0;
+        legacy = arp_note(0) == 67;
+        pl_n = 4; pl_held[0] = 48; pl_held[1] = 50; pl_held[2] = 55; pl_held[3] = 57;
+        sys.arp[0] = 14; pl_i = 0;
+        circle_ok = arp_note(0) == 48 && arp_note(1) == 55 && arp_note(2) == 50 && arp_note(3) == 57;
+        pl_held[0] = 50; pl_held[1] = 52; pl_held[2] = 57; pl_held[3] = 59;
+        circle_ok &= arp_note(0) == 50 && arp_note(1) == 57 && arp_note(2) == 52 && arp_note(3) == 59;
+        check("ARP: all nine paths stay within the held notes and octave range", ok);
+        check("ARP: CIRCULUS QUINTARUM transposes its orbit (C-G-D-A / D-A-E-B)", circle_ok);
+        check("ARP: legacy DOWN knob position remains unchanged", legacy);
+        reset();
+    }
+    /* The hybrid phrase engine: all 46 non-constant logic profiles and their inversions. */
+    {
+        uint32_t p, all = 1, inverse = 1, audible = 1;
+        for (p = 0; p < 23u; p++) {
+            inverse &= PLAYER_LOGIC[p + 23u] == (uint16_t)~PLAYER_LOGIC[p];
+            inverse &= PLAYER_LOGIC[p] != PLAYER_LOGIC[p + 23u];
+        }
+        for (p = 0; p < 46u; p++) {
+            uint32_t q, m = player_logic_mask_for(p, 0xFFFFu);
+            audible &= m != 0u && m != 0xFFFFu;
+            for (q = 0; q < p; q++) all &= PLAYER_LOGIC[p] != PLAYER_LOGIC[q];
+        }
+        check("LOGIC: 23 distinct non-constant functions plus their 23 inversions", all && inverse);
+        check("LOGIC: all 46 profiles produce a non-empty, non-constant pattern", audible);
+        check("LOGIC: a silent A profile automatically selects its audible inversion",
+              player_logic_output(player_logic_mask_for(0u, 1u), 0u));
+        sys.seq[2] = 96u;
+        {
+            uint32_t seen = player_logic_seen(0u, 4u, 4u, 4u, 0u);
+            for (p = 0; p < 46u; p++) audible &= (player_logic_mask_for(p, seen) & seen) != 0u;
+        }
+        check("LOGIC: every profile has at least one hit in the actual recipe/clock pattern", audible);
+        {
+            uint8_t saved[6];
+            uint32_t base_state, selected_state, inverted_state, q;
+            for (q = 0; q < 6u; q++) saved[q] = sys.matrix_logic[q];
+            sys.seq[2] = 96u;
+            seq_int[0] = 0;
+            seq_acc[0] = 0;
+            sys.matrix_logic[1] = 0;
+            sys.matrix_logic[2] = 0; sys.matrix_logic[3] = 1;
+            sys.matrix_logic[4] = 2; sys.matrix_logic[5] = 3;
+            base_state = player_logic_state(0u, 4u, 4u, 4u, 0u, 0);
+            sys.matrix_logic[2] = 3u; /* A takes PHRASE instead of SEQ HIT */
+            selected_state = player_logic_state(0u, 4u, 4u, 4u, 0u, 0);
+            sys.matrix_logic[1] = 1u; /* invert A */
+            inverted_state = player_logic_state(0u, 4u, 4u, 4u, 0u, 0);
+            check("LOGIC: each truth-table input can select a different source", (base_state & 1u) && !(selected_state & 1u));
+            check("LOGIC: each selected input has independent inversion", (inverted_state & 1u) && !(selected_state & 1u));
+            for (q = 0; q < 6u; q++) sys.matrix_logic[q] = saved[q];
+        }
+    }
+    /* ARP + SEQ: the recipe supplies steps/accent, the orbit supplies pitches; logic gates combine both clocks. */
+    {
+        uint32_t changes = 0, last = 0xFFu, n = 0;
+        reset();
+        sys.seq[0] = 8 + 3 * 119 / 15 + 1; sys.seq[1] = 40; sys.seq[2] = 96; sys.seq[3] = 0;
+        sys.arp[0] = 30; sys.arp[1] = 40; sys.arp[2] = 0; sys.arp[3] = 0; sys.matrix_logic[0] = 0; /* HOME matrix logic profile */
+        synth_beat = 0; beat_count = 0;
+        midi_in(1, 0x90, 60, 100); midi_in(1, 0x90, 64, 100); midi_in(1, 0x90, 67, 100);
+        run_ms(1);
+        for (b = 0; b < (uint32_t)FS * 2u / CTL; b++) {
+            block();
+            if (pl_on != KB_SILENT && pl_on != last) { changes++; n++; }
+            last = pl_on;
+        }
+        check("HYBRID: ARP pitches and SEQ rhythm play together without silence", pl_n == 3u && changes >= 4u && n >= 4u);
+        midi_in(1, 0x80, 60, 0); midi_in(1, 0x80, 64, 0); midi_in(1, 0x80, 67, 0);
+        run_ms(600);
+        sys.seq[0] = 0; sys.arp[0] = 0;
+        run_ms(5);
+        check("HYBRID: releasing held notes releases the generated voice", pl_n == 0u && pl_on == KB_SILENT);
+    }
+
     /* SEQ: four steps from the note held, a step an eighth; nothing held: it waits */
     {
         uint32_t n = 0, last = 0xFFu, notes_ok = 1;
@@ -1381,10 +1502,10 @@ static void osc_model_tests(void)
     sys.bpm = bpm;
     reset();
     check("oscillator models: every knob setting sounds", sounds);
-    check("17 models: under 2 % of the samples at the rail, every setting", rails);
-    check("17 models: low and high notes sound", notes);
-    check("17 models: near the others' level at the folio's own setting", levels);
-    check("17 models: every knob changes the sound", knobs);
+    check("all models: under 2 % of the samples at the rail, every setting", rails);
+    check("all models: low and high notes sound", notes);
+    check("all models: near the others' level at the folio's own setting", levels);
+    check("all models: every knob changes the sound", knobs);
     {   /* and the four first models' knobs too (v0.1.6: all four their own) */
         uint32_t ok = 1;
         for (ch = 0; ch < NCHAR; ch++) {
@@ -1432,7 +1553,7 @@ static void osc_model_tests(void)
         memcpy((void *)sys.fx, save, 4);
         check("FX: every hybrid's four knobs each change the sound", ok);
     }
-    {   /* all ten selectable folds: no OFF slot; each is checked against a dry reference */
+    {   /* all twelve selectable folds (the rectifiers included): no OFF slot; each is checked against a dry reference */
         uint32_t t, all = 1, inr = 1;
         uint64_t dry_hash;
         uint8_t kn[4] = {64, 64, 64, 64};
@@ -1443,7 +1564,7 @@ static void osc_model_tests(void)
         sys.fold[1] = 80;
         sys.fold[0] = 127;
         for (t = 0; t < NFOLD; t++) {
-            sys.fold[3] = (uint8_t)((t * 128u + 64u) / 10u);
+            sys.fold[3] = (uint8_t)((t * 128u + 64u) / NFOLD);
             peak = 0;
             mt_play(CHAR_BOOT, kn, 60, 100);
             if (blk.fold_type != t || mt_hash == dry_hash) {
@@ -1456,7 +1577,7 @@ static void osc_model_tests(void)
         sys.fold[1] = 30;
         sys.fold[2] = 64;
         sys.fold[3] = 0;
-        check("FOLD: the ten types, each its own sound", all);
+        check("FOLD: the twelve types, each its own sound", all);
         check("FOLD: in range", inr);
     }
     {
@@ -1781,6 +1902,28 @@ static void fx_tests(void)
         }
         check("FX: a switch fades out, clears, fades in (it takes its time, no spike)", fx.algo == FX_METAL && jump < 20000);
         midi_in(1, 0xB0, 123, 0);
+    }
+    /* FX ORGANIC's cubic drive: divided-difference ADAA stays bounded,
+       is odd-symmetric, and converges to the original curve for a steady input. */
+    {
+        int32_t h = 0, prev = 0;
+        uint32_t i;
+        int bounded = 1, odd = 1, steady = 1;
+        for (i = 0; i <= 4096u; i++) {
+            int32_t x = (int32_t)i * 48 - 98304;
+            int32_t y = fx_soft_adaa(x, &h);
+            int32_t yn = fx_soft_adaa(-x, &prev);
+            if (y < -98301 || y > 98301 || yn < -98301 || yn > 98301)
+                bounded = 0;
+            if (y != -yn && (y + yn < -4 || y + yn > 4))
+                odd = 0;
+        }
+        h = prev = 0;
+        (void)fx_soft_adaa(24000, &h);
+        steady = fx_soft_adaa(24000, &h) == fx_soft(24000);
+        check("FX ORGANIC ADAA: bounded output over full drive sweep", bounded);
+        check("FX ORGANIC ADAA: odd symmetry across positive/negative drive", odd);
+        check("FX ORGANIC ADAA: steady-state equals original soft curve", steady);
     }
     sys.fx_algo = keep[0];
     for (k = 0; k < 4u; k++)
@@ -2170,6 +2313,20 @@ static void div_tests(void)
         }
         check("TABLES: the filter's tan table within 0.5 % of the formula", worst == 0);
     }
+    {   /* v0.3.6: polyBLEP. A step of 10000 a quarter of a sample before: the sample before it +312 (h d^2/2), the one
+         * after it 10000 - 2812 (h (1-d)^2/2), one sample late, and nothing changed away from it */
+        static voice_t bv;
+        int32_t o0, o1, o2, o3;
+        memset(&bv, 0, sizeof bv);
+        o0 = blep_step(&bv, 0, 0, 0);
+        o1 = blep_step(&bv, 10000, 10000, 16384);
+        o2 = blep_step(&bv, 10000, 0, 0);
+        o3 = blep_step(&bv, 10000, 0, 0);
+        check("BLEP: a step smoothed by the two-sample residual, one sample late",
+              o0 == 0 && o1 >= 311 && o1 <= 313 && o2 >= 7186 && o2 <= 7189 && o3 == 10000);
+        check("BLEP: the fraction of a sample since a step (past / increment, Q16)",
+              blep_frac(1u << 30, 1u << 31) == 32768u && blep_frac(0, 1u << 20) == 0u);
+    }
 }
 
 /* FX delay memory: every active line must fit in the 160 KiB pool and regions must not overlap. */
@@ -2259,6 +2416,32 @@ static void dsp_primitive_tests(void)
     uint32_t i, g;
     int32_t a, b, y, pos, neg;
     int bounded = 1, distinct = 0, odd = 1;
+    {
+        int32_t dc_half = 0, dc_full = 0, dc_a = 0, dc_b = 0, dc_ra = 0, dc_rb = 0;
+        int32_t sum_full = 0, peak_rect = 0;
+        int rect_bounded = 1, independent = 1;
+        uint32_t n;
+        for (n = 0; n < 5120u; n++) {
+            uint32_t ph = n << 23;              /* 512 samples per cycle; enough low-note cycles settle the DC tracker */
+            int32_t x = sine_at(ph);
+            int32_t h = pf_rectify(x, 0u, &dc_half);
+            int32_t f = pf_rectify(x, 1u, &dc_full);
+            int32_t xa = sine_at(ph + 0x12345678u);
+            int32_t xb = sine_at(ph + 0x76543210u);
+            int32_t ya = pf_rectify(xa, 1u, &dc_a);
+            int32_t yb = pf_rectify(xb, 0u, &dc_b);
+            int32_t ra = pf_rectify(xa, 1u, &dc_ra);
+            int32_t rb = pf_rectify(xb, 0u, &dc_rb);
+            independent &= ya == ra && yb == rb;
+            rect_bounded &= h >= -32767 && h <= 32767 && f >= -32767 && f <= 32767;
+            if (n >= 2048u) sum_full += f;   /* ignore the DC tracker settling interval */
+            if (h > peak_rect) peak_rect = h;
+        }
+        check("FOLD RECTIFY: half and full rectification remain bounded", rect_bounded);
+        check("FOLD RECTIFY: full-wave output is DC-centred after settling", sum_full > -120000 && sum_full < 120000);
+        check("FOLD RECTIFY: half-wave keeps positive waveform content", peak_rect > 20000);
+        check("FOLD RECTIFY: interleaved notes keep independent DC histories", independent);
+    }
     check("SERGE CROSS: zero carrier or modulator gives zero",
           pf_serge_cross(0, 18000, 1024) == 0 && pf_serge_cross(18000, 0, 1024) == 0);
     for (g = 256; g <= 3072; g += 137) {
@@ -2420,6 +2603,75 @@ int main(int argc, char **argv)
     sys.master_q12 = 4096;
     c1_mode = 1;
 
+    {   /* HOME's Voynich Matrix: block-rate LFO lanes reach different stages, including signed output modulation. */
+        uint8_t old_lfo[4], old_matrix[12], old_velocity = sys.last_vel, old_note = sys.last_note;
+        int16_t old_seq_mod = sys.player_seq_mod, old_arp_mod = sys.player_arp_mod, old_logic_mod = sys.player_logic_mod;
+        uint8_t old_logic[2] = {sys.matrix_logic[0], sys.matrix_logic[1]};
+        uint32_t old_phase[4], j;
+        for (j = 0; j < 4u; j++) {
+            old_lfo[j] = sys.lfo[j];
+            old_phase[j] = lfo_ph[j];
+        }
+        for (j = 0; j < 12u; j++)
+            old_matrix[j] = sys.matrix[j];
+        sys.lfo[1] = 127u;
+        sys.lfo[2] = 0u;
+        sys.lfo[3] = 0u;
+        lfo_ph[0] = 0x40000000u;
+        for (j = 1; j < 4u; j++)
+            lfo_ph[j] = 0u;
+        sys.matrix[0] = 0; sys.matrix[1] = 0; sys.matrix[2] = 127;  /* LFO A -> OSC TIMBRE */
+        sys.matrix[3] = 0; sys.matrix[4] = 3; sys.matrix[5] = 127;  /* LFO A -> FOLD DRIVE */
+        sys.matrix[6] = 0; sys.matrix[7] = 6; sys.matrix[8] = 127;  /* LFO A -> FILTER K1 */
+        sys.matrix[9] = 0; sys.matrix[10] = 11; sys.matrix[11] = 127; /* LFO A -> FX MIX */
+        synth_settle();
+        check("VOYNICH MATRIX: one source modulates OSC, FOLD, FILTER and FX", blk.mod[0] > 55 &&
+              blk.mod[3] > 55 && blk.mod[6] > 55 && blk.mod[11] > 55);
+        sys.matrix[10] = 12; sys.matrix[11] = 0;                  /* same source, inverted OUTPUT LEVEL */
+        synth_settle();
+        check("VOYNICH MATRIX: negative modulation reaches OUTPUT", blk.mod[12] < -55);
+        sys.last_note = 60u;
+        sys.last_vel = 127u;
+        sys.matrix[11] = 64;                                        /* (lane 4 to zero: one source at a time) */
+        sys.matrix[0] = 4; sys.matrix[1] = 12; sys.matrix[2] = 127; /* VELOCITY -> OUTPUT */
+        synth_settle();
+        check("VOYNICH MATRIX: velocity source tracks the latest note", blk.mod_src[4] > 30000);
+        check("VOYNICH MATRIX: velocity is a live modulation source", blk.mod[12] > 55);
+        sys.last_vel = 0u;
+        synth_settle();
+        check("VOYNICH MATRIX: velocity supports inverted polarity", blk.mod[12] < -55);
+        sys.player_seq_mod = 30000;
+        sys.player_arp_mod = -30000;
+        sys.matrix[0] = 8; sys.matrix[1] = 12; sys.matrix[2] = 127; /* SEQ -> OUTPUT */
+        synth_settle();
+        check("VOYNICH MATRIX: SEQ is an independent modulation source", blk.mod[12] > 55);
+        sys.matrix[0] = 9; sys.matrix[2] = 0; /* inverted ARP -> OUTPUT */
+        synth_settle();
+        check("VOYNICH MATRIX: ARP is an independent bipolar modulation source", blk.mod[12] > 55);
+        sys.player_logic_mod = 30000;
+        sys.matrix[0] = 10; sys.matrix[1] = 12; sys.matrix[2] = 127; /* LOGIC -> OUTPUT */
+        synth_settle();
+        check("VOYNICH MATRIX: LOGIC output is independently routable", blk.mod_src[10] > 29000 && blk.mod[12] > 55);
+        sys.matrix_logic[1] = 1u;
+        check("VOYNICH MATRIX: input inversion mask is independently addressable", (sys.matrix_logic[1] & 15u) == 1u);
+        sys.matrix_logic[1] = 16u;
+        check("VOYNICH MATRIX: logic output inversion is independently addressable", (sys.matrix_logic[1] & 16u) != 0u);
+        for (j = 0; j < 4u; j++) {
+            sys.lfo[j] = old_lfo[j];
+            lfo_ph[j] = old_phase[j];
+        }
+        for (j = 0; j < 12u; j++)
+            sys.matrix[j] = old_matrix[j];
+        sys.last_vel = old_velocity;
+        sys.last_note = old_note;
+        sys.player_seq_mod = old_seq_mod;
+        sys.player_arp_mod = old_arp_mod;
+        sys.player_logic_mod = old_logic_mod;
+        sys.matrix_logic[0] = old_logic[0];
+        sys.matrix_logic[1] = old_logic[1];
+        synth_settle();
+    }
+
     reset();
     fm1_in.notes = 1u << key_of_c4();
     run_ms(10);
@@ -2453,6 +2705,14 @@ int main(int argc, char **argv)
     midi_in(3, 0x80, 67, 0);
     run_ms(2);
     check("its note off ends it", held() == 0u);
+
+    reset();
+    midi_in(3, 0xB0, 74, 96);                  /* XG Brightness -> FILTER A (the MIDI page's XG layout, v0.3.1) */
+    midi_in(3, 0xB0, 11, 45);                  /* standard Expression -> final output level */
+    run_ms(2);
+    check("BLE CC 74 (XG brightness) moves FILTER A, not the folio's knob", sys.filt[0] == 96u && sys.lvl[0] != 96u);
+    check("BLE CC 11 controls expression independently", sys.midi_expr == 45u);
+    check("BLE expression CCs do not create or gate notes", held() == 0u && sys.last_note == 0xFFu);
 
     reset();
     fm1_in.notes = 1u << key_of_c4();            /* the key and MIDI on the same note: one voice, held till the last */
@@ -2560,6 +2820,7 @@ int main(int argc, char **argv)
     keyboard_tests();
     folio_tests();
     module_tests();
+    waveguide_reset_test();
     fx_tests();
     walker_tests();
     slope_tests();

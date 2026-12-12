@@ -8,6 +8,9 @@
  * Controls:
  *   PRESETS   the 128 composed sounds (patches.c; their name a moment); MIDI program change the same
  *   KNOB 1..4 the page's four knobs (the model's own, a module's, the FX's, the filter's), their name a moment
+ *   HOME tap opens the VOYNICH MATRIX (four LFO routes across OSC -> FOLD -> X-MOD -> FILTER -> FX -> OUTPUT);
+ *         HOME held + ALGORITHM: tempo. In the matrix SELECT chooses a lane; KNOB 1 source, 2 destination,
+ *         3 signed amount, 4 LFO master depth
  *   ALGORITHM the model (21); on the FX page the FX hybrid, on the FILTER page the filter world;
  *             with HOME held (and on the NETWORK page): the tempo
  *   OCT- / OCT+ the octave (both held 5 s: update mode, main.c); SAVE keeps all of it
@@ -69,6 +72,8 @@ typedef struct {
     uint8_t seq_algo, arp_algo;                  /* the SEQ's and the ARP's engines (v0.2.9) */
     uint8_t slope_algo, slope[4];                /* the SLOPE (v0.3.0) */
     uint8_t midi_mark, midi_trs, midi_usb, midi_rx, midi_tx;   /* the MIDI page (v0.3.1; mark: saved) */
+    uint8_t matrix[12];                          /* four persistent modulation lanes */
+    uint8_t matrix_logic[6];                     /* HOME logic profile, inversion flags and four input selections */
 } settings_t;
 #define MIDI_MARK 0x5Au
 #define FOLD_LAYOUT_MARKER 0xA5u /* saved FOLD controls reordered */
@@ -92,9 +97,16 @@ enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, 
 /* (FOLD: v0.1.4, EDIT; FILTER and ORGANISM: v0.1.5, SCL) */
 static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD", "FILTER", "ORGANISM", "REVERB", "SLOPE"};
 static uint8_t ui_mod;
+static uint8_t ui_matrix, matrix_lane, matrix_view, matrix_input;
+static const char *const MATRIX_SRC_NAME[11] = {"LFO A", "LFO B", "LFO C", "LFO D", "VELOCITY", "PITCH", "BEAT", "S&H", "SEQ", "ARP", "LOGIC"};
+static const char *const MATRIX_DST_NAME[13] = {
+    "OSC TIMBRE", "OSC MOTION", "OSC SPACE", "FOLD DRIVE", "FOLD BIAS",
+    "X-MOD DEPTH", "FILTER K1", "FILTER K2", "ORGANISM CROSS",
+    "FX PARAM 1", "FX PARAM 2", "FX MIX", "OUTPUT LEVEL"
+};
 static const char *const MOD_KNOB[NMOD][4] = {   /* (the module pages' knobs; FOLIO, FX, FILTER: their own) */
     {"", "", "", ""}, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"LEVEL", "CURVE", "VELOCITY", "DRIVE"},
-    {"STEPS", "RATE", "ACCENT", "VARIATION"}, {"MODE", "RATE", "RANGE", "GATE"}, {"RATE", "DEPTH", "SPREAD", "SHAPE"},
+    {"STEPS", "RATE", "ACCENT", "FORM / EVOLVE"}, {"MODE", "RATE", "RANGE", "GATE"}, {"RATE", "DEPTH", "SPREAD", "SHAPE"},
     {"", "", "", ""}, {"DRY", "DRIVE", "BIAS", "TYPE"}, {"", "", "", ""}, {"FEEDBACK", "VCM", "CROSS", "HARMONIC"},
     {"", "", "", ""}, {"RISE", "FALL", "DEPTH", "DEST"}};   /* (REVERB: REV_KNOB, fx.c) */
 static const char *knob_name(uint32_t m, uint32_t j)   /* the name of KNOB j + 1 on page m */
@@ -102,7 +114,7 @@ static const char *knob_name(uint32_t m, uint32_t j)   /* the name of KNOB j + 1
     j &= 3u;
     return m == MOD_OSC ? CHARACTERS[sys.character % NCHAR].kn[j] : m == MOD_FX ? FX_KNOB[sys.fx_algo % NFX][j] :
            m == MOD_REVERB ? REV_KNOB[sys.rev_algo % NREV][j] :
-           m == MOD_SEQ ? SEQ_KNOB[sys.seq_algo % NSEQ][j] : m == MOD_ARP ? ARP_KNOB[sys.arp_algo % NARP][j] :
+           m == MOD_SEQ ? SEQ_KNOB[sys.seq_algo % NSEQ][j] : m == MOD_ARP && sys.seq[0] >= 8u && j == 3u ? "LOGIC" : m == MOD_ARP ? ARP_KNOB[sys.arp_algo % NARP][j] :
            m == MOD_FILTER ? FW_KNOB[sys.filt_world % NFW][j] : MOD_KNOB[m % NMOD][j];
 }
 static volatile uint8_t *mod_knobs(uint32_t m)
@@ -173,6 +185,14 @@ static void settings_boot(void)          /* power-on, before the audio */
             for (j = 0; j < 4u; j++)
                 sys.slope[j] = s.slope[j] & 127u;
         }
+        if (n >= (int)__builtin_offsetof(settings_t, matrix) + 12)
+            for (j = 0; j < 12u; j++)
+                sys.matrix[j] = s.matrix[j] & 127u;
+        if (n >= (int)__builtin_offsetof(settings_t, matrix_logic) + 6) {
+            sys.matrix_logic[0] = s.matrix_logic[0] % 46u;
+            sys.matrix_logic[1] = s.matrix_logic[1] & 31u;
+            for (j = 0; j < 4u; j++) sys.matrix_logic[2u + j] = s.matrix_logic[2u + j] & 7u;
+        }
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
             sys.filt_world = (uint8_t)(s.filt_world % NFW);
             for (j = 0; j < 4u; j++) {
@@ -227,6 +247,11 @@ static int settings_save(void)           /* 0 = saved */
             s.filt[j] = sys.filt[j];
             s.org[j] = sys.org[j];
         }
+        for (j = 0; j < 12u; j++)
+            s.matrix[j] = sys.matrix[j];
+        s.matrix_logic[0] = sys.matrix_logic[0] % 46u;
+        s.matrix_logic[1] = sys.matrix_logic[1] & 31u;
+        for (j = 0; j < 4u; j++) s.matrix_logic[2u + j] = sys.matrix_logic[2u + j] & 7u;
     }
     return st_save(OBJ_SETTINGS, &s, sizeof s);
 }
@@ -922,6 +947,7 @@ static int32_t knob_accel(uint32_t role, int32_t s)
     enc_t[role] = fm1_ms;
     return s * (int32_t)f;
 }
+static uint8_t ui_home_used;                     /* HOME held for something (the tempo, a return): not the MATRIX */
 static int32_t ui_enc(uint32_t role)            /* every knob and encoder: detents, accelerated */
 {
     int32_t s = panel_enc(role);
@@ -939,6 +965,7 @@ static void ui_input(void)
                    sys.page == PAGE_MIDI ? PAGE_CHIP : PAGE_MORPHIC;
         if (sys.page == PAGE_CHIP)
             cb_done = 0;                         /* (measured as it opens) */
+        ui_matrix = 0;
         ui_force = 1;
     }
     if (sys.page == PAGE_NETWORK) {              /* the NETWORK view: SELECT, PRESETS, PLAY, REC are its own */
@@ -1009,12 +1036,62 @@ static void ui_input(void)
         patch_apply((uint32_t)((int32_t)sys.patch + (int32_t)NPATCH * 8 + d) % NPATCH);
         ui_say(PATCHES[sys.patch].name);
     }
-    if (sys.page == PAGE_MORPHIC) {              /* the module pages: SELECT through them, or their own buttons */
+    {   /* HOME let go on the folio opens the VOYNICH MATRIX (and closes it); not when it was held for the tempo
+         * (HOME + ALGORITHM) or pressed on a module page (that returns to the folio, as before) */
+        static uint8_t home_was;
+        if ((pressed & btn_bit(B_HOME)) && !ui_matrix && ui_mod != MOD_OSC)
+            ui_home_used = 1;
+        if (home_was && !home) {
+            if (!ui_home_used && sys.page == PAGE_MORPHIC) {
+                ui_matrix ^= 1u;
+                matrix_view = 0;
+                ui_force = 1;
+                ui_say(ui_matrix ? "VOYNICH MATRIX" : "RETURN TO FOLIO");
+            }
+            ui_home_used = 0;
+        }
+        home_was = (uint8_t)home;
+    }
+    if (sys.page == PAGE_MORPHIC && ui_matrix) {
+        if (pressed & btn_bit(B_EDIT)) {
+            matrix_view ^= 1u;
+            ui_say(matrix_view ? "MATRIX LOGIC" : "MATRIX ROUTES");
+            ui_force = 1;
+        }
+        if (matrix_view) {
+            if ((d = ui_enc(EN_SELECT)) != 0)
+                matrix_input = (uint8_t)(((int32_t)matrix_input + d + 16) % 4);
+            if ((d = ui_enc(EN_K1)) != 0)
+                sys.matrix_logic[0] = (uint8_t)(((int32_t)sys.matrix_logic[0] + d + 46 * 8) % 46);
+            if ((d = ui_enc(EN_K2)) != 0)
+                sys.matrix_logic[2u + matrix_input] = (uint8_t)(((int32_t)sys.matrix_logic[2u + matrix_input] + d + 64) % 8);
+            if ((d = ui_enc(EN_K3)) != 0 && (d & 1))
+                sys.matrix_logic[1] ^= (uint8_t)(1u << matrix_input);
+            if ((d = ui_enc(EN_K4)) != 0 && (d & 1))
+                sys.matrix_logic[1] ^= 16u;
+        } else {
+            if ((d = ui_enc(EN_SELECT)) != 0)
+                matrix_lane = (uint8_t)(((int32_t)matrix_lane + d + 32) % 4);
+            if ((d = ui_enc(EN_K1)) != 0)
+                sys.matrix[matrix_lane * 3u] = (uint8_t)(((int32_t)sys.matrix[matrix_lane * 3u] + d + 128) % 11);
+            if ((d = ui_enc(EN_K2)) != 0)
+                sys.matrix[matrix_lane * 3u + 1u] = (uint8_t)(((int32_t)sys.matrix[matrix_lane * 3u + 1u] + d + 13 * 16) % 13);
+            if ((d = ui_enc(EN_K3)) != 0)
+                sys.matrix[matrix_lane * 3u + 2u] = (uint8_t)clamp(sys.matrix[matrix_lane * 3u + 2u] + d * 2, 0, 127);
+        }
+        if (!matrix_view && (d = ui_enc(EN_K4)) != 0)
+            sys.lfo[1] = (uint8_t)clamp(sys.lfo[1] + d * 2, 0, 127);
+    }
+    if (sys.page == PAGE_MORPHIC && !ui_matrix) { /* module pages: SELECT and their own buttons */
         static const uint8_t BTN[6][2] = {{B_ENV, MOD_ADSR}, {B_SEQ, MOD_SEQ}, {B_ARP, MOD_ARP}, {B_LFO, MOD_LFO},
                                           {B_FX, MOD_FX}, {B_EDIT, MOD_FOLD}};
         uint32_t was = ui_mod;
-        if ((d = ui_enc(EN_SELECT)) != 0)
-            ui_mod = (uint8_t)(((int32_t)ui_mod + d + NMOD * 8) % NMOD);
+        if ((d = ui_enc(EN_SELECT)) != 0) {
+            if (ui_mod == MOD_FOLD)
+                folio_fold_view_step(d);         /* SELECT traverses the FOLD's four linked folios */
+            else
+                ui_mod = (uint8_t)(((int32_t)ui_mod + d + NMOD * 8) % NMOD);
+        }
         for (j = 0; j < 6u; j++)
             if (pressed & btn_bit(BTN[j][0])) {
                 if (BTN[j][1] == MOD_FX)
@@ -1037,7 +1114,7 @@ static void ui_input(void)
                    ui_mod == MOD_SLOPE ? SLOPE_ALGO_NAME[sys.slope_algo % NSLOPE] :
                    ui_mod == MOD_FILTER ? FW_NAME[sys.filt_world % NFW] : MOD_NAME[ui_mod]);
     }
-    for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them; the name a moment) */
+    for (j = 0; j < 4u && sys.page == PAGE_MORPHIC && !ui_matrix; j++)   /* (the drawing shows them; the name a moment) */
         if ((d = ui_enc(EN_K1 + j)) != 0) {
             volatile uint8_t *kn = mod_knobs(ui_mod);
             kn[j] = (uint8_t)clamp(kn[j] + d * 2, 0, 127);
@@ -1052,6 +1129,7 @@ static void ui_input(void)
     if ((d = ui_enc(EN_ALGO)) != 0) {         /* ALGORITHM: the model; on the FX page the hybrid, on the FILTER
                                                   * page the world; HOME + ALGORITHM: the tempo (v0.1.8) */
         if (home || sys.page != PAGE_MORPHIC) {
+            ui_home_used = (uint8_t)(ui_home_used | (home != 0));   /* (HOME held for the tempo: no MATRIX) */
             sys.bpm = (uint8_t)clamp(sys.bpm + d, 40, 240);   /* (ARP's light shows the beat) */
             if (sys.bpm_ext)                     /* (an external clock plays: this one waits for it to stop) */
                 ui_say("EXTERNAL CLOCK HAS THE TEMPO");

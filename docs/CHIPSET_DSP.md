@@ -97,6 +97,23 @@ toolchain in CI, `tools/chipset_probe.py`) unless it says FM-1.
 - Not tables: the soft clips and folds are already a few multiplies (`pr_sat`, `fx_soft`) or the sine table (the
   folds). A table would not be faster than that.
 
+## v0.3.6: polyBLEP (ASTRA's steps, BALNEA's hard sync)
+
+synth.c `blep_step` / `blep_frac`: a step of height h, d samples before this one, adds h d^2/2 to the previous
+sample and -h (1-d)^2/2 to this one (the output is one sample late; voice bl_y bl_c bl_last, reset at note start).
+d is past / increment in Q16, one integer division per step (not per sample). Measured on the host (energy away
+from the harmonics, BLEP off -> on): ASTRA ENTROPY 0, notes 48..96: -19.1 -> -22.4 ... -5.9 -> -8.7 dB; BALNEA
+-13.3 -> -13.5 ... -1.4 -> -1.9 dB (its rest is the warp cross-mod, the near-saw edge and the folds). A plain saw in
+the same scheme goes -13.6 -> -30.2 dB, so the residual is right; ASTRA's metric counts its jitter too. Host cost:
+ASTRA 22.0 -> 24.7 ns per voice-sample, BALNEA unchanged. Tests: the residual and the fraction (TABLES block). The branch experiment/serge-cross-multiply had its own
+residual (dsp_prim.h pr_blep_step_q15: post-event, two samples, no sub-sample position); simulated on a square at
+1568 Hz: none -15.3 dB, that one -19.4 dB, blep_step -31.2 dB, so ASTRA and BALNEA use blep_step. pr_saw /
+pr_pulse (periodic polyBLEP, the branch's) stay for the models that use them.
+Merged with the branch in v0.3.6: its per-sample divisions changed to the exact helpers (SERGE TRIPLE /3 and /2,
+SERGE MIRROR /2, SERGE RESONANT CLOUD /3, fx_soft_adaa /27, GATED CATHEDRAL's gate slope once a block). Host cost
+of the six Serge models 0.65 .. 1.31 us a block (mean of all 27 models 1.22, worst ROSETTA HARMONIC FOLD 2.65);
+the five new FX 0.67 .. 2.34 us.
+
 ## Not done, and why
 
 - **-O2 / -mcpu=r3 for the audio code.** This changes the code of the whole translation unit, the platform layer

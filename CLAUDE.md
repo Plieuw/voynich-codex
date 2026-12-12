@@ -80,6 +80,14 @@ lines) gets them back. Before anything goes onto an FM-1:
   optimised IR (SRAM after the core-1 loop, inside the PC guard window; + -pi32v2-large-program for the far calls).
   The audio path is ~47 KB, larger than the 32 KB I-cache. Lookup tables (v0.3.5): SINE, NOTE_INC in .data (SRAM);
   svf_tan, slope_tab made once by tables_init (synth_kill).
+  polyBLEP (v0.3.6): synth.c blep_step/blep_frac on ASTRA's staircase steps and BALNEA's hard sync (one sample late).
+- The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
+  (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
+  HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod
+  / mod_src in synth_settle; HOME let go on the folio, not after HOME + ALGORITHM; folio_ui.c folio_matrix, its own
+  page; default depths 64 = none), SEQ+ARP phrase with 46 logic profiles (keys.c player_logic_*; SEQ knob 4 FORM /
+  EVOLVE; ARP MODE 1..15 new modes, 0 off; pl_arp_note keeps DUAL), CC 11 expression (sys.midi_expr; CC 74 stays XG
+  FILTER A), ADAA in ORGANIC's drive. Left out: the interlinear layer (FU_INTERLINEAR, off). AHAE (ahae.h) unwired.
 - The screen (the user's wish, 7 Dec): each folio a living drawing over the whole screen after the manuscript's pages
   (`firmware/src/folio_ui.c`), no numbers or bars: every knob has a place in the drawing; the numbers only on the GLO
   page. Drawn in two strips (the canvas is 240 x 124 at most), each keeping its own band hashes.

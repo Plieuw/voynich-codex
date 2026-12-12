@@ -104,8 +104,10 @@ typedef struct {
 /* once a block, the voice's filter (on the core that renders it) */
 static void filter_setup(voice_t *v, filt_t *f)
 {
-    int32_t k1 = slope_knob(sys.filt[0], SL_FILT_A), k2 = slope_knob(sys.filt[1], SL_FILT_B), k3 = sys.filt[2] & 127u,
-            k4 = sys.filt[3] & 127u, k1q = slope_knob_q8(sys.filt[0], SL_FILT_A);   /* (the SLOPE moves A and B) */
+    uint32_t f0 = (uint32_t)clamp((int32_t)(sys.filt[0] & 127u) + blk.mod[6], 0, 127),   /* (the matrix moves A and B) */
+             f1 = (uint32_t)clamp((int32_t)(sys.filt[1] & 127u) + blk.mod[7], 0, 127);
+    int32_t k1 = slope_knob(f0, SL_FILT_A), k2 = slope_knob(f1, SL_FILT_B), k3 = sys.filt[2] & 127u,
+            k4 = sys.filt[3] & 127u, k1q = slope_knob_q8(f0, SL_FILT_A);   /* (the SLOPE moves A and B) */
     int32_t env = v->env >> 9;                   /* (0 .. 32767) */
     uint32_t j;
     f->w = blk.filt_world;
@@ -214,7 +216,7 @@ static void filter_setup(voice_t *v, filt_t *f)
         f->og = o1 || o2 || o3;
         f->ofb = o1 * 150;                       /* (up to ~0.58) */
         f->ovcm = o2 * 200;
-        f->ocross = o3 * 200;
+        f->ocross = clamp(o3 * 200 + blk.mod[8] * 180, 0, 32767);
         if (inc > 0x30000000u)                   /* (B under ~fs/8: the Chamberlin form stays stable) */
             inc = 0x30000000u;
         f->ofb0 = sine_at(inc >> 1) * 2;         /* 2 sin(pi f / fs), Q15 */

@@ -141,11 +141,17 @@ static void model_clear(voice_t *v)
     v->modal_return = 0;
     v->bloom = 0;
     v->fold_x0 = v->fold_fb = 0;
-    for (k = 0; k < 3u; k++) {
+    for (k = 0; k < 3u; k++)
         v->tw[k] = 0;
-        for (j = 0; j < TUBE_LEN; j++)
-            tube_mem[v - voice][k][j] = 0;
-    }
+    /* The three 1K-sample waveguides are the only large per-voice reset.
+       Most folios never touch them, so do not clear 6 KB on every note
+       start or every change between unrelated oscillator models. When the
+       previous model was TUBE, clear its lines before that voice can reuse
+       them; synth_kill() reaches this same path. */
+    if (v->model_id == OSC_TUBE || v->model_id == OSC_SERGE_TRIPLE)
+        for (k = 0; k < 3u; k++)
+            for (j = 0; j < TUBE_LEN; j++)
+                tube_mem[v - voice][k][j] = 0;
 }
 /* every note on: the bloom opens, the modes and the tubes are struck */
 static void model_strike(voice_t *v)
@@ -153,6 +159,8 @@ static void model_strike(voice_t *v)
     v->modal_return = 0;                       /* a new strike must not inherit the previous note's delayed loop */
     v->bloom = 32767;
     v->ms[17] = 64;
+    if (v->model_id == OSC_SERGE_RUNG)
+        v->ms[0] = 0xACE1;                 /* nonzero 16-bit rungler seed */
 }
 
 /* ---------------------------------------------------------- per block --- */
@@ -267,7 +275,8 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->q[0] = k1 * 200;                    /* CROSS-PM: peer oscillator into this voice's phase */
         o->q[1] = k2 * 160;                    /* FEEDBACK: this voice's own previous output */
         o->u[0] = 1u + (uint32_t)k3 * (NVOICE - 1u) / 127u; /* SPREAD: which neighbour in the voice ring */
-        o->q[2] = 3000 + k4 * 230;             /* TONE: smooth the resulting phase network */
+        o->q[2] = 12000;                       /* fixed bounded state smoothing */
+        o->q[3] = k4 * 4 / 128;               /* SERGE / RING / THROUGH-ZERO / RECIPROCAL */
         *pan = mo_pan(v);
         break;
     case OSC_MODAL: {
@@ -370,6 +379,54 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->u[1] = (uint32_t)k4 * (0x80000000u / 127u);
         break;
     }
+    case OSC_SERGE_TRIPLEX:
+        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u); /* B: 0.5 .. 3.3 x */
+        o->u[1] = mo_mul(cinc, 3072u + (uint32_t)k4 * 80u); /* C: 0.75 .. 2.7 x */
+        o->q[0] = k2 * 220;             /* reciprocal phase/frequency coupling */
+        o->q[1] = 256 + k3 * 20;        /* bounded fold drive */
+        o->q[2] = k4 * 6;               /* 0..3 output matrix with interpolation */
+        break;
+    case OSC_SERGE_MIRROR:
+        o->u[0] = mo_mul(cinc, 4096u + (uint32_t)k2 * 48u);
+        o->q[0] = 256 + k1 * 22;        /* waveshaper curvature */
+        o->q[1] = k3 * 220;             /* phase-fold amount */
+        o->q[2] = k4 * 258;             /* mirror blend */
+        break;
+    case OSC_SERGE_RUNG:
+        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u); /* independent rungler clock, 0.5..3.3x */
+        o->q[0] = k2 * 258;             /* binary ladder depth, Q15 */
+        o->q[1] = 256 + k3 * 20;        /* Serge sine-fold drive */
+        o->q[2] = 8192 + k4 * 128;      /* pulse width: 25..75 percent */
+        break;
+    case OSC_SERGE_SLOPE:
+        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u); /* independent slope orbit: 0.5 .. 3.25 */
+        o->q[0] = 8192 + k2 * 128;          /* comparator width, 25 .. 75 percent */
+        o->q[1] = 256 + k3 * 20;             /* fold drive */
+        o->q[2] = k4 * 258;                  /* slope-to-width and cross multiplication */
+        break;
+    case OSC_SERGE_WAVEMULT:
+        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u);
+        o->u[1] = 1u + (uint32_t)k4 * 3u / 127u; /* one to four multiplication stages */
+        o->q[0] = k2 * 258;                  /* wave multiplier depth */
+        o->q[1] = 256 + k3 * 22;             /* each stage's fold drive */
+        break;
+    case OSC_SERGE_TRIPLE: {
+        uint32_t inc1 = mo_mul(cinc, 4096u + (uint32_t)k1 * 4096u / 127u);
+        uint32_t inc2 = mo_mul(cinc, 6627u);       /* golden-ratio third path */
+        uint32_t den0 = (cinc >> 8) ? (cinc >> 8) : 1u;
+        uint32_t den1 = (inc1 >> 8) ? (inc1 >> 8) : 1u;
+        uint32_t den2 = (inc2 >> 8) ? (inc2 >> 8) : 1u;
+        uint32_t maxd = (TUBE_LEN - 4u) << 8;
+        uint32_t d0 = 0xFFFFFFFFu / den0, d1 = 0xFFFFFFFFu / den1, d2 = 0xFFFFFFFFu / den2;
+        o->u[0] = d0 < maxd ? d0 : maxd;
+        o->u[1] = d1 < maxd ? d1 : maxd;
+        o->u[2] = d2 < maxd ? d2 : maxd;
+        o->q[0] = k2 * 220;             /* cross-coupling, bounded below unity */
+        o->q[1] = 256 + k3 * 20;        /* Serge fold drive */
+        o->q[2] = 18000 + k4 * 100;     /* loop return: 0.55 .. 0.94 */
+        o->q[3] = 8192 + k1 * 128;      /* BLEP pulse width, 25 .. 75 percent */
+        break;
+    }
     default:
         break;
     }
@@ -423,29 +480,51 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     int32_t y = 0;
     switch (blk.ch->osc) {
     case OSC_COMPLEX: {
-        int32_t a, b, d = o->q[0], m, w, fa, fb;
+        int32_t a, b, d = o->q[0], m, w, fa, fb, y0, y1;
         a = sine_at(v->pa + (uint32_t)((int64_t)v->ms[1] * d * 3));   /* B -> A: phase */
         b = sine_at(v->pb);
-        fa = pf_sine(a, o->q[1] + (int32_t)((int64_t)o->q[1] * b >> 16));   /* B sets A's fold, A sets B's */
-        fb = pf_sine(b, o->q[1] + (int32_t)((int64_t)o->q[1] * a >> 16));
+        fa = pf_sine(a, o->q[1] + (o->q[1] * b >> 16));   /* B sets A's fold, A sets B's */
+        fb = pf_sine(b, o->q[1] + (o->q[1] * a >> 16));
         v->pa += cinc;
         v->pb += pr_fm_step(o->u[0], a, d);      /* A -> B: signed FM, bounded to Nyquist */
         v->ms[0] = fa;
         v->ms[1] = fb;
         m = o->q[2] >> 8;
         w = o->q[2] & 255;
-        {
-            int32_t out[7];
-            out[0] = fa;
-            out[1] = (fa + fb) >> 1;
-            out[2] = (fa - fb) >> 1;
-            out[3] = fa * fb >> 15;
-            /* The matrix's Serge path stays on the FM-1's 32-bit sample path. */
-            out[4] = pf_serge_cross(fa, fb, o->q[1]);
-            out[5] = sine_at(v->pa + (uint32_t)fb * 0x8000u);
-            out[6] = ((fa * fb >> 15) + ((fa + fb) >> 1)) >> 1;
-            y = out[m] + ((out[m + 1 < 7 ? m + 1 : 6] - out[m]) * w >> 8);
+        /* Select only the two neighbouring matrix outputs that are audible.
+           The former seven-element matrix evaluated every branch each sample,
+           including a second sine lookup and a nested Serge multiply at all settings. */
+        switch (m) {
+        case 0:
+            y0 = fa;
+            y1 = (fa + fb) >> 1;
+            break;
+        case 1:
+            y0 = (fa + fb) >> 1;
+            y1 = (fa - fb) >> 1;
+            break;
+        case 2:
+            y0 = (fa - fb) >> 1;
+            y1 = fa * fb >> 15;
+            break;
+        case 3:
+            y0 = fa * fb >> 15;
+            y1 = pf_serge_cross(fa, fb, o->q[1]);
+            break;
+        case 4:
+            y0 = pf_serge_cross(fa, fb, o->q[1]);
+            y1 = sine_at(v->pa + (uint32_t)fb * 0x8000u);
+            break;
+        case 5:
+            y0 = sine_at(v->pa + (uint32_t)fb * 0x8000u);
+            y1 = ((fa * fb >> 15) + ((fa + fb) >> 1)) >> 1;
+            break;
+        default:
+            y0 = ((fa * fb >> 15) + ((fa + fb) >> 1)) >> 1;
+            y1 = y0;
+            break;
         }
+        y = y0 + ((y1 - y0) * w >> 8);
         break;
     }
     case OSC_PHYLLO: {
@@ -622,24 +701,42 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     }
     case OSC_XMOD: {
         int32_t peer = xmod_neighbour(vid, i, o->u[0]);
-        /* A quiet peer sample is also a valid zero crossing; the independent
-           orbit guarantees that a single held note remains a complete instrument. */
+        /* The immutable previous-block peer field avoids cross-core races. A private
+           orbit keeps one-note playing alive when no neighbour is sounding. */
+        int32_t feedback = v->ms[0], carrier, folded, linked;
+        int32_t pm, drive = 256 + (o->q[0] >> 6);
         if (!peer)
             peer = sine_at(v->pb + o->u[0] * 0x13579BDFu);
-        /* K2 is a bounded local return; K1 controls cross-phase depth. */
-        int32_t feedback = v->ms[0];
-        int32_t pm = (peer * o->q[0] >> 15) + (feedback * o->q[1] >> 15);
-        int32_t carrier = sine_at(v->pa + (uint32_t)pm * 0x4000u);
-        /* The peer orbit is also folded and multiplied with the carrier:
-           actual two-signal interaction, not merely phase displacement. */
-        int32_t folded = pf_sine(peer, 256 + (o->q[0] >> 6));
-        int32_t linked = pf_serge_cross(carrier, folded, 256 + (o->q[0] >> 6));
-        y = carrier + ((linked - carrier) >> 2);
-        v->ms[0] = mo_smooth_q15(feedback, y, 4096 + (o->q[1] >> 2)); /* state follows even with FEEDBACK at zero */
+        folded = pf_sine(peer, drive);
+        switch (o->q[3]) {
+        case 0: /* SERGE: peer phase-modulates A, then multiplies its folded return. */
+            pm = (peer * o->q[0] >> 15) + (feedback * o->q[1] >> 15);
+            carrier = sine_at(v->pa + (uint32_t)pm * 0x4000u);
+            linked = pf_serge_cross(carrier, folded, drive);
+            y = carrier + ((linked - carrier) >> 2);
+            break;
+        case 1: /* RING: the peer is an audio-rate multiplier, local return moves the carrier. */
+            carrier = sine_at(v->pa + (uint32_t)((feedback * o->q[1] >> 15) * 0x4000));
+            y = (carrier * folded) >> 15;
+            break;
+        case 2: /* THROUGH-ZERO PM: signed peer and local return bend the phase in opposite directions. */
+            pm = (peer * o->q[0] >> 15) - (feedback * o->q[1] >> 15);
+            carrier = sine_at(v->pa + (uint32_t)pm * 0x6000u);
+            y = pf_serge_cross(carrier, folded, drive);
+            break;
+        default: /* RECIPROCAL: the previous B orbit also nudges A's phase; bounded delayed feedback. */
+            pm = (peer * o->q[0] >> 15) + (feedback * o->q[1] >> 15);
+            carrier = sine_at(v->pa + (uint32_t)pm * 0x4000u);
+            y = carrier + ((pf_serge_cross(carrier, folded, drive) - carrier) >> 1);
+            v->pb += cinc + (uint32_t)(((int64_t)pm * (int32_t)cinc) >> 17); /* unsigned phase wrap is intentional */
+            break;
+        }
+        v->ms[0] = mo_smooth_q15(feedback, y, 4096 + (o->q[1] >> 2));
         v->ms[1] = mo_smooth_q15(v->ms[1], y, o->q[2]);
         y = v->ms[1];
         v->pa += cinc;
-        v->pb += cinc + (cinc >> 1);
+        if (o->q[3] != 3)
+            v->pb += cinc + (cinc >> 1);
         break;
     }
     case OSC_MODAL: {
@@ -828,6 +925,129 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         }
         v->pa += cinc;
         v->pb += mo_mul(cinc, 6144u);
+        break;
+    }
+    case OSC_SERGE_TRIPLEX: {
+        int32_t a = sine_at(v->pa), b = sine_at(v->pb), c = sine_at(v->pc);
+        int32_t ab = pf_buchla(a + (b * o->q[0] >> 15), o->q[1]);
+        int32_t bc = pf_serge_cross(b, c, o->q[1]);
+        int32_t ca = pf_serge_cross(c, a, o->q[1]);
+        int32_t m = o->q[2] >> 8, f = o->q[2] & 255, y0, y1;
+        /* As in the complex matrix, evaluate only the selected relationship and
+           its interpolation neighbour. The nested third product is only needed
+           at the upper end of the morph. */
+        switch (m) {
+        case 0:
+            y0 = pr_div3(ab + bc + ca);
+            y1 = pf_serge_cross(ab, bc, o->q[1]);
+            break;
+        case 1:
+            y0 = pf_serge_cross(ab, bc, o->q[1]);
+            y1 = pr_div2k(ab - bc + ca, 1);
+            break;
+        case 2:
+            y0 = pr_div2k(ab - bc + ca, 1);
+            y1 = pf_serge_cross(pf_serge_cross(ab, bc, o->q[1]), ca, o->q[1]);
+            break;
+        default:
+            y0 = pf_serge_cross(pf_serge_cross(ab, bc, o->q[1]), ca, o->q[1]);
+            y1 = y0;
+            break;
+        }
+        y = y0 + ((y1 - y0) * f >> 8);
+        v->pa += cinc;
+        v->pb += pr_fm_step(o->u[0], a, o->q[0]);
+        v->pc += pr_fm_step(o->u[1], b, o->q[0] >> 1);
+        break;
+    }
+    case OSC_SERGE_MIRROR: {
+        int32_t a = sine_at(v->pa), b = pr_saw(v->pb, o->u[0]);
+        int32_t phase = (uint32_t)(v->pa + (uint32_t)((int64_t)b * o->q[1] * 65536 >> 15));
+        int32_t folded = pf_sine(a + (b >> 1), o->q[0]);
+        int32_t mirrored = pf_sine(pr_tri((uint32_t)phase), o->q[0] + pr_div2k(o->q[1], 1));
+        y = folded + ((mirrored - folded) * o->q[2] >> 15);
+        v->pa += cinc;
+        v->pb += o->u[0];
+        break;
+    }
+    case OSC_SERGE_SLOPE: {
+        int32_t slope = pr_saw(v->pb, o->u[0]);
+        uint16_t width = (uint16_t)clamp(o->q[0] + (int32_t)((int64_t)slope * o->q[2] >> 16), 1024, 31744);
+        int32_t pulse = pr_pulse(v->pa, cinc, width);
+        int32_t folded = pf_buchla(slope + (pulse >> 1), o->q[1]);
+        int32_t crossed = pf_serge_cross(pulse, folded, o->q[1]);
+        y = pulse + (int32_t)((int64_t)(crossed - pulse) * o->q[2] >> 15);
+        v->pa += cinc;
+        v->pb += o->u[0];
+        break;
+    }
+    case OSC_SERGE_WAVEMULT: {
+        int32_t a = sine_at(v->pa), b = sine_at(v->pb), x, mult;
+        uint32_t k;
+        mult = pf_serge_cross(a, b, o->q[1]);
+        x = a + (int32_t)((int64_t)mult * o->q[0] >> 15);
+        for (k = 0; k < o->u[1]; k++) {
+            int32_t shaped = pf_sine(x + (b >> (k + 2u)), o->q[1] + (int32_t)k * 192);
+            int32_t next = pf_serge_cross(shaped, b, o->q[1]);
+            x = shaped + (int32_t)((int64_t)(next - shaped) * o->q[0] >> 16);
+            b = (b + (shaped >> 1)) >> 1;
+        }
+        y = clamp(x, -32767, 32767);
+        v->pa += cinc;
+        v->pb += o->u[0];
+        break;
+    }
+    case OSC_SERGE_TRIPLE: {
+        int16_t (*m)[TUBE_LEN] = tube_mem[v - voice];
+        int32_t t[3], shaped[3], exc, sum = 0;
+        uint32_t k;
+        int32_t pulse = pr_pulse(v->pa, cinc, (uint16_t)o->q[3]);
+        /* The two PolyBLEP edges become a short bipolar excitation. The three
+           resonators share TUBE's 3 x 1024 pool, not a second memory allocation. */
+        exc = (pulse - v->ms[3]) >> 3;
+        v->ms[3] = pulse;
+        for (k = 0; k < 3u; k++) {
+            t[k] = tube_rd(m[k], v->tw[k], o->u[k]);
+            shaped[k] = pf_sine(t[k], o->q[1]);
+            sum += t[k];
+        }
+        for (k = 0; k < 3u; k++) {
+            uint32_t next = k == 2u ? 0u : k + 1u, far = k == 0u ? 2u : k - 1u;
+            int32_t cross = (shaped[next] * t[far]) >> 15;
+            int32_t in = exc + (t[k] * o->q[2] >> 15) + (cross * o->q[0] >> 15);
+            m[k][v->tw[k]] = (int16_t)clamp(in, -32767, 32767);
+            v->tw[k] = (uint16_t)((v->tw[k] + 1u) & (TUBE_LEN - 1u));
+        }
+        /* Reciprocal multiply replaces /3; the three delay lengths form a
+           harmonic / ratio / golden-ratio chord that folds back on itself. */
+        y = clamp(((sum * 10923) >> 15) + (pulse >> 2), -32767, 32767);
+        v->pa += cinc;
+        break;
+    }
+    case OSC_SERGE_RUNG: {
+        uint32_t ph = v->pa, next = ph + cinc;
+        uint32_t lfsr = (uint32_t)v->ms[0] & 0xFFFFu;
+        int32_t rung, pulse, carrier, partner, folded;
+        /* Clock a 16-bit maximal-length rungler only on the rising master edge.
+           The second oscillator supplies the inserted bit; no random-number call,
+           division, table walk or additional per-voice memory is needed. */
+        if (!(ph & 0x80000000u) && (next & 0x80000000u)) {
+            uint32_t insert = v->pb >> 31;
+            uint32_t fb = ((lfsr >> 15) ^ (lfsr >> 13) ^ (lfsr >> 12) ^ (lfsr >> 10) ^ insert) & 1u;
+            lfsr = ((lfsr << 1) | fb) & 0xFFFFu;
+            if (!lfsr) lfsr = 0xACE1u;
+            v->ms[0] = (int32_t)lfsr;
+        }
+        rung = (int32_t)(lfsr & 0xFFFFu) - 32768;
+        pulse = pr_pulse(ph, cinc, (uint16_t)o->q[2]);  /* both edges receive PolyBLEP */
+        partner = sine_at(v->pb);
+        carrier = clamp(pulse + (rung * o->q[0] >> 15), -65534, 65534);
+        folded = pf_sine(carrier, o->q[1]);
+        /* The ladder bitstream cross-multiplies the independent clock. A single
+           Serge stage gives a wide range without stacking expensive folders. */
+        y = folded + ((pf_serge_cross(folded, partner, o->q[1]) - folded) * o->q[0] >> 15);
+        v->pa = next;
+        v->pb += o->u[0];
         break;
     }
     default:

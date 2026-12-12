@@ -80,7 +80,8 @@ typedef struct {
 /* (the original model families plus the nineteen folio models, each its own algorithm: osc_models.c) */
 enum { OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA,
        OSC_COMPLEX, OSC_PHYLLO, OSC_ROOTD, OSC_BLOOM, OSC_CHEBY, OSC_RCHAOS, OSC_DUAL, OSC_ORBFM, OSC_ZODIAC,
-       OSC_VECTOR, OSC_HFOLD, OSC_XMOD, OSC_MODAL, OSC_FRACTAL, OSC_HYDRO, OSC_TUBE, OSC_MPULSE, OSC_ANIMISTIC, OSC_TRIPTYCH, OSC_CASCADE, OSC_MEDICINE, OSC_RELIGION, NOSC };
+       OSC_VECTOR, OSC_HFOLD, OSC_XMOD, OSC_MODAL, OSC_FRACTAL, OSC_HYDRO, OSC_TUBE, OSC_MPULSE, OSC_ANIMISTIC, OSC_TRIPTYCH, OSC_CASCADE, OSC_MEDICINE, OSC_RELIGION,
+       OSC_SERGE_TRIPLEX, OSC_SERGE_MIRROR, OSC_SERGE_RUNG, OSC_SERGE_TRIPLE, OSC_SERGE_SLOPE, OSC_SERGE_WAVEMULT, NOSC };
 
 /* every model owns its four knobs (v0.1.6: no vibrato, RHYTHM gate, SPACE pan or couplings any more); kn: their
  * names, shown while a knob turns */
@@ -121,6 +122,13 @@ static const character_t CHARACTERS[] = {
     {"MEDICINE", 15, 85, {48, 64, 56, 72}, {{0}}, OSC_MEDICINE, {"POTENCY", "DOSE", "BLEND", "VIAL RATIO"}},
     /* RELIGION: a three-orbit canon, Serge cross-multiplication and a bounded return; cosmological folio f85v. */
     {"RELIGION", 15, 85, {48, 52, 64, 24}, {{0}}, OSC_RELIGION, {"CANON", "CHOIR", "HALO", "RETURN"}},
+    /* New Serge folios (branch experiment/serge-cross-multiply): distinct signal paths, shared primitives only. */
+    {"SERGE TRIPLEX", 8, 75, {48, 76, 82, 64}, {{0}}, OSC_SERGE_TRIPLEX, {"RATIO", "COUPLING", "FOLD", "MATRIX"}},
+    {"SERGE MIRROR", 12, 80, {64, 42, 72, 50}, {{0}}, OSC_SERGE_MIRROR, {"SHAPE", "PHASE", "FOLD", "MIRROR"}},
+    {"SERGE RUNG", 8, 78, {52, 72, 80, 64}, {{0}}, OSC_SERGE_RUNG, {"CLOCK RATIO", "RUNG", "FOLD", "PULSE"}},
+    {"SERGE TRIPLE", 5, 92, {56, 88, 72, 82}, {{0}}, OSC_SERGE_TRIPLE, {"RATIO", "COUPLING", "FOLD", "DECAY"}},
+    {"SERGE SLOPE", 8, 82, {52, 72, 76, 80}, {{0}}, OSC_SERGE_SLOPE, {"RATIO", "SLOPE", "FOLD", "COUPLING"}},
+    {"SERGE WAVE MULT", 10, 85, {64, 80, 72, 64}, {{0}}, OSC_SERGE_WAVEMULT, {"RATIO", "MULTIPLY", "FOLD", "STAGES"}},
 };
 #define CHAR_BOOT 0u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
@@ -198,6 +206,8 @@ typedef struct {
     int32_t spacing;                             /* HERBARIUM: the ray spacing now, Q12, gliding to the step's */
     int32_t ya, yb;                              /* BALNEA: the two oscillators' last outputs (cross-modulation) */
     int32_t apx[BODY_AP], apy[BODY_AP];          /* BALNEA: the all-passes' last in and out */
+    int32_t bl_y, bl_c, bl_last;                 /* polyBLEP (ASTRA, BALNEA): the sample held back, its correction, the
+                                                  * last value (to see a step's height) */
     /* the new models (osc_models.c): their phases and states; reset when a voice starts from silence */
     uint32_t pa, pb, pc;
     int32_t ms[18];                              /* (each model its own use; [17]: the strike's samples left) */
@@ -205,7 +215,7 @@ typedef struct {
     uint8_t model_id;                             /* OSC_* whose state currently occupies this voice */
     int32_t bloom;                               /* BLOOM / CHEBYSHEV: the bloom, opened at each note, Q15 */
     uint16_t tw[3];                              /* TUBE NETWORK: the three tubes' write places */
-    int32_t fold_x0, fold_fb;                    /* the FOLD module: ADAA's last in, the last out */
+    int32_t fold_x0, fold_fb, fold_dc;           /* the FOLD module: ADAA's last in, the last out, the rectifiers' DC */
     int32_t fl[16];                              /* filter.c: the filters' state ([12]: the last out, [13]: the FM) */
     uint32_t fph;                                /* filter.c: FORMANT's wandering */
     uint32_t serge_phase;                         /* shared Serge cross-multiplier orbit: all oscillator families */
@@ -227,6 +237,8 @@ static struct {
                                                   * samples), the sustain level (of ENV_ONE) */
     int32_t vca_curve, vca_velo;                 /* VCA: the curve, -64 (log) .. 0 (linear) .. 63 (exp); velocity 0..127 */
     int32_t lfo_val[4];                          /* LFO: the four LFOs now, Q15 (the drawing shows them too) */
+    int32_t mod_src[11];                         /* the Voynich Matrix's sources: LFO A-D, velocity, pitch, beat, S&H, SEQ, ARP, LOGIC */
+    int16_t mod[13];                             /* the Voynich Matrix: block-rate modulation, signed destination units */
     uint32_t fold_type;                          /* FOLD: the type (FOLD_*, 0: none), drive Q8, bias, mix Q15 */
     int32_t fold_g, fold_bias, fold_mix;
     uint32_t filt_world;                         /* filter.c: the world (FW_*) */
@@ -288,6 +300,10 @@ static void voice_targets(voice_t *v)
     dev[D_PITCH] = clamp(((int32_t)v->note - 60) * 2, -64, 64);
     for (j = 1; j < ND; j++) {
         base[j] = blk.lvl[j];
+        if (j == D_TIMBRE) base[j] += blk.mod[0];
+        if (j == D_MOTION) base[j] += blk.mod[1];
+        if (j == D_SPACE) base[j] += blk.mod[2];
+        base[j] = clamp(base[j], 0, 127);
         dev[j] = base[j] - 64;
     }
     v->tgt[D_PITCH] = v->note;
@@ -489,6 +505,38 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         model_setup(v, o, cincp, pan, steps);
         break;
     }
+    if (blk.ch->osc == OSC_XMOD)                 /* the matrix's X-MOD destination moves the peer depth */
+        o->q[0] = clamp(o->q[0] + blk.mod[5] * 80, 0, 32767);
+}
+
+/* polyBLEP (v0.3.6, the user's wish 12 Dec: BLEP on): a step of height h that came d16 / 65536 of a sample before
+ * this sample is smoothed by the two-sample polynomial residual: the sample before it gets h d^2 / 2, the one after
+ * -h (1 - d)^2 / 2. The sample before has already gone, so the output is one sample late (22.7 us). ASTRA's staircase
+ * steps and BALNEA's hard sync are the folios' discontinuities; between steps it passes the signal unchanged */
+static inline int32_t blep_step(voice_t *v, int32_t y, int32_t h, uint32_t d16)
+{
+    int32_t out;
+#ifdef BLEP_OFF                                  /* (host measurement only: the naive steps, tools/blep_check) */
+    (void)v; (void)h; (void)d16;
+    return y;
+#endif
+    out = v->bl_y + v->bl_c;
+    v->bl_c = 0;
+    if (h) {
+        uint32_t d2 = (d16 * d16) >> 17, e = 65536u - d16, e2 = ((e >> 1) * (e >> 1)) >> 15;   /* d^2/2, (1-d)^2/2 */
+        out += (int32_t)((int64_t)h * (int32_t)d2 >> 16);
+        v->bl_c = -(int32_t)((int64_t)h * (int32_t)e2 >> 16);
+    }
+    v->bl_y = y;
+    return out;
+}
+static inline uint32_t blep_frac(uint32_t past, uint32_t inc)   /* how long ago the step was: past / inc, Q16 */
+{
+    uint32_t q = inc >> 16;
+    if (!q)
+        return 0u;
+    q = (past >> 16 << 16) / q;                  /* (once per step only: the divider is fine here) */
+    return q > 65535u ? 65535u : q;
 }
 
 /* BALNEA's morphing wave at phase ph: a triangle with its peak at w16 (0.5: symmetric .. ~1: a saw), through the
@@ -533,9 +581,12 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
         return clamp(c, -32767, 32767);
     }
     case OSC_ASTRA: {
-        uint32_t was = v->clk;
+        uint32_t was = v->clk, d16 = 0, old_rate = v->rate;
+        int32_t tick = 0;
         v->clk += v->rate;
         if (v->clk < was) {                      /* a tick: the divider counts, the next interval is drawn */
+            tick = 1;
+            d16 = blep_frac(v->clk, old_rate);
             uint32_t r = lcg(&v->rnd);
             int32_t rn = (int32_t)(r >> 17) - 16384;   /* -16384 .. 16383 */
             if (++v->cnt >= o->div) {
@@ -552,12 +603,15 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
             int32_t carrier = o->sub
                 ? clamp(v->level + pr_div32767((v->ms[16] * 16000 - pr_div2k(v->level, 1)) * o->sub), -32767, 32767)
                 : clamp(v->level, -32767, 32767);
+            int32_t step = tick ? carrier - v->bl_last : 0;
+            v->bl_last = carrier;
+            carrier = blep_step(v, carrier, step, d16);   /* (the staircase's steps band-limited, v0.3.6) */
             /* The entropy staircase is the carrier; a separate 3:2 orbit is
                the modulator, so the Serge product moves from noise to harmony. */
             int32_t modulator, linked, mix = v->dim[D_TIMBRE] * 258;
-            uint32_t step = cinc + (cinc >> 1);
-            if (step > 0x7FFFFFFFu) step = 0x7FFFFFFFu;
-            v->pa += step;
+            uint32_t inc2 = cinc + (cinc >> 1);
+            if (inc2 > 0x7FFFFFFFu) inc2 = 0x7FFFFFFFu;
+            v->pa += inc2;
             modulator = sine_at(v->pa);
             linked = pf_serge_cross(carrier, modulator, 256 + v->dim[D_TIMBRE] * 4);
             return clamp(carrier + ((linked - carrier) * mix >> 15), -32767, 32767);
@@ -585,16 +639,20 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
         }
     }
     case OSC_BALNEA: {
-        uint32_t was = v->cph, k;
-        int32_t x, y;
+        uint32_t was = v->cph, k, d16 = 0;
+        int32_t x, y, h = 0, cont = 0;
         v->cph += cinc;
-        if (v->cph < was)                        /* (hard sync: B starts again with A) */
+        if (v->cph < was) {                      /* (hard sync: B starts again with A) */
+            d16 = blep_frac(v->cph, cinc);
+            cont = body_wave(v->ph2 + o->incb + ((uint32_t)(v->ya * o->xm) << 1), o);   /* (B, had it gone on) */
             v->ph2 = 0;
-        else
+            h = 1;
+        } else
             v->ph2 += o->incb;
         v->ya = body_wave(v->cph + ((uint32_t)(v->yb * o->xm) << 1), o);   /* each warps the other's phase */
         v->yb = body_wave(v->ph2 + ((uint32_t)(v->ya * o->xm) << 1), o);
         x = (v->ya + v->yb) >> 1;
+        x = blep_step(v, x, h ? (v->yb - cont) >> 1 : 0, d16);   /* (the sync's jump band-limited, v0.3.6) */
         y = x;
         for (k = 0; k < BODY_AP; k++) {          /* y = a x + x[-1] - a y[-1] */
             int32_t out = clamp((o->ap[k] * y >> 15) + v->apx[k] - (o->ap[k] * v->apy[k] >> 15), -BODY_AP_MAX, BODY_AP_MAX);
@@ -663,7 +721,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         if (blk.ch->osc == OSC_XMOD)              /* (only CROSS-MOD reads the voices' history: one model at a time) */
             xmod_capture(vid, i, c);
         if (blk.fold_mix) {                       /* ten living fold types; DRY at 0 skips the work (v0.2.7) */
-            int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
+            int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0, &v->fold_dc);
             f = clamp(f, -32767, 32767);
             v->fold_fb = f;
             c += (f - c) * blk.fold_mix >> 15;
@@ -826,11 +884,32 @@ static void synth_settle(void)
     blk.slope_dest = (sys.slope[3] & 127u) * NSL / 128u;   /* SLOPE: DEPTH 64 none, a whole knob each way */
     blk.slope_q8 = slope_v * (((int32_t)(sys.slope[2] & 127u) - 64) * 512) / 32768;   /* (32 bits: |x| < 2^30) */
     blk.filt_world = sys.filt_world < NFW ? sys.filt_world : 0u;
-    blk.fold_type = (sys.fold[3] & 127u) * 10u / 128u;   /* ten folds, no OFF slot */
+    blk.fold_type = (sys.fold[3] & 127u) * NFOLD / 128u;   /* twelve folds (the rectifiers last), no OFF slot */
     blk.fold_g = 256 + slope_knob_q8(sys.fold[1], SL_FOLD) * 28 / 256;   /* DRIVE: 1 .. ~15 x */
     blk.fold_bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
     blk.fold_mix = (int32_t)(sys.fold[0] & 127u) * 258;
     lfo_settle();
+    {   /* the Voynich Matrix (HOME): four lanes, source -> destination x signed depth, once a block */
+        uint32_t b;
+        for (j = 0; j < 4; j++)
+            blk.mod_src[j] = blk.lfo_val[j];
+        blk.mod_src[4] = sys.last_note < 128u ? ((int32_t)(sys.last_vel & 127u) - 64) * 512 : 0;
+        blk.mod_src[5] = ((int32_t)((sys.last_note < 128u) ? sys.last_note : 60u) - 60) * 512;
+        blk.mod_src[6] = blk.beat0 < 0x80000000u ? (int32_t)(blk.beat0 >> 15) - 32767
+                                                 : 32767 - (int32_t)((blk.beat0 - 0x80000000u) >> 15);
+        blk.mod_src[7] = lfo_sh[0];
+        blk.mod_src[8] = sys.player_seq_mod;
+        blk.mod_src[9] = sys.player_arp_mod;
+        blk.mod_src[10] = sys.player_logic_mod;
+        memset(blk.mod, 0, sizeof blk.mod);
+        for (b = 0; b < 4u; b++) {
+            uint32_t k = b * 3u, src = sys.matrix[k] % 11u, dst = sys.matrix[k + 1u] % 13u;
+            int32_t depth = (int32_t)(sys.matrix[k + 2u] & 127u) - 64;
+            blk.mod[dst] = (int16_t)clamp(blk.mod[dst] + blk.mod_src[src] * depth / 32767, -64, 63);
+        }
+        blk.fold_g = clamp(blk.fold_g + blk.mod[3] * 32, 256, 4096);
+        blk.fold_bias = clamp(blk.fold_bias + blk.mod[4] * 256, -32768, 32767);
+    }
     for (j = 1; j < ND; j++)                     /* (the LFOs on the four knobs: DEPTH 127 is +-64) */
         blk.lvl[j] = (int16_t)clamp(blk.lvl[j] + blk.lfo_val[j - 1] * (int32_t)(sys.lfo[1] & 127u) / 65026, 0, 127);
     herb_step();
@@ -906,6 +985,8 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
             v->clk = v->rate = v->cnt = 0;
             v->level = 0;
             v->ya = v->yb = 0;
+            v->bl_y = v->bl_c = v->bl_last = 0;
+            v->fold_x0 = v->fold_fb = v->fold_dc = 0;  /* each new note gets its own clean fold orbit */
             for (j = 0; j < BODY_AP; j++)
                 v->apx[j] = v->apy[j] = 0;
             model_clear(v);
@@ -1054,6 +1135,8 @@ static void synth_render(int32_t *out, uint32_t n)
     {
         int32_t lv = (int32_t)(sys.vca[0] & 127u), m;   /* VCA LEVEL: 100 is as it was; above it up to 4 x (v0.1.8) */
         m = sys.master_q12 * (lv <= 100 ? lv : 100 + (lv - 100) * 300 / 27) / 100;
+        m = m * (int32_t)(sys.midi_expr & 127u) / 127;   /* MIDI CC 11: expression, no note or gate side effects */
+        m = m * clamp(127 + blk.mod[12], 0, 190) / 127;  /* (the matrix's LEVEL destination) */
         int32_t drive = sys.vca[3] & 127u, k8 = 256 + drive * 6;   /* VCA DRIVE: up to ~4 x into a soft curve */
         for (i = 0; i < n; i++) {                /* (8 voices: +6 dB over one, centred; then MASTER) */
             int32_t x[2], c;

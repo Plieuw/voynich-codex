@@ -41,7 +41,7 @@ static void patch_apply(uint32_t n)
         sys.fold[0] = old_fold == 0u ? 0u : (p->fold[3] & 127u);
         sys.fold[1] = p->fold[1] & 127u;
         sys.fold[2] = p->fold[2] & 127u;
-        sys.fold[3] = old_fold == 0u ? 0u : (uint8_t)(((old_fold - 1u) * 128u + 64u) / 10u);
+        sys.fold[3] = old_fold == 0u ? 0u : (uint8_t)(((old_fold - 1u) * 128u + 64u) / NFOLD);
     }
     sys.filt_world = (uint8_t)(p->world % NFW);
     sys.fx_algo = (uint8_t)(p->fx_algo % NFX);
