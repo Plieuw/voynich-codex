@@ -205,7 +205,7 @@ typedef struct {
     uint8_t model_id;                             /* OSC_* whose state currently occupies this voice */
     int32_t bloom;                               /* BLOOM / CHEBYSHEV: the bloom, opened at each note, Q15 */
     uint16_t tw[3];                              /* TUBE NETWORK: the three tubes' write places */
-    int32_t fold_x0, fold_fb;                    /* the FOLD module: ADAA's last in, the last out */
+    int32_t fold_x0, fold_fb, fold_dc;         /* per-note folder history and rectifier DC removal */
     int32_t fl[16];                              /* filter.c: the filters' state ([12]: the last out, [13]: the FM) */
     uint32_t fph;                                /* filter.c: FORMANT's wandering */
     uint32_t serge_phase;                         /* shared Serge cross-multiplier orbit: all oscillator families */
@@ -643,7 +643,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
            continuous phase and note frequency before any Serge cross-multiplication
            or filter feedback can alter the spectrum. */
         if (blk.fold_type) {                     /* the FOLD module: after the oscillator, mixed with it */
-            int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0);
+            int32_t f = pf_fold(blk.fold_type, c, blk.fold_g, blk.fold_bias, xbus[i], v->fold_fb, &v->fold_x0, &v->fold_dc);
             f = clamp(f, -32767, 32767);
             v->fold_fb = f;
             c += (f - c) * blk.fold_mix >> 15;
