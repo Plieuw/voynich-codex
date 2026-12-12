@@ -83,8 +83,8 @@ static uint8_t ui_matrix, matrix_lane;
 static const char *const MATRIX_SRC_NAME[4] = {"LFO A", "LFO B", "LFO C", "LFO D"};
 static const char *const MATRIX_DST_NAME[13] = {
     "OSC TIMBRE", "OSC MOTION", "OSC SPACE", "FOLD DRIVE", "FOLD BIAS",
-    "X-MOD DEPTH", "FILTER CUTOFF", "FILTER RES", "ORGANISM CROSS",
-    "FX TIME", "FX FEEDBACK", "FX MIX", "OUTPUT LEVEL"
+    "X-MOD DEPTH", "FILTER K1", "FILTER K2", "ORGANISM CROSS",
+    "FX PARAM 1", "FX PARAM 2", "FX MIX", "OUTPUT LEVEL"
 };
 static const char *const MOD_KNOB[NMOD][4] = {   /* (the module pages' knobs; FOLIO, FX, FILTER: their own) */
     {"", "", "", ""}, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"LEVEL", "CURVE", "VELOCITY", "DRIVE"},
