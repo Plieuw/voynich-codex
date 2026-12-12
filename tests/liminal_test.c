@@ -1849,6 +1849,33 @@ static void dsp_primitive_tests(void)
     uint32_t i, g;
     int32_t a, b, y, pos, neg;
     int bounded = 1, distinct = 0, odd = 1;
+    {
+        int32_t dc_half = 0, dc_full = 0, dc_a = 0, dc_b = 0, dc_ra = 0, dc_rb = 0;
+        int32_t sum_full = 0, peak_rect = 0;
+        int rect_bounded = 1, independent = 1;
+        uint32_t n;
+        for (n = 0; n < 5120u; n++) {
+            uint32_t ph = n << 23;              /* 512 samples per cycle; many cycles settle the DC tracker */
+            int32_t x = sine_at(ph);
+            int32_t h = pf_rectify(x, 0u, &dc_half);
+            int32_t f = pf_rectify(x, 1u, &dc_full);
+            int32_t xa = sine_at(ph + 0x12345678u);
+            int32_t xb = sine_at(ph + 0x76543210u);
+            int32_t ya = pf_rectify(xa, 1u, &dc_a);
+            int32_t yb = pf_rectify(xb, 0u, &dc_b);
+            int32_t ra = pf_rectify(xa, 1u, &dc_ra);
+            int32_t rb = pf_rectify(xb, 0u, &dc_rb);
+            (void)pf_rectify(xb, 0u, &dc_b);    /* interleave independent note histories */
+            independent &= ya == ra && yb == rb;
+            rect_bounded &= h >= -32767 && h <= 32767 && f >= -32767 && f <= 32767;
+            sum_full += f;
+            if (h > peak_rect) peak_rect = h;
+        }
+        check("FOLD RECTIFY: half and full rectification remain bounded", rect_bounded);
+        check("FOLD RECTIFY: full-wave output is DC-centred after settling", sum_full > -120000 && sum_full < 120000);
+        check("FOLD RECTIFY: half-wave keeps positive waveform content", peak_rect > 20000);
+        check("FOLD RECTIFY: interleaved notes keep independent DC histories", independent);
+    }
     check("SERGE CROSS: zero carrier or modulator gives zero",
           pf_serge_cross(0, 18000, 1024) == 0 && pf_serge_cross(18000, 0, 1024) == 0);
     for (g = 256; g <= 3072; g += 137) {
