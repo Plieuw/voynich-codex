@@ -657,7 +657,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             pm = (peer * o->q[0] >> 15) + (feedback * o->q[1] >> 15);
             carrier = sine_at(v->pa + (uint32_t)pm * 0x4000u);
             y = carrier + ((pf_serge_cross(carrier, folded, drive) - carrier) >> 1);
-            v->pb += (uint32_t)((int32_t)cinc + (int32_t)((int64_t)pm * (int32_t)cinc >> 17));
+            v->pb += cinc + (uint32_t)(((int64_t)pm * (int32_t)cinc) >> 17); /* unsigned phase wrap is intentional */
             break;
         }
         v->ms[0] = mo_smooth_q15(feedback, y, 4096 + (o->q[1] >> 2));
