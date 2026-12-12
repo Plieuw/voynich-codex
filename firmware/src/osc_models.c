@@ -789,7 +789,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             if (!lfsr) lfsr = 0xACE1u;
             v->ms[0] = (int32_t)lfsr;
         }
-        rung = (int32_t)((lfsr & 0xFFFFu) - 32768);
+        rung = (int32_t)(lfsr & 0xFFFFu) - 32768;
         pulse = pr_pulse(ph, cinc, (uint16_t)o->q[2]);  /* both edges receive PolyBLEP */
         partner = sine_at(v->pb);
         carrier = clamp(pulse + (rung * o->q[0] >> 15), -65534, 65534);
