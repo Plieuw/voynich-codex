@@ -227,6 +227,7 @@ static struct {
     int32_t lfo_val[4];                          /* LFO: the four LFOs now, Q15 (the drawing shows them too) */
     uint32_t fold_type;                          /* FOLD: the type (FOLD_*, 0: none), drive Q8, bias, mix Q15 */
     int32_t fold_g, fold_bias, fold_mix;
+    int16_t mod[13];                     /* Voynich Matrix: block-rate modulation, signed destination units */
     uint32_t filt_world;                         /* filter.c: the world (FW_*) */
     int32_t herb_spacing, herb_accent;           /* HERBARIUM: the sequence's step now: spacing Q12, accent Q15 */
     int32_t herb_slot;                           /* HERBARIUM: which of herb_mem sounds now (-1: none yet; the screen) */
@@ -281,6 +282,10 @@ static void voice_targets(voice_t *v)
     dev[D_PITCH] = clamp(((int32_t)v->note - 60) * 2, -64, 64);
     for (j = 1; j < ND; j++) {
         base[j] = blk.lvl[j];
+        if (j == D_TIMBRE) base[j] += blk.mod[0];
+        if (j == D_MOTION) base[j] += blk.mod[1];
+        if (j == D_SPACE) base[j] += blk.mod[2];
+        base[j] = clamp(base[j], 0, 127);
         dev[j] = base[j] - 64;
     }
     v->tgt[D_PITCH] = v->note;
@@ -789,10 +794,18 @@ static void synth_settle(void)
     pr_zero = (int32_t)(sys.master_q12 >> 15);   /* (always 0: dsp_prim.h PR_OPAQUE) */
     blk.filt_world = sys.filt_world < NFW ? sys.filt_world : 0u;
     blk.fold_type = (sys.fold[0] & 127u) * NFOLD / 128u;   /* (dsp_prim.h: FOLD_OFF .. FOLD_FULL_RECTIFY) */
-    blk.fold_g = 256 + (int32_t)(sys.fold[1] & 127u) * 28;   /* DRIVE: 1 .. ~15 x */
+    blk.fold_g = clamp(256 + (int32_t)(sys.fold[1] & 127u) * 28, 256, 4096);   /* DRIVE: 1 .. ~15 x */
     blk.fold_bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
     blk.fold_mix = (int32_t)(sys.fold[3] & 127u) * 258;
     lfo_settle();
+    memset(blk.mod, 0, sizeof blk.mod);
+    for (j = 0; j < 4u; j++) {
+        uint32_t b = j * 3u, src = sys.matrix[b] & 3u, dst = sys.matrix[b + 1u] % 13u;
+        int32_t depth = (int32_t)(sys.matrix[b + 2u] & 127u) - 64;
+        blk.mod[dst] = (int16_t)clamp(blk.mod[dst] + blk.lfo_val[src] * depth / 32767, -64, 63);
+    }
+    blk.fold_g = clamp(blk.fold_g + blk.mod[3] * 32, 256, 4096);
+    blk.fold_bias = clamp(blk.fold_bias + blk.mod[4] * 256, -32768, 32767);
     for (j = 1; j < ND; j++)                     /* (the LFOs on the four knobs: DEPTH 127 is +-64) */
         blk.lvl[j] = (int16_t)clamp(blk.lvl[j] + blk.lfo_val[j - 1] * (int32_t)(sys.lfo[1] & 127u) / 65026, 0, 127);
     herb_step();
@@ -992,7 +1005,8 @@ static void synth_render(int32_t *out, uint32_t n)
     {
         int32_t lv = (int32_t)(sys.vca[0] & 127u), m;   /* VCA LEVEL: 100 is as it was; above it up to 4 x (v0.1.8) */
         m = sys.master_q12 * (lv <= 100 ? lv : 100 + (lv - 100) * 300 / 27) / 100;
-        m = m * (sys.midi_expr & 127u) / 127u; /* MIDI CC 11: expressive attenuation, no note/gate side effects */
+        m = m * (sys.midi_expr & 127u) / 127u;
+        m = m * clamp(127 + blk.mod[12], 0, 190) / 127; /* MIDI CC 11: expressive attenuation, no note/gate side effects */
         int32_t drive = sys.vca[3] & 127u, k8 = 256 + drive * 6;   /* VCA DRIVE: up to ~4 x into a soft curve */
         for (i = 0; i < n; i++) {                /* (8 voices: +6 dB over one, centred; then MASTER) */
             int32_t x[2], c;
