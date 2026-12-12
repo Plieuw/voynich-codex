@@ -1917,6 +1917,14 @@ int main(int argc, char **argv)
     check("its note off ends it", held() == 0u);
 
     reset();
+    midi_in(3, 0xB0, 74, 96);                  /* standard Brightness -> TIMBRE */
+    midi_in(3, 0xB0, 11, 45);                  /* standard Expression -> final output level */
+    run_ms(2);
+    check("BLE CC 74 controls TIMBRE independently", sys.lvl[0] == 96u);
+    check("BLE CC 11 controls expression independently", sys.midi_expr == 45u);
+    check("BLE expression CCs do not create or gate notes", held() == 0u && sys.last_note == 0xFFu);
+
+    reset();
     fm1_in.notes = 1u << key_of_c4();            /* the key and MIDI on the same note: one voice, held till the last */
     midi_in(1, 0x90, 60, 100);
     run_ms(3);
