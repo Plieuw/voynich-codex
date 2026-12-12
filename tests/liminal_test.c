@@ -752,7 +752,7 @@ static void folio_tests(void)
         uint32_t seen = 0;
         for (ch = 0; ch < NCHAR; ch++)
             seen |= 1u << CHARACTERS[ch].osc;
-        check("VOYNICH CODEX: four folios and twenty-five oscillator models, each once; HERBARIUM boots",
+        check("VOYNICH CODEX: four folios and twenty-three oscillator models, each once; HERBARIUM boots",
               folios == NOSC && NCHAR == 27u && seen == (1u << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
     }
     ok = 1;
@@ -1254,8 +1254,10 @@ static void module_tests(void)
         pl_n = 4; pl_held[0] = 48; pl_held[1] = 50; pl_held[2] = 55; pl_held[3] = 57;
         sys.arp[0] = 14; pl_i = 0;
         circle_ok = arp_note(0) == 48 && arp_note(1) == 55 && arp_note(2) == 50 && arp_note(3) == 57;
+        pl_held[0] = 50; pl_held[1] = 52; pl_held[2] = 57; pl_held[3] = 59;
+        circle_ok &= arp_note(0) == 50 && arp_note(1) == 57 && arp_note(2) == 52 && arp_note(3) == 59;
         check("ARP: all nine paths stay within the held notes and octave range", ok);
-        check("ARP: CIRCULUS QUINTARUM walks C-G-D-A around the fifths", circle_ok);
+        check("ARP: CIRCULUS QUINTARUM transposes its orbit (C-G-D-A / D-A-E-B)", circle_ok);
         check("ARP: legacy DOWN knob position remains unchanged", legacy);
         reset();
     }
