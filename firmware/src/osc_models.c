@@ -818,11 +818,11 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     case OSC_SERGE_WAVEMULT: {
         int32_t a = sine_at(v->pa), b = sine_at(v->pb), x, mult;
         uint32_t k;
-        mult = pf_serge_cross(a, b, o->q[0]);
+        mult = pf_serge_cross(a, b, o->q[1]);
         x = a + (int32_t)((int64_t)mult * o->q[0] >> 15);
         for (k = 0; k < o->u[1]; k++) {
             int32_t shaped = pf_sine(x + (b >> (k + 2u)), o->q[1] + (int32_t)k * 192);
-            int32_t next = pf_serge_cross(shaped, b, o->q[0] >> 1);
+            int32_t next = pf_serge_cross(shaped, b, o->q[1]);
             x = shaped + (int32_t)((int64_t)(next - shaped) * o->q[0] >> 16);
             b = (b + (shaped >> 1)) >> 1;
         }
