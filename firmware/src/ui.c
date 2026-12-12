@@ -83,7 +83,7 @@ enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, 
 static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD", "FILTER", "ORGANISM"};
 static uint8_t ui_mod;
 static uint8_t ui_matrix, matrix_lane;
-static const char *const MATRIX_SRC_NAME[8] = {"LFO A", "LFO B", "LFO C", "LFO D", "VELOCITY", "PITCH", "BEAT", "S&H"};
+static const char *const MATRIX_SRC_NAME[10] = {"LFO A", "LFO B", "LFO C", "LFO D", "VELOCITY", "PITCH", "BEAT", "S&H", "SEQ", "ARP"};
 static const char *const MATRIX_DST_NAME[13] = {
     "OSC TIMBRE", "OSC MOTION", "OSC SPACE", "FOLD DRIVE", "FOLD BIAS",
     "X-MOD DEPTH", "FILTER K1", "FILTER K2", "ORGANISM CROSS",
@@ -533,7 +533,7 @@ static void ui_input(void)
         if ((d = ui_enc(EN_SELECT)) != 0)
             matrix_lane = (uint8_t)(((int32_t)matrix_lane + d + 32) % 4);
         if ((d = ui_enc(EN_K1)) != 0)
-            sys.matrix[matrix_lane * 3u] = (uint8_t)(((int32_t)sys.matrix[matrix_lane * 3u] + d + 128) % 8);
+            sys.matrix[matrix_lane * 3u] = (uint8_t)(((int32_t)sys.matrix[matrix_lane * 3u] + d + 128) % 10);
         if ((d = ui_enc(EN_K2)) != 0)
             sys.matrix[matrix_lane * 3u + 1u] = (uint8_t)(((int32_t)sys.matrix[matrix_lane * 3u + 1u] + d + 13 * 16) % 13);
         if ((d = ui_enc(EN_K3)) != 0)
