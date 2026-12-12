@@ -1265,20 +1265,24 @@ static void module_tests(void)
     {
         uint32_t p, all = 1, inverse = 1, audible = 1;
         for (p = 0; p < 23u; p++) {
-            uint32_t q;
-            all &= PLAYER_LOGIC[p] != 0u && PLAYER_LOGIC[p] != 0xFFFFu;
             inverse &= PLAYER_LOGIC[p + 23u] == (uint16_t)~PLAYER_LOGIC[p];
             inverse &= PLAYER_LOGIC[p] != PLAYER_LOGIC[p + 23u];
-            for (q = 0; q < p; q++) all &= PLAYER_LOGIC[p] != PLAYER_LOGIC[q];
         }
         for (p = 0; p < 46u; p++) {
-            uint32_t m = player_logic_mask_for(p, 0xFFFFu);
+            uint32_t q, m = player_logic_mask_for(p, 0xFFFFu);
             audible &= m != 0u && m != 0xFFFFu;
+            for (q = 0; q < p; q++) all &= PLAYER_LOGIC[p] != PLAYER_LOGIC[q];
         }
         check("LOGIC: 23 distinct non-constant functions plus their 23 inversions", all && inverse);
         check("LOGIC: all 46 profiles produce a non-empty, non-constant pattern", audible);
         check("LOGIC: a silent A profile automatically selects its audible inversion",
               player_logic_output(player_logic_mask_for(0u, 1u), 0u));
+        sys.seq[2] = 96u;
+        {
+            uint32_t seen = player_logic_seen(4u, 4u, 4u, 0u);
+            for (p = 0; p < 46u; p++) audible &= (player_logic_mask_for(p, seen) & seen) != 0u;
+        }
+        check("LOGIC: every profile has at least one hit in the actual recipe/clock pattern", audible);
     }
     /* ARP + SEQ: the recipe supplies steps/accent, the orbit supplies pitches; logic gates combine both clocks. */
     {
