@@ -116,6 +116,7 @@ static void reset(void)
     mi_r = mi_w = 0;
     out_n = 0;
     sys.octave = 0;
+    sys.midi_expr = 127u;                       /* each test starts at unity MIDI expression */
     run_ms(5);
 }
 
