@@ -87,41 +87,6 @@ def main():
     opts = [l for l in t.splitlines() if "pi32" in l.lower()]
     rep.append("## pi32v2 backend options (-mllvm --help-hidden)\n```\n" + "\n".join(opts)[:8000] + "\n```")
     results = {}
-    # the release pipeline (build.py): IR without the optimizer, size_fns.py, then -Os; once with the v0.3.3 speed
-    # edit (the DSP without optsize) and once without it (SPEED_FILES emptied): the platform must come out the same
-    ll = OUT / "pipe.ll"
-    rc, t = run([CLANG, *BASE, "-Os", "-S", "-emit-llvm", "-Xclang", "-disable-llvm-optzns", "-c",
-                 "firmware/src/felucca.c", "-o", ll])
-    if rc:
-        rep.append("## pipeline IR FAILED\n```\n" + t[:3000] + "\n```")
-    else:
-        sys.path.insert(0, str(SRC / "tools"))
-        import size_fns
-        for name, speed in (("pipe_release", False), ("pipe_speed", True)):
-            keep = size_fns.SPEED_FILES
-            size_fns.SPEED_FILES = keep if speed else []
-            size_fns.main(ll, OUT / f"{name}.ll")
-            size_fns.SPEED_FILES = keep
-            rc, t = run([CLANG, "-target", "pi32v2", "-Os", "-c", OUT / f"{name}.ll", "-o", OUT / f"{name}.o"])
-            if rc:
-                rep.append(f"## {name} FAILED\n```\n" + t[:3000] + "\n```")
-                continue
-            results[name], _ = disasm(OUT / f"{name}.o")
-        if "pipe_release" in results and "pipe_speed" in results:
-            a, b = results["pipe_release"], results["pipe_speed"]
-            speed = size_fns.speed_names()
-            diff = [k for k in a if k not in speed and k in b and a[k] != b[k]]
-            same = [k for k in a if k not in speed and k in b and a[k] == b[k]]
-            rep.append(f"## the speed edit: functions outside the DSP files identical: {len(same)}, changed: "
-                       f"{len(diff)} {diff[:40]}")
-            def div(fns, keys):
-                return sum(1 for k in keys for i in fns.get(k, []) if re.search(r"= r\d+ / r\d+ \(", i))
-            dsp = [k for k in a if k in speed or k in ("synth_render", "voice_render", "model_sample", "fx_block")]
-            rep.append("| | insns DSP | divides DSP | insns total |\n|---|---|---|---|\n" + "\n".join(
-                f"| {n} | {sum(len(results[n].get(k, [])) for k in dsp)} | {div(results[n], dsp)} | "
-                f"{sum(len(v) for v in results[n].values())} |" for n in ("pipe_release", "pipe_speed")))
-            for k in ("synth_render", "voice_render", "model_sample", "fx_block", "rev_block", "filter_a", "pf_fold"):
-                rep.append(f"{k}: insns {len(a.get(k, []))} -> {len(b.get(k, []))}, divides {div(a, [k])} -> {div(b, [k])}")
     for name, flags in VARIANTS.items():
         obj = OUT / f"{name}.o"
         rc, t = run([CLANG, *BASE, *flags, "-c", "firmware/src/felucca.c", "-o", obj])
