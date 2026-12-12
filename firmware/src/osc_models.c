@@ -262,8 +262,8 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->q[0] = k1 * 200;                    /* CROSS-PM: peer oscillator into this voice's phase */
         o->q[1] = k2 * 160;                    /* FEEDBACK: this voice's own previous output */
         o->u[0] = 1u + (uint32_t)k3 * (NVOICE - 1u) / 127u; /* SPREAD: which neighbour in the voice ring */
-        o->q[2] = 3000 + (127 - k4) * 230;        /* MATRIX: lower values preserve more edge; high values smooth */
-        o->q[3] = k4 * 3 / 128;               /* three distinct patch topologies */
+        o->q[2] = 12000;                       /* fixed bounded state smoothing */
+        o->q[3] = k4 * 4 / 128;               /* SERGE / RING / THROUGH-ZERO / RECIPROCAL */
         *pan = mo_pan(v);
         break;
     case OSC_MODAL: {
