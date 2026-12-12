@@ -382,8 +382,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             }
             delayed = ln_get(&fx.sl, 320u + (uint32_t)(P0 >> 6));
             cross = pf_serge_cross(resonant / 3, delayed, cloud_fold);
-            fdn_run(&fx.fdn, cross >> 1, cross >> 1, cloud_size, 19000 + (P2 >> 2),
-                    19000 + (P1 >> 1), fx.mod, &ol, &or_, 0);
+            fdn_run(&fx.fdn, cross >> 1, cross >> 1, cloud_size, clamp(19000 + (P2 >> 2), 0, 30000),
+                    clamp(19000 + (P1 >> 1), 0, 32000), fx.mod, &ol, &or_, 0);
             wl = (resonant >> 1) + ol + (cross >> 2);
             wr = (resonant >> 1) + or_ - (cross >> 2);
             e[3] += cross < 0 ? -cross : cross;
