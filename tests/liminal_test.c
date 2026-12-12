@@ -2042,10 +2042,19 @@ int main(int argc, char **argv)
         sys.last_vel = 127u;
         sys.matrix[0] = 4; sys.matrix[1] = 12; sys.matrix[2] = 127; /* VELOCITY -> OUTPUT */
         synth_settle();
+        check("VOYNICH MATRIX: velocity source tracks the latest note", blk.mod_src[4] > 30000);
         check("VOYNICH MATRIX: velocity is a live modulation source", blk.mod[12] > 55);
         sys.last_vel = 0u;
         synth_settle();
         check("VOYNICH MATRIX: velocity supports inverted polarity", blk.mod[12] < -55);
+        sys.player_seq_mod = 30000;
+        sys.player_arp_mod = -30000;
+        sys.matrix[0] = 8; sys.matrix[1] = 12; sys.matrix[2] = 127; /* SEQ -> OUTPUT */
+        synth_settle();
+        check("VOYNICH MATRIX: SEQ is an independent modulation source", blk.mod[12] > 55);
+        sys.matrix[0] = 9; sys.matrix[2] = 0; /* inverted ARP -> OUTPUT */
+        synth_settle();
+        check("VOYNICH MATRIX: ARP is an independent bipolar modulation source", blk.mod[12] > 55);
         for (j = 0; j < 4u; j++) {
             sys.lfo[j] = old_lfo[j];
             lfo_ph[j] = old_phase[j];
