@@ -241,6 +241,11 @@ int main(int argc, char **argv)
     shot(dir, "21_network", 1);
     edges = btn_bit(B_GLO);                      /* back to the folio */
     ui_input();
+    edges = btn_bit(B_HOME);                     /* the HOME key opens the full-chain VOYNICH MATRIX */
+    ui_input();
+    shot(dir, "22_voynich_matrix", 1);
+    edges = btn_bit(B_HOME);                     /* HOME returns to the current folio */
+    ui_input();
     sys.octave = 2; sys.bpm = 97; sys.coupling = 33;
     edges = btn_bit(B_SAVE);
     ui_input();
