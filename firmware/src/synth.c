@@ -225,7 +225,7 @@ static struct {
                                                   * samples), the sustain level (of ENV_ONE) */
     int32_t vca_curve, vca_velo;                 /* VCA: the curve, -64 (log) .. 0 (linear) .. 63 (exp); velocity 0..127 */
     int32_t lfo_val[4];                          /* LFO: four coupled phases, Q15 */
-    int32_t mod_src[10];                          /* matrix sources: LFO A-D, velocity, pitch, beat, S&H */
+    int32_t mod_src[11];                          /* LFO A-D, velocity, pitch, beat, S&H, SEQ, ARP, LOGIC */
     uint32_t fold_type;                          /* FOLD: the type (FOLD_*, 0: none), drive Q8, bias, mix Q15 */
     int32_t fold_g, fold_bias, fold_mix;
     int16_t mod[13];                     /* Voynich Matrix: block-rate modulation, signed destination units */
@@ -810,9 +810,10 @@ static void synth_settle(void)
     blk.mod_src[7] = lfo_sh[0];
     blk.mod_src[8] = sys.player_seq_mod;
     blk.mod_src[9] = sys.player_arp_mod;
+    blk.mod_src[10] = sys.player_logic_mod;
     memset(blk.mod, 0, sizeof blk.mod);
     for (j = 0; j < 4u; j++) {
-        uint32_t b = j * 3u, src = sys.matrix[b] % 10u, dst = sys.matrix[b + 1u] % 13u;
+        uint32_t b = j * 3u, src = sys.matrix[b] % 11u, dst = sys.matrix[b + 1u] % 13u;
         int32_t depth = (int32_t)(sys.matrix[b + 2u] & 127u) - 64;
         blk.mod[dst] = (int16_t)clamp(blk.mod[dst] + blk.mod_src[src] * depth / 32767, -64, 63);
     }
