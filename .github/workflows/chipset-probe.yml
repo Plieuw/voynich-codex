@@ -1,0 +1,48 @@
+# A research run, not a build to install: compile the firmware with our flags and with M-VAVE's (-mcpu=r3, -mfprev1,
+# -O2, SIMD, rep-memop) and report what the AC79's DSP core gives the audio code (tools/chipset_probe.py). Run by hand
+# (Actions > chipset-probe > Run workflow) or by a push to experiment/chipset-probe. Its artifact: build/probe.
+name: chipset-probe
+
+on:
+  push:
+    branches: ["experiment/chipset-probe"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    container: debian:bookworm-slim
+    env:
+      JIELI_TOOLCHAIN: /opt/jieli/toolchain
+    steps:
+      - name: Packages
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            git ca-certificates curl xz-utils python3 python3-pil python3-fonttools >/dev/null
+      - uses: actions/checkout@v4
+      - name: Cache the JieLi toolchain and SDK files
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /opt/jieli
+            /opt/ac79-sdk
+          key: jieli-toolchain-ac79-sdk-v1.2.1-2023-12-13
+      - name: JieLi toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sh tools/get_toolchain.sh /opt/jieli
+      - name: Generated headers
+        run: |
+          mkdir -p build/gen
+          python3 tools/gen_aa_font.py build/gen/ui_fonts.h --preset inter-tight
+          python3 tools/gen_ui_palettes.py build/gen/ui_palettes.h
+      - name: Probe
+        run: python3 tools/chipset_probe.py build/probe | tee build/probe-log.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chipset-probe
+          path: build/probe/
