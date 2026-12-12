@@ -174,6 +174,15 @@ def main():
                         callees[(k, m.group(1))] += 1
         rep.append(f"## {n}: calls from the audio entry points\n```\n" +
                    "\n".join(f"{v:4} {a} -> {b}" for (a, b), v in callees.most_common(60)) + "\n```")
+    for fname in ("model_sample", "voice_render", "synth_render", "fx_block", "rev_block", "fdn_run", "filter_a",
+                  "pf_fold", "fm1_alnk0_irq"):
+        body = results["ours_Os"].get(fname, [])
+        ctx = []
+        for k, i in enumerate(body):
+            if re.search(r"= r\d+ / r\d+ \(", i):
+                ctx.append(" ; ".join(body[max(0, k - 3):k + 1]))
+        if ctx:
+            rep.append(f"## divides in {fname} (ours, with the 3 instructions before)\n```\n" + "\n".join(ctx[:120]) + "\n```")
     allm = collections.Counter(mnem(i) for f in results["ours_Os"].values() for i in f)
     rep.append("## ours: instruction shapes (top 40)\n```\n" + "\n".join(f"{v:7} {k}" for k, v in allm.most_common(40)) + "\n```")
     vr = [k for k in results.get("O2_r3_simd_fp_rep", {}) if k.startswith("voice_render")]
