@@ -1231,7 +1231,7 @@ static void module_tests(void)
         sys.arp[0] = 0;
         run_ms(5);
     }
-    /* ARP: five legacy modes retain their positions; three new modes occupy the former off-only low range. */
+    /* ARP: five legacy modes retain their positions; four new modes occupy the former off-only low range. */
     {
         static const uint8_t MODE_VALUE[9] = {16, 50, 70, 95, 127, 1, 6, 10, 14};
         uint32_t m, i, ok = 1, legacy, circle_ok;
