@@ -329,7 +329,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->u[1] = mo_mul(cinc, 3072u + (uint32_t)k4 * 80u); /* C: 0.75 .. 2.7 x */
         o->q[0] = k2 * 220;             /* reciprocal phase/frequency coupling */
         o->q[1] = 256 + k3 * 20;        /* bounded fold drive */
-        o->q[2] = k4 * 258;             /* continuous output matrix */
+        o->q[2] = k4 * 6;               /* 0..3 output matrix with interpolation */
         break;
     case OSC_SERGE_MIRROR:
         o->u[0] = mo_mul(cinc, 4096u + (uint32_t)k2 * 48u);
