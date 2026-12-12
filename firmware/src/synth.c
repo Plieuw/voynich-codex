@@ -471,6 +471,8 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         model_setup(v, o, cincp, pan, steps);
         break;
     }
+    if (blk.ch->osc == OSC_XMOD)              /* the matrix's X-MOD destination moves the peer depth */
+        o->q[0] = clamp(o->q[0] + blk.mod[5] * 80, 0, 32767);
 }
 
 /* BALNEA's morphing wave at phase ph: a triangle with its peak at w16 (0.5: symmetric .. ~1: a saw), through the
