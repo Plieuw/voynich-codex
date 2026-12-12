@@ -1865,7 +1865,6 @@ static void dsp_primitive_tests(void)
             int32_t yb = pf_rectify(xb, 0u, &dc_b);
             int32_t ra = pf_rectify(xa, 1u, &dc_ra);
             int32_t rb = pf_rectify(xb, 0u, &dc_rb);
-            (void)pf_rectify(xb, 0u, &dc_b);    /* interleave independent note histories */
             independent &= ya == ra && yb == rb;
             rect_bounded &= h >= -32767 && h <= 32767 && f >= -32767 && f <= 32767;
             sum_full += f;
