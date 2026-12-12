@@ -858,7 +858,7 @@ static void mod_vca(uint32_t t)
 static void mod_seq(uint32_t t)
 {
     int32_t len = sys.seq[0] >= 8u ? 1 + (sys.seq[0] - 8) * 15 / 119 : 0, k, acc = sys.seq[2];
-    int32_t form = (sys.seq[3] & 127u) >> 5, evolve = (sys.seq[3] & 31u) * 4;
+    int32_t form = (sys.seq[3] & 127u) >> 5;
     uint32_t steps = RHYTHM_STEPS[(sys.seq[1] & 127u) * 6u / 128u];
     int32_t now = len ? (int32_t)((beat_count * steps + (uint32_t)(((uint64_t)synth_beat * steps) >> 32)) % (uint32_t)len) : -1;
     (void)t;
@@ -1300,6 +1300,7 @@ static void fx_vellum_plate(uint32_t t)
         }
         fu_dot(x, y, 1 + e / 20, T_ACCENT);
     }
+    (void)t;
     fu_ellipse(120 << 4, 120 << 4, 17 << 4, 17 << 4, 24, T_ACCENT);
     fu_ellipse(120 << 4, 120 << 4, 27 << 4, 27 << 4, 24, T_MID);
 }
