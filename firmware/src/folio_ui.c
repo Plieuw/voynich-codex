@@ -898,9 +898,8 @@ static void mod_seq(uint32_t t)
     }
 }
 
-/* ARP, after the zodiac pages (f70v - f73v): a circle of twelve segments (the pitch classes), rings out from the
- * middle for the octaves of RANGE, the notes held marked on it, a hand pointing at the one sounding and turning the
- * way MODE goes; GATE the lit arc */
+/* ARP + SEQ: the circle of fifths becomes the pitch orbit; recipe steps, accents and two clocks meet in the logic
+ * rosette. Four input nodes (A/B/C/D) feed one centre. The 46 profiles are 23 non-constant gates and inversions. */
 static void mod_arp(uint32_t t)
 {
     int32_t cx = 120 << 4, cy = 120 << 4, range = 1 + sys.arp[2] * 3 / 127, k, on = sys.arp[0] != 0u, root_pc = 0;
@@ -934,7 +933,7 @@ static void mod_arp(uint32_t t)
     if (on && pl_on != KB_SILENT) {              /* the hand, at the note sounding */
         uint32_t a = (uint32_t)(pl_on % 12u) * (0xFFFFFFFFu / 12u) - 0x40000000u + 0xFFFFFFFFu / 24u;
         int32_t r = 44 + (int32_t)((pl_on / 12u) % 4u) * 12 + 10, j;
-        uint32_t arc = (1u << 25) + (uint32_t)sys.arp[3] * 0x00200000u;   /* GATE: the arc lit */
+        uint32_t arc = (1u << 25) + (uint32_t)sys.arp[3] * 0x00200000u;   /* GATE, or LOGIC depth in hybrid mode */
         fu_line(cx, cy, cx + fu_cos(a, r << 4), cy + fu_sin(a, r << 4), T_ACCENT);
         for (j = 0; j < 8; j++)
             fu_line(cx + fu_cos(a - arc / 2 + arc / 8 * (uint32_t)j, 110 << 4), cy + fu_sin(a - arc / 2 + arc / 8 * (uint32_t)j, 110 << 4),
@@ -980,6 +979,22 @@ static void mod_arp(uint32_t t)
                 fu_line(x0, y0, x1, y1, T_ACCENT);
                 fu_dot(x0 >> 4, y0 >> 4, 2, T_THEME);
             }
+        }
+    }
+    if (on && sys.seq[0] >= 8u) {                /* the joined logic rosette: A recipe, B orbit, C accent, D return */
+        int32_t nx[4] = {78, 162, 162, 78}, ny[4] = {78, 78, 162, 162};
+        uint32_t profile = (uint32_t)sys.arp[3] * 46u / 128u, j;
+        for (j = 0; j < 4u; j++) {
+            fu_line(cx, cy, nx[j] << 4, ny[j] << 4, T_TINT);
+            fu_ellipse(nx[j] << 4, ny[j] << 4, 9 << 4, 9 << 4, 20, j == 0u ? T_ACCENT : T_THEME);
+            fu_dot(nx[j], ny[j], 2, T_TEXT);
+        }
+        fu_ellipse(cx, cy, (profile >= 23u ? 21 : 16) << 4, (profile >= 23u ? 21 : 16) << 4,
+                   24, profile >= 23u ? T_ACCENT : T_THEME);
+        for (j = 0; j < 6u; j++) {
+            int32_t x = 96 + (int32_t)j * 9;
+            fu_line(x << 4, 112 << 4, x << 4, (112 + (profile % 7u) * 2u) << 4,
+                    j < profile % 7u ? T_ACCENT : T_MID);
         }
     }
 }
