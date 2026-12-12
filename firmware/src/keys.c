@@ -248,6 +248,7 @@ static void player_block(void)
         pl_off();
         pl_twice = 0;
         pl_walk = pl_n ? (pl_walk % (pl_n * (1u + (sys.arp[2] & 127u) * 3u / 127u))) : 0u;
+        if (combo && !pl_n) pl_i = 0;
         if (combo && pl_n) {
             uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u;
             uint32_t form = (sys.seq[3] & 127u) >> 5, evolve = (sys.seq[3] & 31u) * 4u;
