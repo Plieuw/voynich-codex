@@ -11,13 +11,16 @@ The sequencer remains a fixed 16-step pattern with bounded per-step interval/acc
 - 64–95: interleaved / Euclidean reading; the accent control also determines pulse density.
 - 96–127: golden-spiral reading; each bar shifts the interleaving and the low five bits set mutation probability.
 
-The arpeggiator keeps the original five positions for values 16–127. Values 1–15 now expose three extra traversals, with 0 still OFF:
+The arpeggiator keeps the original five positions for values 16–127. Values 1–15 now expose four extra traversals, with 0 still OFF:
 
 - inward/outward: alternate between the low and high ends;
 - octave fan: traverse octaves before advancing the note;
-- drift: a bounded random walk over the held-note/octave set.
+- drift: a bounded random walk over the held-note/octave set;
+- CIRCULUS QUINTARUM: reorder held notes by pitch-class position on the circle of fifths (C–G–D–A–E–B–F♯–C♯–G♯–D♯–A♯–F), then let the orbit spiral through octaves. Equal pitch classes remain ordered by register.
 
-All note generation still passes through the existing SRC_GEN event path. It does not duplicate held notes or alter the keyboard/MIDI note-off bookkeeping. The ARP's additional state is one 32-bit walk index.
+The low-range selector divides 1–15 into four compact bands; the fifths mode is 12–15. The circle is a musical ordering rule, not a scale lock: it reorders notes the player is already holding and does not invent harmony or alter incoming note identity.
+
+All note generation still passes through the existing SRC_GEN event path. It does not duplicate held notes or alter the keyboard/MIDI note-off bookkeeping. The ARP's additional state is one 32-bit walk index. The circle-of-fifths ordering uses a 12-byte constant rank table; it allocates no runtime buffer.
 
 ## Serge oscillator additions
 
@@ -61,5 +64,7 @@ The preceding green CI build (before these additions) reported 26,244 bytes of .
 - Serge Modular La Bestia manual, Wave Multipliers: https://serge-modular.com/docs/Serge%20LaBestia3%20manual.pdf
 - Serge TANTRA manual, Wave Multiplier and sequencer concepts: https://serge-modular.com/docs/TANTRA%20user%20manual.pdf
 - Research paper on virtual analog models of the Serge middle Wave Multiplier: https://www.mdpi.com/2076-3417/7/12/1328
+
+The circle-of-fifths folio uses concentric rings and a star-path inspired by the manuscript's astronomical circular diagrams (f67v–f68v) and the nine connected rosettes (f85v–86r). The visual is an original musical diagram, not a claim that the manuscript encodes the circle of fifths. Gnostic ideas such as emanation, return, and concentric levels are used only as metaphors for the musical journey; the manuscript's text remains undeciphered.
 
 The folio references used for the UI are based on the manuscript's conventional sectioning: astronomical/zodiac pages (f68r–f73v), bathing pages (around f78v), pharmaceutical/root imagery (around f82v), rosettes (f85v–86r), and starred recipes (f103r–f116r). Folio scans are the visual source; the firmware drawings are original vector interpretations sized for the FM-1 display.
