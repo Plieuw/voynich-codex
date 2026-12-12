@@ -55,3 +55,8 @@ Destinations span the complete chain:
 - OUTPUT LEVEL
 
 Each route is summed at block rate and clamped to a bounded signed range before it reaches its destination. This is parameter modulation, distinct from the audio-rate feedback loops described above. FX parameter 1 and 2 deliberately remain mode-neutral: their musical meaning follows the selected FX hybrid's own knob labels. The route table is appended to the settings record, so older settings remain readable and new routes survive SAVE.
+
+
+### Additional matrix sources
+
+The four modulation lanes can also use four non-LFO control sources: last-note velocity, last-note pitch, the shared beat phase, and the LFO A sample-and-hold value. These sources are sampled once per audio block alongside the four coupled LFOs. The eight source choices are LFO A-D, VELOCITY, PITCH, BEAT and S&H. Route depth remains bipolar, with 64 as zero.
