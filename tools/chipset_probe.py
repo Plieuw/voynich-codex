@@ -132,7 +132,7 @@ def main():
         m = re.match(r"^[0-9a-f]+\s.*\sF\s+(\S+)\s+([0-9a-f]+)\s+(\S+)$", ln)
         if m:
             sizes[m.group(3)] = (int(m.group(2), 16), m.group(1))
-    _, rel = run([OBJDUMP, "-dr", OUT / "ours_Os.o"])
+    _, rel = run([OBJDUMP, "-d", "-r", OUT / "ours_Os.o"])
     cur, callees = None, collections.defaultdict(collections.Counter)
     for ln in rel.splitlines():
         m = FN.match(ln.strip())
