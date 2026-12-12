@@ -78,6 +78,8 @@
 #define C1_RUN(fn, arg) fm1_cpu1_run(fn, arg)
 #define C1_WAIT() fm1_cpu1_wait()
 #endif
+#define SYNTH_TICKS() fm1_ticks()                /* synth.c: the load balance and the CPU guard's own clock */
+#define SYNTH_TICKS_PER_US FM1_TICKS_PER_US
 #include "fm1_input.h"
 #include "fm1_timer.h"
 #include "fm1_audio.h"

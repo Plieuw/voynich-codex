@@ -81,6 +81,12 @@ lines) gets them back. Before anything goes onto an FM-1:
   The audio path is ~47 KB, larger than the 32 KB I-cache. Lookup tables (v0.3.5): SINE, NOTE_INC in .data (SRAM);
   svf_tan, slope_tab made once by tables_init (synth_kill).
   polyBLEP (v0.3.6): synth.c blep_step/blep_frac on ASTRA's staircase steps and BALNEA's hard sync (one sample late).
+  The self-calibrating guard (v0.3.7, the user: heavy model + FX combinations stuttered): synth_render times core 0's
+  voices (cg_voice, ticks a voice) and its work after them (cg_post: collective, FX, reverb, master) with SYNTH_TICKS
+  (fm1_ticks; host: 0, estimates set by tests); cg_split gives core 1 more voices so both end together (bit for bit
+  the same sum); cg_fit / synth_fit: voices within 70 % of a block (3..8, down at once, up after ~0.5 s); synth_limit()
+  = min(synth_max (audio.c's reactive guard), synth_fit); over it the oldest go with a quick release (voice.quick).
+  Tests: guard_tests(). pr_ang now a 32-bit product (the same low bits); MODAL's link gains made in setup.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod
@@ -94,6 +100,9 @@ lines) gets them back. Before anything goes onto an FM-1:
   Since v0.1.7 (the user, 8 Dec) drawn like the manuscript: palette VELLUM (UI_PALETTE 10), fu_line a nib (long
   strokes bowed by where they lie, every stroke twice), fu_vellum flecks and a worn rim, fu_wash for blue water and
   green leaves (FU_BLUE).
+  Since v0.3.7 (the user, 13 Dec: "sheepskin") the ground is a skin: fu_skin (two value-noise grids, a darker rim, two
+  tide lines) baked once into fu_skin_map (4 bits per 2 x 2 px, .pool), drawn by fu_skin_ground under the flecks;
+  VELLUM's ground 236 222 184.
 - The modules (the user's design, 7 Dec; the folio pages are their choice): ADSR (synth.c ST_DEC, blk.sus), VCA
   (curve, velocity, level, drive at the master), LFO (four on the folio's knobs, lfo_settle/lfo_advance on core 0),
   ARP and SEQ (keys.c player_block: notes held are taken, generated ones go through events.c as SRC_GEN, which does

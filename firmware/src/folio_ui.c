@@ -121,9 +121,85 @@ static void fu_wash(int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t c)
     }
 }
 /* the vellum: its flecks and a darker, worn edge, fixed (drawn first in every strip) */
+/* SHEEPSKIN (v0.3.8, the user's wish 13 Dec): the ground as a skin, not a flat sheet: a slow, uneven yellowing in
+ * soft blotches (two grids of hashed values, smoothly blended), the rim darker where hands held it, two faint tide
+ * lines where it once got wet. Drawn into the canvas in 2-pixel runs with a 2 x 2 order so the steps do not band; the
+ * same every frame (the band hashes see no change). */
+#define FU_SKIN_LV 6
+static int32_t fu_grid(uint32_t gx, uint32_t gy, uint32_t seed)   /* a grid point's value, 0 .. 255 */
+{
+    return (int32_t)(fu_hash(gx * 0x9E3779B1u ^ gy * 0x85EBCA77u ^ seed) >> 24);
+}
+static int32_t fu_noise(int32_t x, int32_t y, uint32_t sh, uint32_t seed)   /* bilinear value noise (cells 2^sh), 0 .. 255 */
+{
+    uint32_t ux = (uint32_t)x, uy = (uint32_t)y;
+    int32_t gx = (int32_t)(ux >> sh), gy = (int32_t)(uy >> sh);
+    int32_t fx = (int32_t)(((ux & ((1u << sh) - 1u)) << 8) >> sh), fy = (int32_t)(((uy & ((1u << sh) - 1u)) << 8) >> sh);
+    int32_t a = fu_grid((uint32_t)gx, (uint32_t)gy, seed), b = fu_grid((uint32_t)gx + 1u, (uint32_t)gy, seed);
+    int32_t c = fu_grid((uint32_t)gx, (uint32_t)gy + 1u, seed), d = fu_grid((uint32_t)gx + 1u, (uint32_t)gy + 1u, seed);
+    fx = fx * fx * (768 - 2 * fx) >> 16;         /* (smoothstep: no creases at the cells' edges) */
+    fy = fy * fy * (768 - 2 * fy) >> 16;
+    a += (b - a) * fx >> 8;
+    c += (d - c) * fx >> 8;
+    return a + ((c - a) * fy >> 8);
+}
+static int32_t fu_skin(int32_t x, int32_t y)     /* the stain at (x, y): 0 .. ~(FU_SKIN_LV) x 64 */
+{
+    int32_t v = (fu_noise(x, y, 6u, 0x51u) * 5 + fu_noise(x, y, 5u, 0xA3u) * 3) >> 3;   /* 0 .. 255 */
+    int32_t e = x < y ? x : y, k;
+    v = v > 108 ? (v - 108) * 5 >> 1 : 0;        /* (only the darker part shows: blotches on a clean skin) */
+    if (239 - x < e) e = 239 - x;
+    if (239 - y < e) e = 239 - y;
+    if (e < 26)                                  /* the rim, handled */
+        v += (26 - e) * (26 - e) * 85 >> 8;     /* (/ 3, without the divider) */
+    for (k = 0; k < 2; k++) {                    /* tide lines */
+        static const int16_t T[2][3] = {{40, 210, 70}, {214, 30, 52}};
+        int32_t dx = x - T[k][0], dy = y - T[k][1], r2 = dx * dx + dy * dy, R = T[k][2];
+        if (r2 > (R - 2) * (R - 2) && r2 < (R + 1) * (R + 1))
+            v += 70;
+        else if (r2 < R * R)
+            v += 22;                             /* (inside: a little darker, as a dried pool) */
+    }
+    return v;
+}
+static uint8_t fu_skin_map[120 * 120 / 2] __attribute__((section(".pool")));   /* a level per 2 x 2 px, two a byte */
+static uint8_t fu_skin_made;
+static void fu_skin_make(void)                   /* once: the skin's levels, ordered so the steps do not band */
+{
+    static const uint8_t ORD[2][2] = {{0, 32}, {48, 16}};
+    uint32_t bx, by;
+    for (by = 0; by < 120u; by++)
+        for (bx = 0; bx < 120u; bx++) {
+            int32_t v = fu_skin((int32_t)bx * 2, (int32_t)by * 2) + ORD[by & 1u][bx & 1u], l = v >> 6;
+            uint32_t at = by * 120u + bx;
+            l = l < 0 ? 0 : l > FU_SKIN_LV ? FU_SKIN_LV : l;
+            fu_skin_map[at >> 1] = (uint8_t)((fu_skin_map[at >> 1] & (at & 1u ? 0x0Fu : 0xF0u)) | ((uint32_t)l << (at & 1u ? 4 : 0)));
+        }
+    fu_skin_made = 1;
+}
+static void fu_skin_ground(void)
+{
+    uint16_t lv[FU_SKIN_LV + 1];
+    int32_t y, x, k, y0 = -cv_oy, y1 = -cv_oy + (int32_t)cv_h;
+    uint16_t stain = RGB(150, 104, 44);          /* (old yellowing: a brown ochre) */
+    if (!fu_skin_made)
+        fu_skin_make();
+    for (k = 0; k <= FU_SKIN_LV; k++)
+        lv[k] = swap16(ux_mix(T_BG, stain, k * 6));   /* (0 .. 36 %) */
+    for (y = y0 < 0 ? 0 : y0; y < y1 && y < 240; y++) {
+        uint16_t *row = &cv_px[(uint32_t)(y + cv_oy) * cv_w];
+        const uint8_t *m = &fu_skin_map[(uint32_t)(y >> 1) * 60u];
+        for (x = 0; x < 240 && x < (int32_t)cv_w; x += 4) {
+            uint32_t b = m[x >> 2], l0 = b & 15u, l1 = b >> 4;
+            if (l0) { row[x] = lv[l0]; row[x + 1] = lv[l0]; }
+            if (l1) { row[x + 2] = lv[l1]; row[x + 3] = lv[l1]; }
+        }
+    }
+}
 static void fu_vellum(void)
 {
     uint32_t i;
+    fu_skin_ground();
     for (i = 0; i < 160u; i++) {                 /* (flecks: a pixel or two of a darker tone) */
         uint32_t h = fu_hash(i * 2654435761u + 7u);
         int32_t x = (int32_t)(h % 240u), y = (int32_t)((h >> 8) % 240u);

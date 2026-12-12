@@ -2276,6 +2276,59 @@ static void clock_cc_tests(void)
     reset();
 }
 
+/* v0.3.7: the self-calibrating CPU guard (synth.c cg_*): the split evens the two cores out, the fit follows the
+ * budget, an uneven split is still bit for bit one core's, and voices over the limit are let go quickly */
+static void guard_tests(void)
+{
+    uint32_t k0, fit, ch;
+    int ok = 1;
+    k0 = cg_split(8, 1000, 0);
+    ok &= k0 == 4u;
+    k0 = cg_split(8, 1000, 3000);                /* (the FX on core 0: core 1 takes more) */
+    ok &= k0 == 3u || k0 == 2u;
+    ok &= cg_split(8, 1000, 20000) == 0u && cg_split(3, 0, 0) == 2u;
+    check("GUARD: the split evens the two cores out (FX on core 0: core 1 takes more voices)", ok);
+    fit = cg_fit(CG_TARGET / 4u, 0, 1);
+    ok = fit == 8u;
+    fit = cg_fit(CG_TARGET / 4u, CG_TARGET, 1);
+    ok &= fit == 4u;
+    fit = cg_fit(CG_TARGET / 2u, CG_TARGET / 2u, 0);
+    ok &= fit == 3u;                             /* (never below three) */
+    ok &= cg_fit(0, 0, 1) == NVOICE;
+    check("GUARD: the voices that fit follow the measured cost and the budget (3 .. 8)", ok);
+    {   /* an uneven split (core 1 six of eight): the same output as one core */
+        uint64_t one, two;
+        int same = 1;
+        for (ch = 0; ch < NCHAR; ch += 5u) {
+            cg_voice = 0; cg_post = 0;
+            one = passage(0, ch);
+            cg_voice = 1000; cg_post = 4000;
+            two = passage(1, ch);
+            same &= one == two;
+        }
+        cg_voice = 0; cg_post = 0;
+        check("GUARD: an uneven split is bit for bit one core's", same);
+    }
+    {   /* voices over the fit: let go, and quickly */
+        uint32_t k, n = 0, b;
+        reset();
+        for (k = 0; k < 8u; k++)
+            synth_note_on(48 + k, 100, ZONE_ALL);
+        synth_render(buf, CTL);
+        synth_fit = 4;
+        synth_render(buf, CTL);
+        for (k = 0; k < NVOICE; k++)
+            n += voice[k].stage != ST_OFF && voice[k].stage != ST_REL;
+        for (b = 0; b < 40u; b++)                /* (~30 ms) */
+            synth_render(buf, CTL);
+        for (k = 0; k < NVOICE; k++)
+            n += (voice[k].stage == ST_REL) * 100u;
+        synth_fit = NVOICE;
+        check("GUARD: over the fit the oldest let go, gone within ~30 ms", n == 4u);
+        reset();
+    }
+}
+
 /* v0.3.3: the divisions by constants without the divider (dsp_prim.h) give C's own quotient, bit for bit */
 static void div_tests(void)
 {
@@ -2826,6 +2879,7 @@ int main(int argc, char **argv)
     slope_tests();
     clock_cc_tests();
     div_tests();
+    guard_tests();
     startup_init_test();
     reverb_tests();
     osc_model_tests();

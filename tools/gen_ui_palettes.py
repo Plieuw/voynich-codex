@@ -51,7 +51,7 @@ PALETTES = [
     ("MONO",   (0, 0, 0),       (0, 0, 0),       (255, 255, 255), (255, 255, 255), (255, 255, 255)),
     # VOYNICH CODEX (8 Dec): the manuscript's vellum, its iron-gall ink, the brown of its outlines, the green of its
     # plants and pools
-    ("VELLUM", (238, 225, 192), (222, 205, 164), (38, 24, 12),    (88, 52, 24),    (40, 92, 50)),
+    ("VELLUM", (236, 222, 184), (220, 200, 156), (38, 24, 12),    (88, 52, 24),    (40, 92, 50)),
 ]
 BW = "MONO"
 BW_GREY = (82, 82, 82)             # MONO's one mid grey (RGB565 10/20/10): DIM LINE RAISE LANE

@@ -15,7 +15,7 @@
  *   synth_note_on(note, vel, zones) / synth_note_off(note) / synth_all_off()   (audio ISR: events.c calls them)
  *   synth_render(out, n)                                                       (audio ISR: n <= CTL frames, Q15 L R)
  *
- * The second core (hal/fm1_cpu1.h): every other sounding voice is rendered on core 1 into its own buses while core 0
+ * The second core (hal/fm1_cpu1.h): part of the sounding voices (cg_split: so both end together) is rendered on core 1 into its own buses while core 0
  * renders the rest; the block's shared values are settled before the split (blk), a voice's render touches only that
  * voice, so the sum is bit for bit one core's (tests/liminal_test.c). If core 1 never answered, or stopped (it is
  * then held for good), C1_RUN takes nothing and core 0 renders all. */
@@ -24,6 +24,11 @@
 #define C1_ON() 0
 #define C1_RUN(fn, arg) 0
 #define C1_WAIT() 0
+#endif
+#ifndef SYNTH_TICKS                              /* (host tests: no clock; the estimates are set by the tests) */
+#define SYNTH_TICKS() 0u
+#define SYNTH_TICKS_PER_US 24u
+#define SYNTH_NO_CLOCK 1
 #endif
 
 /* the dimensions (the zones of the Morphic Keyboard); a key's DNA is a mask of them (events.c) */
@@ -222,6 +227,7 @@ typedef struct {
     uint16_t pw;                                 /* filter.c: PIPE's write place */
     int32_t last_out, xfade_from;                  /* de-click state at note/model boundaries */
     uint8_t xfade_left;                            /* 32-sample transition from the previous output */
+    uint8_t quick;                               /* let go by the CPU guard: a short release (~10 ms) */
 } voice_t;
 static voice_t voice[NVOICE];
 static uint32_t voice_clock;
@@ -251,6 +257,40 @@ static struct {
 } blk;
 static uint32_t synth_beat;                      /* the beat's phase (2^32 a beat): RHYTHM's grid */
 static uint8_t synth_max = NVOICE;               /* the CPU guard (audio.c): voices allowed now, 4..NVOICE */
+/* The self-calibrating guard (v0.3.7, the user's wish 13 Dec: heavy folio + FX combinations stuttered). Each block
+ * synth_render times itself: core 0's voices (ticks per voice: cg_voice) and what follows the voices on core 0 alone
+ * (collective filter, FX, reverb, master: cg_post). From these it splits the voices so both cores end together (the FX
+ * on core 0, so core 1 takes more voices) and sets synth_fit, the voices that fit in CG_TARGET of a block; a new note
+ * past min(synth_max, synth_fit) takes the oldest voice, and voices over it are let go quickly. Estimates rise at
+ * once and fall slowly (a heavy moment is believed, a light one only after a while). */
+#define CG_BLOCK ((uint32_t)((uint64_t)CTL * 1000000u * SYNTH_TICKS_PER_US / FS))   /* a block, in ticks */
+#define CG_TARGET (CG_BLOCK * 7u / 10u)          /* (the rest: keys, events, the output copy, nested timers) */
+static uint32_t cg_voice, cg_post;               /* ticks: one voice a block; core 0's work after the voices */
+static uint8_t synth_fit = NVOICE;               /* voices that fit now (3..NVOICE) */
+static uint16_t cg_cool __attribute__((unused));
+static uint32_t cg_t_post;                       /* (the tick the voices ended)*/
+static __attribute__((unused)) uint32_t cg_rise(uint32_t est, uint32_t s) { return s > est ? est + ((s - est + 1u) >> 1) : est - ((est - s) >> 5); }
+static uint32_t synth_limit(void) { return synth_fit < synth_max ? synth_fit : synth_max; }
+/* how many of nv voices core 0 renders, so that k cv + post and (nv - k) cv are as equal as they can be */
+static uint32_t cg_split(uint32_t nv, uint32_t cv, uint32_t post)
+{
+    int32_t k;
+    if (!cv)
+        return (nv + 1u) >> 1;                   /* (no estimate yet: every other voice, as before) */
+    if (cv > 0x01000000u || post > 0x08000000u)   /* (32 bits: no 64-bit division on the FM-1) */
+        return post >= nv * cv ? 0u : (nv + 1u) >> 1;
+    k = ((int32_t)(nv * cv) - (int32_t)post + (int32_t)cv) / (int32_t)(2u * cv);
+    return (uint32_t)clamp(k, 0, (int32_t)nv);
+}
+/* the voices that fit in the target: both cores (core 0 also carries post), or core 0 alone */
+static uint32_t cg_fit(uint32_t cv, uint32_t post, int two)
+{
+    uint32_t cap = two ? 2u * CG_TARGET : CG_TARGET, room;
+    if (!cv)
+        return NVOICE;
+    room = post >= cap ? 0u : (cap - post) / cv;   /* (32 bits) */
+    return room < 3u ? 3u : room > NVOICE ? NVOICE : room;
+}
 /* HERBARIUM's sequence: the last four notes played (oldest first from herb_w), the beats counted for its steps */
 static uint8_t herb_mem[4], herb_vel[4], herb_n, herb_w;
 static uint32_t beat_count;                      /* beats since the start (HERBARIUM's steps, BALNEA's meridian) */
@@ -708,8 +748,8 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
             }
         } else if (v->stage == ST_SUS) {         /* ... held there (it follows the S knob) ... */
             v->env += (blk.sus - v->env) >> 10;
-        } else if (v->stage == ST_REL) {         /* ... and away when let go */
-            v->env -= (v->env >> blk.rel_shift) + 1;
+        } else if (v->stage == ST_REL) {         /* ... and away when let go (quickly: the CPU guard's) */
+            v->env -= (v->env >> (v->quick ? 6 : blk.rel_shift)) + 1;
             if (v->env < ENV_FLOOR) {
                 v->env = 0;
                 v->stage = ST_OFF;
@@ -953,7 +993,7 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
         uint32_t busy = 0;
         for (k = 0; k < NVOICE; k++)
             busy += voice[k].stage != ST_OFF;
-        if (busy < synth_max)                    /* (the CPU guard: no more voices than it allows) */
+        if (busy < synth_limit())                /* (the CPU guard: no more voices than it allows) */
             for (k = 0; k < NVOICE; k++)
                 if (voice[k].stage == ST_OFF) {
                     pick = k;
@@ -974,6 +1014,7 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
         v->xfade_from = v->last_out;
         v->xfade_left = 32u;
         v->env = 0;
+        v->quick = 0;
         if (v->stage == ST_OFF) {                /* (a voice taken over keeps its phases: no click) */
             v->cph = 0;
             v->gate_g = 0;
@@ -1087,37 +1128,58 @@ static void synth_render(int32_t *out, uint32_t n)
     for (i = 0; i < n; i++)
         l[i] = r[i] = 0;
     xmod_prepare(n);                           /* clear this block's per-voice send field */
-    {   /* the CPU guard lowered the voices: the oldest over the limit let go, quickly */
-        uint32_t busy = 0;
+    {   /* the CPU guard lowered the voices: the oldest over the limit let go, quickly (a tail being let go by it
+         * no longer counts; a held one or one in its own release does) */
+        uint32_t busy = 0, lim = synth_limit();
         for (k = 0; k < NVOICE; k++)
-            busy += ST_HELD(voice[k].stage);
-        while (busy > synth_max) {
+            busy += voice[k].stage != ST_OFF && !(voice[k].stage == ST_REL && voice[k].quick);
+        while (busy > lim) {
             uint32_t o = NVOICE, a = 0xFFFFFFFFu;
             for (k = 0; k < NVOICE; k++)
-                if (ST_HELD(voice[k].stage) && voice[k].age < a) {
+                if (voice[k].stage != ST_OFF && !(voice[k].stage == ST_REL && voice[k].quick) && voice[k].age < a) {
                     a = voice[k].age;
                     o = k;
                 }
+            if (o == NVOICE)
+                break;
             voice[o].stage = ST_REL;
+            voice[o].quick = 1;
             busy--;
         }
     }
-    for (k = 0; k < NVOICE; k++)
-        if (voice[k].stage != ST_OFF) {
-            nv++;
-            if (busy++ & 1u)
-                mask |= 1u << k;                 /* every other sounding voice: core 1's */
-            else
-                own |= 1u << k;
-        }
+    {   /* the split: core 0 the first k0 sounding voices, core 1 the rest (bit for bit the same sum either way) */
+        uint32_t nsound = 0, k0;
+        for (k = 0; k < NVOICE; k++)
+            nsound += voice[k].stage != ST_OFF;
+        k0 = C1_ON() ? cg_split(nsound, cg_voice, cg_post) : nsound;
+        for (k = 0; k < NVOICE; k++)
+            if (voice[k].stage != ST_OFF) {
+                nv++;
+                if (busy++ < k0)
+                    own |= 1u << k;
+                else
+                    mask |= 1u << k;             /* core 1's */
+            }
+    }
     if (!C1_ON() || !mask || !C1_RUN(c1_voices, mask | n << 8)) {
         own |= mask;
         mask = 0;
     }
     c1_blocks += mask != 0;
-    for (k = 0; k < NVOICE; k++)
-        if (own >> k & 1u)
-            voice_render(&voice[k], n, l, r);
+    {
+        uint32_t t0 = SYNTH_TICKS(), nown = 0;
+        for (k = 0; k < NVOICE; k++)
+            if (own >> k & 1u) {
+                voice_render(&voice[k], n, l, r);
+                nown++;
+            }
+#ifndef SYNTH_NO_CLOCK
+        if (nown && n == CTL)                    /* (ticks per voice, from core 0's own) */
+            cg_voice = cg_rise(cg_voice, (SYNTH_TICKS() - t0) / nown);
+#else
+        (void)t0;
+#endif
+    }
     if (mask) {
         if (C1_WAIT())                           /* it stopped answering (held from now on): its voices here */
             c1_voices(mask | n << 8);
@@ -1126,6 +1188,7 @@ static void synth_render(int32_t *out, uint32_t n)
             r[i] += c1_r[i];
         }
     }
+    cg_t_post = SYNTH_TICKS();
     for (i = 0; i < n; i++)                      /* (the voices' sum for the next block: CROSS FOLD) */
         xbus[i] = clamp((l[i] + r[i]) >> 2, -32767, 32767);
     xmod_advance();                              /* publish this block only after both cores have finished */
@@ -1164,6 +1227,20 @@ static void synth_render(int32_t *out, uint32_t n)
     }
     lfo_advance(n);
     slope_advance(n);
+#ifndef SYNTH_NO_CLOCK
+    if (n == CTL) {                              /* core 0's work after the voices; then what fits */
+        uint32_t fit;
+        cg_post = cg_rise(cg_post, SYNTH_TICKS() - cg_t_post);
+        fit = cg_fit(cg_voice, cg_post, C1_ON() != 0);
+        if (fit < synth_fit) {                   /* (down at once) */
+            synth_fit = (uint8_t)fit;
+            cg_cool = 0;
+        } else if (fit > synth_fit && ++cg_cool >= 700u) {   /* (up one, after ~0.5 s of room) */
+            synth_fit++;
+            cg_cool = 0;
+        }
+    }
+#endif
 }
 
 /* the lookup tables made once at start (v0.3.5, the user's wish 12 Dec: lookup tables wherever they pay), in SRAM:

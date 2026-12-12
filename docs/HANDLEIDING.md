@@ -438,6 +438,21 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.3.7**: tegen haperingen bij zware combinaties van oscillator en FX.
+  - De synth meet zichzelf elk blok (ca. 0,7 ms): hoe lang één stem duurt en hoe lang FX, galm en master erna
+    duren. Daarmee verdeelt hij de stemmen over de twee kernen zo dat ze tegelijk klaar zijn (de FX draaien op kern
+    0, dus kern 1 neemt nu meer stemmen), en rekent hij uit hoeveel stemmen binnen 70 % van een blok passen.
+  - Past het niet, dan krijgt een nieuwe noot de oudste stem, en stemmen boven de grens sterven snel uit (ca. 10 ms)
+    in plaats van te kraken. Minimaal drie stemmen. Komt er weer ruimte, dan komt er na ca. 0,5 s één stem bij.
+  - Op de CHIP-pagina staat bij V nu die grens (klinkend / toegestaan).
+  - Iets minder rekenwerk in elke fold en Serge-vermenigvuldiging en in MODAL ARCHITECTURE; het geluid blijft bit
+    voor bit gelijk.
+  - Zwaarste oscillatoren (8 stemmen, gemeten op de host): FRACTAL PHASE, PHYLLOTAXIS FOLD, ROSETTA HARMONIC FOLD,
+    ROSETTA, MODAL ARCHITECTURE; zwaarste FX: SERGE RESONANT CLOUD, VOYNICH ORGANISM, LIQUID METAL. Daarmee gaan
+    eerst stemmen af. Niet op een FM-1 getest.
+  - De achtergrond als schapenhuid (perkament): warmer van kleur, met zachte gele vlekken van ouderdom, een donkerder
+    rand waar handen het vasthielden en twee vage waterranden. Eén keer uitgerekend en daarna steeds hergebruikt,
+    zodat het scherm er niet trager van wordt.
 - **v0.3.6**: de branch *experiment/serge-cross-multiply* zit erin, plus minder aliasing.
   - Zes nieuwe Serge-oscillatoren (na RELIGION): SERGE TRIPLEX, MIRROR, RUNG, TRIPLE, SLOPE, WAVE MULT.
   - Vijf nieuwe FX (na VOYNICH ORGANISM): SERGE RESONANT CLOUD, SERGE FOLD ECHO, VELLUM PLATE, GATED CATHEDRAL,

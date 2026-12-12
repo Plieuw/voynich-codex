@@ -305,6 +305,11 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
             o->q[0] = k2 * 100 - ring;       /* trade forward gain for return: keep the total link budget bounded */
         }
         o->q[1] = k4;
+        for (n = 0; n < 8u; n++) {               /* (v0.3.7: the links' gains, once a block, not every sample) */
+            int32_t g2 = o->ga[n] * o->ga[n] >> 15;
+            o->rc[8u + n] = o->q[0] * g2;        /* forward, Q30 */
+            o->rs[8u + n] = o->q[2] * g2;        /* back, Q30 */
+        }
         break;
     }
     case OSC_FRACTAL:
@@ -755,11 +760,8 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
                 /* ga is Q15 sine (|ga| <= 32767): its square fits signed 32-bit.
                  * q0 <= 9600 and q2 <= 4096, so both Q30 link coefficients
                  * fit too. Keep the wide multiply only for state x coefficient. */
-                int32_t g2 = o->ga[n] * o->ga[n] >> 15;
-                int32_t forward_gain = o->q[0] * g2;
-                int32_t back_gain = o->q[2] * g2;
-                int64_t forward = ((int64_t)prev * forward_gain) >> 30;
-                int64_t back = n == 0u ? (((int64_t)v->modal_return * back_gain) >> 30) : 0;
+                int64_t forward = ((int64_t)prev * o->rc[8u + n]) >> 30;   /* (gains from the block's setup) */
+                int64_t back = n == 0u ? (((int64_t)v->modal_return * o->rs[8u + n]) >> 30) : 0;
                 yn = (int32_t)(((int64_t)o->rc[n] * *y1 - (int64_t)o->rs[n] * *y2) >> 24) +
                      (exc * o->ga[n] >> 15) + (int32_t)forward + (int32_t)back;
             }

@@ -902,7 +902,8 @@ static void mod_fold(uint32_t t)
             int32_t x=-32767+(int32_t)i*1023, y=pf_fold(type,x,g,bias,fu_sin(t*500000u,20000),0,&x0,&dc);
             y=x+(int32_t)((int64_t)(clamp(y,-32767,32767)-x)*mix>>15);
             { int32_t px=(120<<4)+x*(82<<4)/32767, py=(120<<4)-y*(82<<4)/32767;
-              if(i) fu_line(qx,qy,px,py,T_ACCENT); qx=px; qy=py; }
+              if(i) fu_line(qx,qy,px,py,T_ACCENT);
+              qx=px; qy=py; }
         }
         /* live input/output traces, with the selected character in the page itself */
         for(i=0;i<=48u;i++) {

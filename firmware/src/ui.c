@@ -500,7 +500,7 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
         str_cpy(d, "V ", sizeof d);
         fmt_int(c, (int32_t)sys.voices); ui_cat(d, sizeof d, c);
         ui_cat(d, sizeof d, "/");
-        fmt_int(c, (int32_t)synth_max); ui_cat(d, sizeof d, c);
+        fmt_int(c, (int32_t)synth_limit()); ui_cat(d, sizeof d, c);
         cv_text_r(232, 82, &AF_S, d, T_THEME, T_BG);
         cv_text(8, 102, &AF_S, CHARACTERS[sys.character % NCHAR].name, T_TEXT);
 #if defined(FELUCCA_AUDIO_RAM) && FELUCCA_AUDIO_RAM

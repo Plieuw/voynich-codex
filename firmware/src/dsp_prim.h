@@ -102,7 +102,8 @@ static int32_t pr_zero;
 static inline uint32_t pr_ang(int32_t x, int32_t g)   /* (x 1, g 1: a quarter turn) */
 {
     PR_OPAQUE(x);
-    return (uint32_t)((uint64_t)((int64_t)x * (int64_t)g) << 7);
+    return ((uint32_t)x * (uint32_t)g) << 7;    /* (v0.3.7: only the low 32 bits are kept, so the 32-bit product is
+                                                  * the same angle, bit for bit, without the 64-bit multiply) */
 }
 static inline int32_t pf_sine(int32_t x, int32_t g) { return sine_at(pr_ang(x, g)); }
 static inline int32_t pf_lockhart(int32_t x, int32_t g)   /* organic: a sine fold, its peaks rounded off */
