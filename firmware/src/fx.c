@@ -128,6 +128,21 @@ static inline int32_t fx_soft(int32_t x)         /* (a soft clip: v - 4/27 v^3 u
     int32_t v = clamp(x, -98301, 98301) >> 1, sq = (v >> 1) * (v >> 1) >> 13, t = (sq >> 1) * (v >> 1) >> 13;
     return (v - t * 4 / 27) * 2;
 }
+/* First-order ADAA for the same cubic soft clip. The divided difference of
+ * F(v)=v^2/2-v^4/(27*32768^2) simplifies to
+ * (v1+v0)/2 - (v1+v0)(v1^2+v0^2)/(27*32768^2).
+ * Squares/products are Q15; only 32x32->64 multiplies, no runtime division
+ * except the small constant 27. History is per stereo channel and reset on layout. */
+static inline int32_t fx_soft_adaa(int32_t x, int32_t *x0p)
+{
+    int32_t v = clamp(x, -98301, 98301) >> 1;
+    int32_t x0 = *x0p, sum = v + x0;
+    int32_t sq = (int32_t)(((int64_t)v * v + (int64_t)x0 * x0) >> 15);
+    int32_t cubic = (int32_t)(((int64_t)sum * sq) >> 15);
+    int32_t y = (sum >> 1) - cubic / 27;
+    *x0p = v;
+    return y * 2;
+}
 
 /* the grains: windows read from the main lines, forward or reversed, pitched */
 #define NGRAIN 6u
