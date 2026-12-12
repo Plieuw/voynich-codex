@@ -262,7 +262,8 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->q[0] = k1 * 200;                    /* CROSS-PM: peer oscillator into this voice's phase */
         o->q[1] = k2 * 160;                    /* FEEDBACK: this voice's own previous output */
         o->u[0] = 1u + (uint32_t)k3 * (NVOICE - 1u) / 127u; /* SPREAD: which neighbour in the voice ring */
-        o->q[2] = 3000 + k4 * 230;             /* TONE: smooth the resulting phase network */
+        o->q[2] = 3000 + (127 - k4) * 230;        /* MATRIX: lower values preserve more edge; high values smooth */
+        o->q[3] = k4 * 3 / 128;               /* three distinct patch topologies */
         *pan = mo_pan(v);
         break;
     case OSC_MODAL: {
@@ -629,24 +630,42 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     }
     case OSC_XMOD: {
         int32_t peer = xmod_neighbour(v, i, o->u[0]);
-        /* A quiet peer sample is also a valid zero crossing; the independent
-           orbit guarantees that a single held note remains a complete instrument. */
+        /* The immutable previous-block peer field avoids cross-core races. A private
+           orbit keeps one-note playing alive when no neighbour is sounding. */
+        int32_t feedback = v->ms[0], carrier, folded, linked;
+        int32_t pm, drive = 256 + (o->q[0] >> 6);
         if (!peer)
             peer = sine_at(v->pb + o->u[0] * 0x13579BDFu);
-        /* K2 is a bounded local return; K1 controls cross-phase depth. */
-        int32_t feedback = v->ms[0];
-        int32_t pm = (peer * o->q[0] >> 15) + (feedback * o->q[1] >> 15);
-        int32_t carrier = sine_at(v->pa + (uint32_t)pm * 0x4000u);
-        /* The peer orbit is also folded and multiplied with the carrier:
-           actual two-signal interaction, not merely phase displacement. */
-        int32_t folded = pf_sine(peer, 256 + (o->q[0] >> 6));
-        int32_t linked = pf_serge_cross(carrier, folded, 256 + (o->q[0] >> 6));
-        y = carrier + ((linked - carrier) >> 2);
-        v->ms[0] = mo_smooth_q15(feedback, y, 4096 + (o->q[1] >> 2)); /* state follows even with FEEDBACK at zero */
+        folded = pf_sine(peer, drive);
+        switch (o->q[3]) {
+        case 0: /* SERGE: peer phase-modulates A, then multiplies its folded return. */
+            pm = (peer * o->q[0] >> 15) + (feedback * o->q[1] >> 15);
+            carrier = sine_at(v->pa + (uint32_t)pm * 0x4000u);
+            linked = pf_serge_cross(carrier, folded, drive);
+            y = carrier + ((linked - carrier) >> 2);
+            break;
+        case 1: /* RING: the peer is an audio-rate multiplier, local return moves the carrier. */
+            carrier = sine_at(v->pa + (uint32_t)((feedback * o->q[1] >> 15) * 0x4000));
+            y = (carrier * folded) >> 15;
+            break;
+        case 2: /* THROUGH-ZERO PM: signed peer and local return bend the phase in opposite directions. */
+            pm = (peer * o->q[0] >> 15) - (feedback * o->q[1] >> 15);
+            carrier = sine_at(v->pa + (uint32_t)pm * 0x6000u);
+            y = pf_serge_cross(carrier, folded, drive);
+            break;
+        default: /* RECIPROCAL: the previous B orbit also nudges A's phase; bounded delayed feedback. */
+            pm = (peer * o->q[0] >> 15) + (feedback * o->q[1] >> 15);
+            carrier = sine_at(v->pa + (uint32_t)pm * 0x4000u);
+            y = carrier + ((pf_serge_cross(carrier, folded, drive) - carrier) >> 1);
+            v->pb += (uint32_t)((int32_t)cinc + (int32_t)((int64_t)pm * (int32_t)cinc >> 17));
+            break;
+        }
+        v->ms[0] = mo_smooth_q15(feedback, y, 4096 + (o->q[1] >> 2));
         v->ms[1] = mo_smooth_q15(v->ms[1], y, o->q[2]);
         y = v->ms[1];
         v->pa += cinc;
-        v->pb += cinc + (cinc >> 1);
+        if (o->q[3] != 3)
+            v->pb += cinc + (cinc >> 1);
         break;
     }
     case OSC_MODAL: {
