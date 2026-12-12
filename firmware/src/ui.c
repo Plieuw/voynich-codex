@@ -511,8 +511,12 @@ static void ui_input(void)
         static const uint8_t BTN[6][2] = {{B_ENV, MOD_ADSR}, {B_SEQ, MOD_SEQ}, {B_ARP, MOD_ARP}, {B_LFO, MOD_LFO},
                                           {B_FX, MOD_FX}, {B_EDIT, MOD_FOLD}};
         uint32_t was = ui_mod;
-        if ((d = ui_enc(EN_SELECT)) != 0)
-            ui_mod = (uint8_t)(((int32_t)ui_mod + d + NMOD * 8) % NMOD);
+        if ((d = ui_enc(EN_SELECT)) != 0) {
+            if (ui_mod == MOD_FOLD)
+                folio_fold_view_step(d);         /* SELECT traverses the FOLD's four linked folios */
+            else
+                ui_mod = (uint8_t)(((int32_t)ui_mod + d + NMOD * 8) % NMOD);
+        }
         for (j = 0; j < 6u; j++)
             if (pressed & btn_bit(BTN[j][0]))
                 ui_mod = ui_mod == BTN[j][1] ? MOD_OSC : BTN[j][1];
