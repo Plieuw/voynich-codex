@@ -234,8 +234,10 @@ static inline int fx_star(uint32_t k, int32_t stars) { return (int32_t)((k * 265
 /* --------------------------------------------------------------- run --- */
 static void fx_block(int32_t *l, int32_t *r, uint32_t n)
 {
-    uint32_t i, k;
+    static const int8_t METAL_RS[3] = {0, 7, 12};
+    uint32_t i, k, tempo_step = 0, metal_d[3] = {0, 0, 0}, grain_every = 0;
     int32_t P0, P1, P2, mix, e[8] = {0};
+    int32_t metal_g = 0, metal_damp = 0, metal_cutoff = 0;
     if ((uint8_t)(sys.fx_algo % NFX) != fx.next)
         fx.next = (uint8_t)(sys.fx_algo % NFX);
     if (fx.next != fx.algo) {                    /* a new hybrid: the wet away first (~23 ms) */
@@ -262,11 +264,32 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     }
     P0 = fx.p[0]; P1 = fx.p[1]; P2 = fx.p[2];
     mix = (int32_t)((int64_t)fx.p[3] * fx.fade >> 15);
+    /* Tempo and note-derived delays are constant for this whole audio block.
+       Resolve them once here, not once per sample in the effect switch. */
+    if (fx.algo == FX_CONST || fx.algo == FX_FRACTAL)
+        tempo_step = (uint32_t)(60u * 44118u / (uint32_t)clamp(sys.bpm, 40, 240)) >>
+                     (3u - (uint32_t)(P0 * 3 >> 15));
+    if (fx.algo == FX_METAL) {
+        int32_t tune = (int32_t)sys.last_note < 128 ? (int32_t)sys.last_note : 60;
+        metal_g = 26000 + (P1 * 6600 >> 15);
+        metal_damp = 6000 + (P2 * 24000 >> 15);
+        metal_cutoff = 3000 + (P2 * 12000 >> 15);
+        tune += ((P0 * 25) >> 15) - 12;
+        for (k = 0; k < 3u; k++) {
+            int32_t nn = clamp(tune + METAL_RS[k], 24, 108);
+            uint32_t d = 0xFFFFFFFFu / (NOTE_INC[nn] >> 8);
+            if ((d >> 8) + 2u >= fx.rs[k].len)
+                d = (fx.rs[k].len - 3u) << 8;
+            metal_d[k] = d;
+        }
+    }
+    if (fx.algo == FX_BOTAN || fx.algo == FX_ALCH)
+        grain_every = fx.algo == FX_BOTAN ? 600u + (uint32_t)(32767 - P0) / 8u : 1500u;
     for (i = 0; i < n; i++) {
         int32_t xl = l[i] >> 1, xr = r[i] >> 1, x = (xl + xr) >> 1, wl = 0, wr = 0;
         switch (fx.algo) {
         case FX_CONST: {                         /* TIME: four taps on the tempo, turning round the stereo field */
-            uint32_t step = (uint32_t)(60u * 44118u / (uint32_t)clamp(sys.bpm, 40, 240)) >> (3u - (uint32_t)(P0 * 3 >> 15));   /* (1/32 .. 1/4) */
+            uint32_t step = tempo_step;            /* (1/32 .. 1/4; resolved once per block) */
             int32_t fb = P1 * 30 >> 5, fbs = 0;
             for (k = 0; k < 4u; k++) {
                 uint32_t d = step * (k + 1u);
@@ -335,24 +358,16 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         }
         case FX_METAL: {                         /* MATTER: three combs on the note and its fifth and octave, a
                                                   * filter, a small FDN */
-            static const int8_t RS[3] = {0, 7, 12};
             int32_t s = 0, ol, or_, bp;
-            int32_t tune = (int32_t)sys.last_note < 128 ? (int32_t)sys.last_note : 60;
-            int32_t g = 26000 + (P1 * 6600 >> 15);   /* (decay) */
-            int32_t damp = 6000 + (P2 * 24000 >> 15);   /* (tone: dark .. bright) */
-            tune += ((P0 * 25) >> 15) - 12;      /* (TUNE: -12 .. +12 off the note) */
             for (k = 0; k < 3u; k++) {
-                int32_t nn = clamp(tune + RS[k], 24, 108), y;
-                uint32_t d = 0xFFFFFFFFu / (NOTE_INC[nn] >> 8);   /* (a period, samples x 256: 2^40 / inc, in 32 bits) */
-                if ((d >> 8) + 2u >= fx.rs[k].len)
-                    d = (fx.rs[k].len - 3u) << 8;
-                y = ln_getq(&fx.rs[k], d);
-                fx.rz[k] += (int32_t)((int64_t)(y - fx.rz[k]) * damp >> 15);
-                ln_put(&fx.rs[k], clamp((x >> 2) + (int32_t)((int64_t)fx.rz[k] * g >> 15), -65534, 65534));
+                int32_t y;
+                y = ln_getq(&fx.rs[k], metal_d[k]);
+                fx.rz[k] += (int32_t)((int64_t)(y - fx.rz[k]) * metal_damp >> 15);
+                ln_put(&fx.rs[k], clamp((x >> 2) + (int32_t)((int64_t)fx.rz[k] * metal_g >> 15), -65534, 65534));
                 s += y;
                 e[k] += y < 0 ? -y : y;
             }
-            bp = svf_bp(&fx.sv[0], s, 3000 + (P2 * 12000 >> 15), 12000);
+            bp = svf_bp(&fx.sv[0], s, metal_cutoff, 12000);
             fdn_run(&fx.fdn, bp >> 1, bp >> 1, 40, 20000, 24000, fx.mod, &ol, &or_, 0);
             wl = (s >> 1) + ol;
             wr = (s >> 1) + or_;
@@ -361,7 +376,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         }
         case FX_BOTAN: case FX_ALCH: {           /* MUTATION: grains from the main lines; BOTANICAL: echoed by taps;
                                                   * ALCHEMIST: reversed, pitched, freezable */
-            uint32_t every = fx.algo == FX_BOTAN ? 600u + (uint32_t)(32767 - P0) / 8u : 1500u;
+            uint32_t every = grain_every;
             int32_t semi = fx.algo == FX_ALCH ? ((P1 * 25) >> 15) - 12 : 0;
             fx.freeze = fx.algo == FX_ALCH && P2 > 28000;
             if (!fx.freeze) {
@@ -436,7 +451,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         }
         case FX_FRACTAL: {                       /* RHYTHM: eight star taps a bar's half; each repeats at half the
                                                   * distance, quieter (the fractal) */
-            uint32_t step = (uint32_t)(60u * 44118u / (uint32_t)clamp(sys.bpm, 40, 240)) >> (3u - (uint32_t)(P0 * 3 >> 15));
+            uint32_t step = tempo_step;
             int32_t fb = P1 * 28 >> 5, g = 32767, sum = 0;
             ln_put(&fx.a, xl);
             ln_put(&fx.b, xr);
