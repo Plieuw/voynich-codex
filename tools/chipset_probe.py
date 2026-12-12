@@ -115,7 +115,9 @@ def main():
             if m and re.search(r"= r\d+ / r\d+ \(", m.group(3)):
                 divs[where] += 1
         audio = [(w, n) for w, n in divs.items() if w.split(":")[0] in
-                 ("synth.c", "osc_models.c", "dsp_prim.h", "filter.c", "fx.c", "keys.c", "events.c")]
+                 ("synth.c", "osc_models.c", "dsp_prim.h", "filter.c", "fx.c", "keys.c", "events.c")] or list(divs.items())
+        sample = [l for l in txt.splitlines() if ".c:" in l or ".h:" in l][:8]
+        rep.append("line-mark sample:\n```\n" + "\n".join(sample) + "\n```")
         rep.append(f"## hardware divides by source line, audio files ({sum(n for _, n in audio)} of {sum(divs.values())};"
                    f" {lines_seen} line marks)\n```\n" +
                    "\n".join(f"{n:4} {w}" for w, n in sorted(audio, key=lambda x: -x[1])[:150]) + "\n```")
