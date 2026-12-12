@@ -861,6 +861,7 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
             v->clk = v->rate = v->cnt = 0;
             v->level = 0;
             v->ya = v->yb = 0;
+            v->fold_x0 = v->fold_fb = v->fold_dc = 0;  /* each new note gets its own clean fold orbit */
             for (j = 0; j < BODY_AP; j++)
                 v->apx[j] = v->apy[j] = 0;
             model_clear(v);
