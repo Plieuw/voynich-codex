@@ -8,6 +8,9 @@
  * Controls:
  *   PRESETS   the 128 composed sounds (patches.c; their name a moment); MIDI program change the same
  *   KNOB 1..4 the page's four knobs (the model's own, a module's, the FX's, the filter's), their name a moment
+ *   HOME tap opens the VOYNICH MATRIX (four LFO routes across OSC -> FOLD -> X-MOD -> FILTER -> FX -> OUTPUT);
+ *         HOME held + ALGORITHM: tempo. In the matrix SELECT chooses a lane; KNOB 1 source, 2 destination,
+ *         3 signed amount, 4 LFO master depth
  *   ALGORITHM the model (21); on the FX page the FX hybrid, on the FILTER page the filter world;
  *             with HOME held (and on the NETWORK page): the tempo
  *   OCT- / OCT+ the octave (both held 5 s: update mode, main.c); SAVE keeps all of it
