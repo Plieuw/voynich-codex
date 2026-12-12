@@ -387,8 +387,8 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t a, b, d = o->q[0], m, w, fa, fb, y0, y1;
         a = sine_at(v->pa + (uint32_t)((int64_t)v->ms[1] * d * 3));   /* B -> A: phase */
         b = sine_at(v->pb);
-        fa = pf_sine(a, o->q[1] + (int32_t)((int64_t)o->q[1] * b >> 16));   /* B sets A's fold, A sets B's */
-        fb = pf_sine(b, o->q[1] + (int32_t)((int64_t)o->q[1] * a >> 16));
+        fa = pf_sine(a, o->q[1] + (o->q[1] * b >> 16));   /* B sets A's fold, A sets B's */
+        fb = pf_sine(b, o->q[1] + (o->q[1] * a >> 16));
         v->pa += cinc;
         v->pb += pr_fm_step(o->u[0], a, d);      /* A -> B: signed FM, bounded to Nyquist */
         v->ms[0] = fa;
@@ -726,7 +726,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
     }
     case OSC_SERGE_TRIPLEX: {
         int32_t a = sine_at(v->pa), b = sine_at(v->pb), c = sine_at(v->pc);
-        int32_t ab = pf_buchla(a + (int32_t)((int64_t)b * o->q[0] >> 15), o->q[1]);
+        int32_t ab = pf_buchla(a + (b * o->q[0] >> 15), o->q[1]);
         int32_t bc = pf_serge_cross(b, c, o->q[1]);
         int32_t ca = pf_serge_cross(c, a, o->q[1]);
         int32_t m = o->q[2] >> 8, f = o->q[2] & 255, y0, y1;
@@ -751,7 +751,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             y1 = y0;
             break;
         }
-        y = y0 + (int32_t)((int64_t)(y1 - y0) * f >> 8);
+        y = y0 + ((y1 - y0) * f >> 8);
         v->pa += cinc;
         v->pb += pr_fm_step(o->u[0], a, o->q[0]);
         v->pc += pr_fm_step(o->u[1], b, o->q[0] >> 1);
@@ -762,7 +762,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t phase = (uint32_t)(v->pa + (uint32_t)((int64_t)b * o->q[1] * 65536 >> 15));
         int32_t folded = pf_sine(a + (b >> 1), o->q[0]);
         int32_t mirrored = pf_sine(pr_tri((uint32_t)phase), o->q[0] + o->q[1] / 2);
-        y = folded + (int32_t)((int64_t)(mirrored - folded) * o->q[2] >> 15);
+        y = folded + ((mirrored - folded) * o->q[2] >> 15);
         v->pa += cinc;
         v->pb += o->u[0];
         break;
