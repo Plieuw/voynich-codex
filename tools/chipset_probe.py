@@ -131,8 +131,27 @@ def main():
             if hit:
                 seg = results[n][hit[0]][:400]
                 (OUT / f"{n}__{h}.s").write_text("\n".join(seg))
+    def stats(ins):
+        return (len(ins), sum(1 for i in ins if re.search(r"= R / R|/ r\d+ \(", mnem(i)) or re.search(r" / r\d+", i)),
+                sum(1 for i in ins if re.search(r"\*", i)), sum(1 for i in ins if re.search(r"\bcall\b", i)),
+                sum(1 for i in ins if re.match(r"(\|\| )?rep\b", i)))
+    for n in ("ours_Os", "O2", "O2_r3_simd_fp_rep"):
+        if n not in results:
+            continue
+        rows = sorted(((k, *stats(v)) for k, v in results[n].items()), key=lambda r: -r[1])[:70]
+        rep.append(f"## {n}: biggest functions (insns, divides, multiplies, calls, rep loops)\n```\n" +
+                   "\n".join(f"{r[1]:6} {r[2]:4} {r[3]:4} {r[4]:4} {r[5]:3}  {r[0]}" for r in rows) + "\n```")
+        callees = collections.Counter()
+        for k in ("synth_render", "voice_render", "fx_block", "rev_block", "voice_c1_job"):
+            for kk in [x for x in results[n] if x == k or x.startswith(k + ".")]:
+                for i in results[n][kk]:
+                    m = re.search(r"call [^<]*<([^+ >:]+)", i)
+                    if m:
+                        callees[(k, m.group(1))] += 1
+        rep.append(f"## {n}: calls from the audio entry points\n```\n" +
+                   "\n".join(f"{v:4} {a} -> {b}" for (a, b), v in callees.most_common(60)) + "\n```")
     allm = collections.Counter(mnem(i) for f in results["ours_Os"].values() for i in f)
-    rep.append("## ours: instruction shapes\n```\n" + "\n".join(f"{v:7} {k}" for k, v in allm.most_common(120)) + "\n```")
+    rep.append("## ours: instruction shapes (top 40)\n```\n" + "\n".join(f"{v:7} {k}" for k, v in allm.most_common(40)) + "\n```")
     vr = [k for k in results.get("O2_r3_simd_fp_rep", {}) if k.startswith("voice_render")]
     if vr:
         rep.append("## voice_render, M-VAVE flags, first 160\n```\n" + "\n".join(results["O2_r3_simd_fp_rep"][vr[0]][:160]) + "\n```")
