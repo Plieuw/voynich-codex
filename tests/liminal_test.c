@@ -752,8 +752,8 @@ static void folio_tests(void)
         uint32_t seen = 0;
         for (ch = 0; ch < NCHAR; ch++)
             seen |= 1u << CHARACTERS[ch].osc;
-        check("VOYNICH CODEX: the four folios and all twenty-three models, each once, HERBARIUM plays when nothing is saved",
-              folios == NOSC && NCHAR == 25u && seen == (1u << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
+        check("VOYNICH CODEX: four folios and twenty-five oscillator models, each once; HERBARIUM boots",
+              folios == NOSC && NCHAR == 27u && seen == (1u << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
     }
     ok = 1;
     for (ch = 0; ch < NCHAR; ch++) {             /* every folio: a held C4 sounds, never at the rail */
@@ -1233,14 +1233,14 @@ static void module_tests(void)
     }
     /* ARP: five legacy modes retain their positions; three new modes occupy the former off-only low range. */
     {
-        static const uint8_t MODE_VALUE[8] = {16, 50, 70, 95, 127, 1, 8, 15};
-        uint32_t m, i, ok = 1, legacy;
+        static const uint8_t MODE_VALUE[9] = {16, 50, 70, 95, 127, 1, 6, 10, 14};
+        uint32_t m, i, ok = 1, legacy, circle_ok;
         reset();
         pl_n = 4;
         pl_held[0] = 48; pl_held[1] = 55; pl_held[2] = 60; pl_held[3] = 67;
         pl_vel[0] = pl_vel[1] = pl_vel[2] = pl_vel[3] = 100;
         sys.arp[2] = 64;
-        for (m = 0; m < 8u; m++) {
+        for (m = 0; m < 9u; m++) {
             sys.arp[0] = MODE_VALUE[m];
             pl_walk = 0; pl_rnd = 0xA5A5u;
             for (i = 0; i < 32u; i++) {
@@ -1251,7 +1251,11 @@ static void module_tests(void)
         sys.arp[2] = 0;
         sys.arp[0] = 50; pl_walk = 0;
         legacy = arp_note(0) == 67;
-        check("ARP: all eight zodiac paths stay within the held notes and octave range", ok);
+        pl_n = 4; pl_held[0] = 48; pl_held[1] = 50; pl_held[2] = 55; pl_held[3] = 57;
+        sys.arp[0] = 14; pl_i = 0;
+        circle_ok = arp_note(0) == 48 && arp_note(1) == 55 && arp_note(2) == 50 && arp_note(3) == 57;
+        check("ARP: all nine paths stay within the held notes and octave range", ok);
+        check("ARP: CIRCULUS QUINTARUM walks C-G-D-A around the fifths", circle_ok);
         check("ARP: legacy DOWN knob position remains unchanged", legacy);
         reset();
     }
