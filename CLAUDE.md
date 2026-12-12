@@ -55,7 +55,9 @@ lines) gets them back. Before anything goes onto an FM-1:
   above 100 boosts up to 4 x). A sound sets model, knobs, ADSR, VCA, LFO, FOLD, filter, ORGANISM, FX; since v0.3.0
   (the user, 11 Dec) also the reverb layer, the SLOPE and the players (SEQ, ARP, their engines): 49 play by
   themselves. Not tempo, octave. patch_levels measures at VCA 100 (two passes: generate, measure, generate
-  --levels). MIDI program change the same. ALGORITHM: the model (FX page: the hybrid; FILTER page: the world;
+  --levels). MIDI program change the same. Since v0.3.7 (the user: new presets with every new function, "no cheating": all of it made
+  again on the instrument) patch_t also holds matrix[12] and logic[6], and FOLD / FX are stored in their pages' order
+  (DRY DRIVE BIAS TYPE; MIX first); book 8 is SERGE CODEX. Exact pr_div127 (synth.c) for the knobs' / 127 in setup. ALGORITHM: the model (FX page: the hybrid; FILTER page: the world;
   SEQ, ARP, SLOPE pages: their engine); HOME + ALGORITHM: the tempo. Tests: patch_tests(), preset_player_tests().
 - The players' engines (the user, 11 Dec; v0.2.9): SEQ = CODEX / CUBE DANCE / TONNETZ, ARP = CIRCLE / DUAL (negative
   harmony), keys.c; the player sounds up to four notes (chords) through events.c. Tests: walker_tests().

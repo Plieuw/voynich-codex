@@ -494,12 +494,32 @@ static uint32_t player_logic_output(uint32_t mask, uint32_t state)
 {
     return (mask >> (state & 15u)) & 1u;
 }
+/* (v0.3.7: the scan runs in the audio interrupt, up to 128 positions of a dozen divisions each, at every bar of
+ * SEQ + ARP; the same inputs give the same answer, so the last four are kept: the scan runs only when a knob, the
+ * pattern (EVOLVE) or the place in the full cycle is new) */
+static struct { uint32_t key, seen; } pl_seen_cache[4];
+static uint8_t pl_seen_next;
 static uint32_t player_logic_seen(uint32_t start_pos, uint32_t len, uint32_t seq_steps,
                                   uint32_t arp_steps, uint32_t form)
 {
-    uint32_t p, period = player_logic_period(len, seq_steps, arp_steps), seen = 0;
+    uint32_t p, period, seen = 0, master = seq_steps > arp_steps ? seq_steps : arp_steps;
+    uint32_t bars = form == 3u ? len * 2u / player_gcd(len, 2u) : 2u, key = 2166136261u, k;
+    key = (key ^ (start_pos % (master * len * bars * arp_steps))) * 16777619u;   /* (where in the whole cycle) */
+    key = (key ^ (len | seq_steps << 5 | arp_steps << 9 | form << 13 | (sys.seq[2] & 127u) << 16)) * 16777619u;
+    for (k = 1; k < 6u; k++)
+        key = (key ^ sys.matrix_logic[k]) * 16777619u;
+    for (k = 0; k < 16u; k++)
+        key = (key ^ (uint8_t)seq_int[k] ^ (uint32_t)seq_acc[k] << 8) * 16777619u;
+    key |= 1u;                                   /* (0: an empty entry) */
+    for (k = 0; k < 4u; k++)
+        if (pl_seen_cache[k].key == key)
+            return pl_seen_cache[k].seen;
+    period = player_logic_period(len, seq_steps, arp_steps);
     for (p = 0; p < period; p++)
         seen |= 1u << player_logic_state(start_pos + p, len, seq_steps, arp_steps, form, 0);
+    pl_seen_cache[pl_seen_next].key = key;
+    pl_seen_cache[pl_seen_next].seen = seen;
+    pl_seen_next = (uint8_t)((pl_seen_next + 1u) & 3u);
     return seen;
 }
 
@@ -858,6 +878,8 @@ static void keys_init(void)
     pl_last = 0xFFFFFFFFu;
     pl_i = 0;
     pl_walk = 0;
+    for (k = 0; k < 4u; k++)
+        pl_seen_cache[k].key = 0;
     pl_rnd = 0xA5A5u;
     pl_onn = 0;
     hc_ok = 0; hc_strum = 0; hc_step = 0; hc_key = 0xFFu; hc_moved = 0xFFu;

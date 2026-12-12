@@ -450,6 +450,15 @@ sequence van HERBARIUM.
   - Zwaarste oscillatoren (8 stemmen, gemeten op de host): FRACTAL PHASE, PHYLLOTAXIS FOLD, ROSETTA HARMONIC FOLD,
     ROSETTA, MODAL ARCHITECTURE; zwaarste FX: SERGE RESONANT CLOUD, VOYNICH ORGANISM, LIQUID METAL. Daarmee gaan
     eerst stemmen af. Niet op een FM-1 getest.
+  - Nieuwe presets (128). Het achtste boek heet nu SERGE CODEX: de zes Serge-modellen, HALF/FULL RECTIFY, de vijf
+    nieuwe FX (elk één eigen klank), de VOYNICH MATRIX op elke klank, SEQ + ARP als één frase met LOGIC, de nieuwe
+    ARP-modes en SEQ FORM / EVOLVE. Ook in de andere boeken zitten nu de nieuwe modellen, FX, rectifiers en soms een
+    matrixbaan. Alles wat een preset zet, kun je op het instrument zelf terugvinden en zo weer maken: FOLD en FX staan
+    opgeslagen zoals hun pagina ze toont, de matrix en LOGIC zoals HOME ze toont. Een preset zet nu ook de matrix (en
+    zet hem op nul als hij hem niet gebruikt). Tempo en octaaf blijven zoals ze zijn.
+  - Nog sneller: in de stem-instellingen gaan de delingen door 127 niet meer via de trage hardwaredeler (bit voor
+    bit gelijk), TUBE NETWORK deelt niet meer elke sample, en de LOGIC van SEQ + ARP rekent zijn scan niet meer elke
+    maat opnieuw uit (alleen als er iets verandert).
   - De achtergrond als schapenhuid (perkament): warmer van kleur, met zachte gele vlekken van ouderdom, een donkerder
     rand waar handen het vasthielden en twee vage waterranden. Eén keer uitgerekend en daarna steeds hergebruikt,
     zodat het scherm er niet trager van wordt.

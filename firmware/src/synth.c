@@ -31,6 +31,14 @@
 #define SYNTH_NO_CLOCK 1
 #endif
 
+/* x / 127 without the hardware divider (v0.3.7: the backend divides even by constants; the knobs' / 127 is in every
+ * voice's block setup): the 64-bit multiply's high word, exact for every int32 (div_tests) */
+static inline int32_t pr_div127(int32_t n)
+{
+    int32_t q = ((int32_t)((int64_t)(int32_t)0x81020409u * n >> 32) + n) >> 6;
+    return q + (int32_t)((uint32_t)q >> 31);
+}
+
 /* the dimensions (the zones of the Morphic Keyboard); a key's DNA is a mask of them (events.c) */
 enum { D_PITCH, D_TIMBRE, D_MOTION, D_RHYTHM, D_SPACE, ND };
 enum { ZONE_PITCH = 1u << D_PITCH, ZONE_TIMBRE = 1u << D_TIMBRE, ZONE_MOTION = 1u << D_MOTION,
@@ -319,7 +327,7 @@ static void herb_step(void)
     slot = HERB_FORM[(eighths >> 2) & 3u][eighths & 3u] % herb_n;
     slot = (herb_w + 4u - herb_n + slot) & 3u;   /* (the oldest of the notes held first) */
     blk.herb_spacing = HERB_SPACING[clamp((int32_t)herb_mem[slot] - (int32_t)root, 0, 24)];
-    blk.herb_accent = 16384 + herb_vel[slot] * 16383 / 127;
+    blk.herb_accent = 16384 + pr_div127((int32_t)(herb_vel[slot] * 16383));
     blk.herb_slot = (int32_t)slot;
 }
 
@@ -369,7 +377,7 @@ static void voice_block(voice_t *v, uint32_t *cinc, int32_t *pan, uint32_t *step
         v->dim[j] += (int16_t)((d + (d > 0 ? 3 : d < 0 ? -3 : 0)) / 4);
     }
     v->lfo_ph += LFO_INC;
-    dev = ((sine_at(v->lfo_ph) * v->dim[D_MOTION]) / 127 * 947) >> 15;   /* MOTION 127: +- 0.5 semitone */
+    dev = (pr_div127((int32_t)((sine_at(v->lfo_ph) * v->dim[D_MOTION]))) * 947) >> 15;   /* MOTION 127: +- 0.5 semitone */
     *cinc = v->inc + (uint32_t)(((int64_t)v->inc * dev) >> 15);
     *pan = v->dim[D_SPACE] * 258;
     *steps = v->dim[D_RHYTHM] ? RHYTHM_STEPS[(v->dim[D_RHYTHM] - 1) * 6 / 127] : 0u;
@@ -401,7 +409,7 @@ typedef struct {
 } osc_t;
 
 /* ROSETTA's strike point: k of 24 (1..23) from POSITION 0..127 (the screen shows it too) */
-static uint32_t rosetta_pos(int32_t lvl) { return 1u + (uint32_t)clamp(lvl, 0, 127) * 22u / 127u; }
+static uint32_t rosetta_pos(int32_t lvl) { return 1u + (uint32_t)pr_div127((int32_t)((uint32_t)clamp(lvl, 0, 127) * 22u)); }
 
 #include "dsp_prim.h"                            /* (the shared small functions: phases, folds, Chebyshev) */
 #include "osc_models.c"                          /* (the seventeen models of 7 Dec) */
@@ -427,7 +435,7 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
     int32_t tim = v->dim[D_TIMBRE], mot = v->dim[D_MOTION];
     switch (blk.ch->osc) {
     case OSC_HERBARIUM: {
-        int32_t k, sum = 0, lv = 32767, tilt = 8192 + tim * 21000 / 127;   /* a ray's level x tilt per step out */
+        int32_t k, sum = 0, lv = 32767, tilt = 8192 + pr_div127((int32_t)(tim * 21000));   /* a ray's level x tilt per step out */
         int32_t sp = 4096 + (blk.herb_spacing - 4096) * v->dim[D_RHYTHM] / 64;   /* SEQ DEPTH: 0 .. 2 x the step's */
         cinc = *cincp = v->inc;                  /* (the knobs are the model's: no vibrato, gate or knob pan) */
         *steps = 0;
@@ -456,10 +464,10 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         o->sub = v->dim[D_SPACE] * 258;
         v->walk += (int32_t)(lcg(&v->rnd) >> 22) - 512;   /* DRIFT: a slow, leaky random walk of the entropy */
         v->walk -= v->walk >> 8;
-        x = clamp(tim * 258 + clamp(v->walk, -32767, 32767) * mot / 127 / 2, 0, 32767);
+        x = clamp(tim * 258 + pr_div127((int32_t)(clamp(v->walk, -32767, 32767) * mot)) / 2, 0, 32767);
         /* the dividers: D = 2^(1 + 7 (1 - x)), 2 .. 256, as fine as whole numbers allow; the clock at most half the
          * sample rate (high notes: fewer dividers) */
-        tq = (32767 - x) * 7 / 127 * v->dim[D_RHYTHM];   /* (SERIES: how far the division may go, 127: all) */
+        tq = pr_div127((int32_t)((32767 - x) * 7)) * v->dim[D_RHYTHM];   /* (SERIES: how far the division may go, 127: all) */
         d = tq / 32767;                          /* whole octaves of division .. */
         o->div = (2u << d) + (2u << d) * (uint32_t)(tq % 32767) / 32767u;   /* .. and between */
         dmax = 0x7FFFFFFFu / (cinc ? cinc : 1u);
@@ -513,7 +521,7 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
     case OSC_BALNEA: {
         int32_t size = v->dim[D_TIMBRE], thick = v->dim[D_MOTION], mer = v->dim[D_RHYTHM], tens = v->dim[D_SPACE];
         int32_t hp = blk.heart * (12000 + tens * 162) >> 15;   /* the heart, harder as the muscles tense */
-        int32_t m = (127 - thick) * 65534 / 127;  /* the morph 0 (sine) .. 32767 (triangle) .. 65534 (saw) */
+        int32_t m = pr_div127((int32_t)((127 - thick) * 65534));  /* the morph 0 (sine) .. 32767 (triangle) .. 65534 (saw) */
         int32_t mx = sine_at(blk.round), my = sine_at(blk.round * 2u + 0x40000000u);   /* the meridian: an eight */
         int32_t f, k;
         cinc = *cincp = v->inc;                  /* (no vibrato: THICK is the body's) */
@@ -527,12 +535,12 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         o->up_g = 0xFFFE0000u / o->w16;              /* (65534 x 65536 / w16) */
         o->dn_g = 0xFFFE0000u / (65536u - o->w16);
         /* the vessels: B synced to A, its ratio 1 (large) .. 4 (small), stretched by the heart */
-        o->incb = (uint32_t)(((uint64_t)cinc * (uint32_t)(4096 + (127 - size) * 12288 / 127 + (hp * 2048 >> 15))) >> 12);
+        o->incb = (uint32_t)(((uint64_t)cinc * (uint32_t)(4096 + pr_div127((int32_t)((127 - size) * 12288)) + (hp * 2048 >> 15))) >> 12);
         o->xm = tens * 170 + (hp * 8000 >> 15);  /* the cross-modulation: up to ~1/2 turn either way */
         o->amp = 26000 + (hp * 6767 >> 15);      /* (the heart in the level: a little) */
         /* the all-passes: 150 Hz (large) .. 1.8 kHz (small), up/down the meridian, the pulse wave, the tension */
         f = 150 + (127 - size) * (127 - size) * 1650 / 16129;
-        f += f * (my * mer / 127) / 65536;
+        f += f * (pr_div127((int32_t)(my * mer))) / 65536;
         f += f * hp / 81920 + f * tens / 254;
         for (k = 0; k < (int32_t)BODY_AP; k++) {
             int32_t wq = clamp(f, 40, 8000) * 23334 / 10000;   /* pi f / fs, Q15 */
@@ -718,7 +726,7 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
 static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
 {
     uint32_t i, cinc, steps, bph = blk.beat0, vid = (uint32_t)(v - voice);
-    int32_t pan, g = 128 - blk.vca_velo * (127 - (int32_t)v->vel) / 127;   /* (VELO 0: every note the same) */
+    int32_t pan, g = 128 - pr_div127((int32_t)(blk.vca_velo * (127 - (int32_t)v->vel)));   /* (VELO 0: every note the same) */
     osc_t o;
     filt_t fi;
     if (v->model_id != blk.ch->osc) {          /* a live voice may outlast a folio change */
@@ -915,9 +923,9 @@ static void synth_settle(void)
     blk.beat0 = synth_beat;
     rel = sys.adsr[0] & 127u;                    /* ADSR (the page's knobs; a folio sets them when it is chosen) */
     blk.atk_step = ENV_ONE / (90 + (int32_t)(rel * rel) * 5);   /* A: ~2 ms .. ~1.8 s */
-    blk.dec_shift = 7 + (sys.adsr[1] & 127u) * 9 / 127;      /* D: time constant ~3 ms .. ~1.5 s */
+    blk.dec_shift = 7 + pr_div127((int32_t)((sys.adsr[1] & 127u) * 9));      /* D: time constant ~3 ms .. ~1.5 s */
     blk.sus = (int32_t)(sys.adsr[2] & 127u) * (ENV_ONE / 127);   /* S: 0 .. the top */
-    blk.rel_shift = 9 + (sys.adsr[3] & 127u) * 8 / 127;      /* R: time constant ~12 ms .. ~3 s */
+    blk.rel_shift = 9 + pr_div127((int32_t)((sys.adsr[3] & 127u) * 8));      /* R: time constant ~12 ms .. ~3 s */
     blk.vca_curve = (int32_t)(sys.vca[1] & 127u) - 64;
     blk.vca_velo = sys.vca[2] & 127u;
     pr_zero = (int32_t)(sys.master_q12 >> 15);   /* (always 0: dsp_prim.h PR_OPAQUE) */
@@ -1198,8 +1206,8 @@ static void synth_render(int32_t *out, uint32_t n)
     {
         int32_t lv = (int32_t)(sys.vca[0] & 127u), m;   /* VCA LEVEL: 100 is as it was; above it up to 4 x (v0.1.8) */
         m = sys.master_q12 * (lv <= 100 ? lv : 100 + (lv - 100) * 300 / 27) / 100;
-        m = m * (int32_t)(sys.midi_expr & 127u) / 127;   /* MIDI CC 11: expression, no note or gate side effects */
-        m = m * clamp(127 + blk.mod[12], 0, 190) / 127;  /* (the matrix's LEVEL destination) */
+        m = pr_div127((int32_t)(m * (int32_t)(sys.midi_expr & 127u)));   /* MIDI CC 11: expression, no note or gate side effects */
+        m = pr_div127((int32_t)(m * clamp(127 + blk.mod[12], 0, 190)));  /* (the matrix's LEVEL destination) */
         int32_t drive = sys.vca[3] & 127u, k8 = 256 + drive * 6;   /* VCA DRIVE: up to ~4 x into a soft curve */
         for (i = 0; i < n; i++) {                /* (8 voices: +6 dB over one, centred; then MASTER) */
             int32_t x[2], c;

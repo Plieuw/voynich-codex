@@ -6,7 +6,9 @@
 
 Eight books of sixteen, each a section of the manuscript or a kind of sound:
   HORTUS (the plants), ASTRA (the stars), ROSA (the rosettes), BALNEUM (the baths), NEBULA (pads), RADIX (basses),
-  PLECTRUM (plucks and keys), ALCHEMIA (the ORGANISM, folds, mutations).
+  PLECTRUM (plucks and keys), SERGE CODEX (v0.3.7: the six Serge models, the rectifiers, the new FX, the VOYNICH
+  MATRIX and the SEQ + ARP phrases with their LOGIC). Every value is one the pages can set (the user: no cheating):
+  FOLD and FX in their pages' order, the matrix lanes and LOGIC as HOME shows them.
 Each sound: a model and its four knobs, ADSR, VCA, LFO, FOLD, the filter world and its knobs, the ORGANISM, the FX
 hybrid and its knobs, and since v0.3.0 (the user's wish, 11 Dec) the reverb layer, the SLOPE and the players: the SEQ
 (CODEX, CUBE DANCE, TONNETZ) and the ARP (CIRCLE, DUAL), each with its knobs. Drawn from ranges per book with a fixed seed: the same file every run. --levels takes the
@@ -18,15 +20,23 @@ from pathlib import Path
 # CHARACTERS (synth.c) by index, with their knobs at load
 MODEL = ["HERBARIUM", "ASTRA", "ROSETTA", "BALNEA", "PHYLLOTAXIS", "ROOT DIST", "BLOOM", "CHEBYSHEV", "ROOT CHAOS",
          "DUAL PHASE", "ORBITAL FM", "ZODIAC", "VECTOR", "HARM FOLD", "CROSS-MOD", "MODAL", "FRACTAL", "HYDROPHONE",
-         "TUBE NET", "MERIDIAN", "COMPLEX", "ANIMISTIC", "TRIPTYCH", "FOLD CASCADE", "MEDICINE", "RELIGION"]
+         "TUBE NET", "MERIDIAN", "COMPLEX", "ANIMISTIC", "TRIPTYCH", "FOLD CASCADE", "MEDICINE", "RELIGION",
+         "SERGE TRIPLEX", "SERGE MIRROR", "SERGE RUNG", "SERGE TRIPLE", "SERGE SLOPE", "SERGE WAVE MULT"]
+S_TRIPLEX, S_MIRROR, S_RUNG, S_TRIPLE, S_SLOPE, S_WAVEMULT = range(26, 32)
 LVL = [(70, 30, 64, 64), (64, 30, 127, 0), (23, 64, 0, 64), (64, 64, 40, 50), (64, 64, 40, 30), (50, 80, 50, 40),
        (64, 90, 50, 70), (64, 40, 30, 80), (40, 50, 30, 60), (30, 50, 0, 40), (20, 50, 20, 20), (0, 0, 40, 64),
        (40, 50, 70, 40), (40, 20, 40, 30), (50, 30, 80, 90), (30, 30, 70, 60), (50, 50, 40, 60), (70, 80, 50, 40),
        (40, 40, 80, 40), (40, 80, 90, 30), (70, 40, 30, 40), (54, 72, 48, 64), (40, 64, 80, 48), (72, 52, 64, 40),
-       (48, 64, 56, 72), (48, 52, 64, 24)]
+       (48, 64, 56, 72), (48, 52, 64, 24), (48, 76, 82, 64), (64, 42, 72, 50), (52, 72, 80, 64), (56, 88, 72, 82),
+       (52, 72, 76, 80), (64, 80, 72, 64)]
 (FX_OFF, FX_CONST, FX_CELEST, FX_CHOIR, FX_GARDEN, FX_METAL, FX_BOTAN, FX_ALCH, FX_ORGANIC, FX_FRACTAL, FX_TAPE,
  FX_ENSEMBLE, FX_REVERSE, FX_HARMONIC, FX_GLASS, FX_SHIMMER, FX_GATE, FX_FORMANT, FX_ROOT, FX_MERCURY, FX_GRAVITY,
- FX_ORGANISM) = range(22)
+ FX_ORGANISM, FX_SCLOUD, FX_SECHO, FX_VELLUM, FX_GATED, FX_SIX) = range(27)
+NFOLD = 12                                       # dsp_prim.h: SINE .. FEEDBACK, HALF RECTIFY, FULL RECTIFY
+F_HALF, F_FULL = 10, 11
+# the VOYNICH MATRIX (HOME): sources and destinations (ui.c MATRIX_SRC_NAME / MATRIX_DST_NAME)
+M_LFOA, M_LFOB, M_LFOC, M_LFOD, M_VEL, M_PITCH, M_BEAT, M_SH, M_SEQ, M_ARP, M_LOGIC = range(11)
+D_TIMBRE, D_MOTION, D_SPACE, D_FOLDDRV, D_FOLDBIAS, D_XMOD, D_FILTA, D_FILTB, D_ORGX, D_FXA, D_FXB, D_FXMIX, D_OUT = range(13)
 FW_OFF, FW_LIVING, FW_PIPE, FW_CASCADE, FW_FORMANT, FW_COLLECTIVE, FW_OILS, FW_OINTMENTS, FW_SMOKE = range(9)
 REV_VESSEL, REV_CATHEDRAL, REV_SILVER, REV_ASCENSION = range(4)
 SEQ_CODEX, SEQ_CUBE, SEQ_TONNETZ = range(3)
@@ -55,35 +65,38 @@ NAMES = [
     ["QUILL", "SCRIBE", "GLASS SEEDS", "DEW DROPS", "BONE HARP", "RAIN ON SLATE", "LUTE OF ROOTS", "STAR CHIMES",
      "TIN WHISTLE", "HAMMERED GOLD", "CLOCKWORK", "PEBBLE GAME", "MUSIC BOX", "SILVER NEEDLE", "HARPSICHORD",
      "WATER KEYS"],
-    ["THE CIPHER", "UNREAD", "EVA SCRIPT", "CHIMERA", "HOMUNCULUS", "ALEMBIC", "PHILOSOPHER", "ELIXIR", "SPIRITUS",
-     "OUROBOROS", "GOLEM", "SIGIL", "GRIMOIRE", "RED LION", "QUINTESSENCE", "VOYNICH"],
+    ["TRIPLEX SEAL", "MIRROR SAINT", "RUNG LADDER", "TRIPLE ROOT", "SLOPE ORACLE", "WAVE MULTIPLY", "LOGIC GARDEN",
+     "HALF MOON", "FULL MOON", "CLOUD SERGE", "FOLD ECHO", "VELLUM PLATE", "GATED CRYPT", "SIX SCRIBES", "PATCH OF EVA",
+     "VOYNICH MATRIX"],
 ]
 BOOKS = [   # models, envelope, filter worlds, FX, reverbs, players (how many of 16 play by themselves, and which)
-    dict(models=[0, 4, 5, 6, 7, 8, 21, 24], env="soft", worlds=[FW_OFF, FW_LIVING, FW_FORMANT, FW_OINTMENTS],
-         fx=[FX_GARDEN, FX_BOTAN, FX_ROOT, FX_ORGANIC, FX_REVERSE, FX_OFF], rev=[REV_VESSEL, REV_SILVER],
+    dict(models=[0, 4, 5, 6, 7, 8, 21, 24, S_SLOPE], env="soft", worlds=[FW_OFF, FW_LIVING, FW_FORMANT, FW_OINTMENTS],
+         fx=[FX_GARDEN, FX_BOTAN, FX_ROOT, FX_ORGANIC, FX_REVERSE, FX_OFF, FX_VELLUM], rev=[REV_VESSEL, REV_SILVER],
          play=5, players=["arp", "cube", "seq"], slope=[SLOPE_GATE, SLOPE_CYCLE]),
-    dict(models=[1, 9, 10, 11, 12], env="soft", worlds=[FW_OFF, FW_LIVING, FW_COLLECTIVE, FW_SMOKE],
-         fx=[FX_CELEST, FX_CONST, FX_HARMONIC, FX_SHIMMER, FX_GLASS, FX_GRAVITY], rev=[REV_ASCENSION, REV_CATHEDRAL],
+    dict(models=[1, 9, 10, 11, 12, S_MIRROR, S_RUNG], env="soft", worlds=[FW_OFF, FW_LIVING, FW_COLLECTIVE, FW_SMOKE],
+         fx=[FX_CELEST, FX_CONST, FX_HARMONIC, FX_SHIMMER, FX_GLASS, FX_GRAVITY, FX_SIX], rev=[REV_ASCENSION, REV_CATHEDRAL],
          play=7, players=["cube", "tonnetz", "dual", "arp"], slope=[SLOPE_CYCLE, SLOPE_FOLLOW]),
-    dict(models=[2, 13, 14, 15, 16, 22], env="ring", worlds=[FW_OFF, FW_PIPE, FW_COLLECTIVE],
-         fx=[FX_CHOIR, FX_METAL, FX_FRACTAL, FX_MERCURY, FX_FORMANT, FX_CONST], rev=[REV_CATHEDRAL, REV_SILVER],
+    dict(models=[2, 13, 14, 15, 16, 22, S_TRIPLEX, S_WAVEMULT], env="ring", worlds=[FW_OFF, FW_PIPE, FW_COLLECTIVE],
+         fx=[FX_CHOIR, FX_METAL, FX_FRACTAL, FX_MERCURY, FX_FORMANT, FX_CONST, FX_SCLOUD], rev=[REV_CATHEDRAL, REV_SILVER],
          play=7, players=["tonnetz", "seq", "arp", "cube"], slope=[SLOPE_TRIG, SLOPE_GATE]),
-    dict(models=[3, 17, 18, 19, 23], env="soft", worlds=[FW_OFF, FW_LIVING, FW_FORMANT, FW_PIPE, FW_OILS],
-         fx=[FX_ORGANIC, FX_GARDEN, FX_TAPE, FX_ENSEMBLE, FX_GRAVITY, FX_OFF], rev=[REV_VESSEL, REV_CATHEDRAL],
+    dict(models=[3, 17, 18, 19, 23, S_TRIPLE], env="soft", worlds=[FW_OFF, FW_LIVING, FW_FORMANT, FW_PIPE, FW_OILS],
+         fx=[FX_ORGANIC, FX_GARDEN, FX_TAPE, FX_ENSEMBLE, FX_GRAVITY, FX_OFF, FX_VELLUM, FX_GATED], rev=[REV_VESSEL, REV_CATHEDRAL],
          play=4, players=["seq", "cube", "dual"], slope=[SLOPE_CYCLE, SLOPE_GATE]),
-    dict(models=[0, 3, 6, 10, 12, 13, 16, 17, 20, 21, 25], env="pad", worlds=[FW_CASCADE, FW_FORMANT, FW_LIVING, FW_SMOKE],
-         fx=[FX_GARDEN, FX_CHOIR, FX_ORGANIC, FX_SHIMMER, FX_ENSEMBLE], rev=[REV_ASCENSION, REV_CATHEDRAL],
+    dict(models=[0, 3, 6, 10, 12, 13, 16, 17, 20, 21, 25, S_MIRROR, S_SLOPE], env="pad",
+         worlds=[FW_CASCADE, FW_FORMANT, FW_LIVING, FW_SMOKE],
+         fx=[FX_GARDEN, FX_CHOIR, FX_ORGANIC, FX_SHIMMER, FX_ENSEMBLE, FX_VELLUM, FX_SIX, FX_SCLOUD], rev=[REV_ASCENSION, REV_CATHEDRAL],
          play=3, players=["tonnetz", "cube"], slope=[SLOPE_CYCLE, SLOPE_GATE]),
-    dict(models=[3, 5, 7, 8, 9, 10, 20, 18, 23], env="bass", worlds=[FW_LIVING, FW_CASCADE, FW_OINTMENTS],
-         fx=[FX_OFF, FX_OFF, FX_CONST, FX_TAPE, FX_GATE], rev=[REV_VESSEL],
+    dict(models=[3, 5, 7, 8, 9, 10, 20, 18, 23, S_TRIPLE, S_RUNG], env="bass", worlds=[FW_LIVING, FW_CASCADE, FW_OINTMENTS],
+         fx=[FX_OFF, FX_OFF, FX_CONST, FX_TAPE, FX_GATE, FX_SECHO], rev=[REV_VESSEL],
          play=6, players=["seq", "seq", "arp", "dual"], slope=[SLOPE_TRIG, SLOPE_FOLLOW]),
-    dict(models=[2, 15, 18, 13, 10, 11, 14, 22, 24], env="pluck", worlds=[FW_OFF, FW_PIPE, FW_LIVING],
-         fx=[FX_CONST, FX_FRACTAL, FX_CHOIR, FX_BOTAN, FX_GATE, FX_GLASS, FX_REVERSE], rev=[REV_SILVER, REV_VESSEL],
+    dict(models=[2, 15, 18, 13, 10, 11, 14, 22, 24, S_TRIPLEX, S_WAVEMULT], env="pluck", worlds=[FW_OFF, FW_PIPE, FW_LIVING],
+         fx=[FX_CONST, FX_FRACTAL, FX_CHOIR, FX_BOTAN, FX_GATE, FX_GLASS, FX_REVERSE, FX_SECHO, FX_GATED], rev=[REV_SILVER, REV_VESSEL],
          play=10, players=["arp", "dual", "arp", "seq", "cube", "tonnetz"], slope=[SLOPE_TRIG, SLOPE_GATE]),
-    dict(models=list(range(26)), env="any", worlds=list(range(9)),
-         fx=[FX_ALCH, FX_BOTAN, FX_METAL, FX_ORGANIC, FX_FRACTAL, FX_CELEST, FX_ORGANISM, FX_MERCURY, FX_ROOT,
-             FX_REVERSE, FX_GRAVITY], rev=[0, 1, 2, 3],
-         play=7, players=["cube", "tonnetz", "dual", "seq", "arp"], slope=[0, 1, 2, 3]),
+    # SERGE CODEX (v0.3.7, the user's wish 13 Dec: every new function): the six Serge models, the rectifiers, the
+    # five new FX, the VOYNICH MATRIX on every sound, SEQ + ARP phrases with their LOGIC, the new ARP modes
+    dict(models=[S_TRIPLEX, S_MIRROR, S_RUNG, S_TRIPLE, S_SLOPE, S_WAVEMULT], env="any", worlds=list(range(9)),
+         fx=[FX_SCLOUD, FX_SECHO, FX_VELLUM, FX_GATED, FX_SIX, FX_ORGANISM, FX_ALCH], rev=[0, 1, 2, 3],
+         play=8, players=["combo", "newarp", "combo", "seqform", "newarp", "combo"], slope=[0, 1, 2, 3]),
 ]
 ENV = {"soft": ((10, 40), (40, 70), (80, 110), (70, 95)), "pad": ((60, 100), (50, 80), (100, 120), (95, 115)),
        "bass": ((0, 8), (40, 60), (70, 100), (30, 50)), "pluck": ((0, 4), (60, 90), (10, 40), (60, 90)),
@@ -111,9 +124,11 @@ def patch(book, i):
         lfo = [k(r, 15, 60), k(r, 10, 35), k(r, 20, 90), k(r, 0, 60)]
     else:
         lfo = [40, 0, 32, 0]
-    fold = [0, 30, 64, 127]
-    if book == 7 or r.random() < 0.15:
-        fold = [r.randint(1, 10) * 12 + 1, k(r, 15, 60), k(r, 44, 84), k(r, 60, 127)]
+    # FOLD in the page's own order (EDIT): DRY DRIVE BIAS TYPE; DRY 0 is off. TYPE: twelve folds, the rectifiers last
+    fold = [0, 30, 64, 0]
+    if book == 7 or r.random() < 0.18:
+        t = r.choice([F_HALF, F_FULL]) if (book == 7 and i in (7, 8)) or r.random() < 0.25 else r.randrange(10)
+        fold = [k(r, 60, 127), k(r, 15, 60), k(r, 44, 84), (t * 128 + 64) // NFOLD]
     w = r.choice(b["worlds"])
     filt = [90, 30, 0, 40]
     if w == FW_LIVING:
@@ -135,7 +150,9 @@ def patch(book, i):
         if not any(org[:3]):
             org[1] = 50
     fxa = r.choice(b["fx"])
-    fx = [k(r, 25, 105), k(r, 25, 100), k(r, 20, 100), k(r, 30, 70) if fxa else 50]
+    if book == 7 and i in (9, 10, 11, 12, 13):   # (one sound each for the five new FX)
+        fxa = [FX_SCLOUD, FX_SECHO, FX_VELLUM, FX_GATED, FX_SIX][i - 9]
+    fx = [k(r, 30, 70) if fxa else 50, k(r, 25, 105), k(r, 25, 100), k(r, 20, 100)]   # (the page's order: MIX first)
     # the reverb layer (DRY/WET SIZE DECAY DAMPING): pads and stars wetter, basses nearly dry
     rva = r.choice(b["rev"])
     wet = {"pad": (40, 75), "bass": (0, 18), "pluck": (15, 45), "ring": (20, 55)}.get(b["env"], (15, 55))
@@ -168,14 +185,52 @@ def patch(book, i):
             steps = r.choice([8 + 3 * 119 // 15 + 1, 8 + 5 * 119 // 15 + 1, 8 + 7 * 119 // 15 + 1, 127])
             fourth = k(r, 0, 70) if kind == "cube" else r.randint(0, 7) * 16 + 8
             seq = [steps, rate if b["env"] != "pad" else r.choice([0, 22]), voice, fourth]
+        elif kind == "seqform":                  # the SEQ's FORM (mirrored, euclidean, rotating) and EVOLVE
+            seq = [r.choice([8 + 7 * 119 // 15 + 1, 127]), rate, k(r, 30, 100), r.choice([1, 2, 3]) * 32 + r.randint(2, 20)]
+        elif kind == "newarp":                   # the four new ARP modes (MODE 1..15: IN/OUT, OCTAVE FAN, DRIFT, CIRCULUS)
+            arp = [r.choice([2, 6, 10, 14]), rate, k(r, 20, 100), k(r, 30, 100)]
+        elif kind == "combo":                    # SEQ + ARP: one phrase, its LOGIC (profile, inputs, inversions)
+            seq = [r.choice([8 + 7 * 119 // 15 + 1, 127]), rate, k(r, 30, 100), r.choice([0, 1, 2, 3]) * 32 + r.randint(0, 16)]
+            arp = [r.choice([20, 40, 2, 14, 70]), r.choice([rate, rate + 22 if rate < 100 else rate]), k(r, 0, 60), k(r, 40, 90)]
         else:
             arpa = ARP_DUAL if kind == "dual" else ARP_CIRCLE
             modes = 4 if arpa == ARP_DUAL else 5
             mode = 16 + r.randrange(modes) * 112 // modes + 4
             third = k(r, 0, 90) if arpa == ARP_CIRCLE else r.choice([0, 0, r.randint(11, 127)])
             arp = [mode, rate, third, k(r, 30, 100)]
+    # the VOYNICH MATRIX (HOME): four lanes, source -> destination x depth (64: none); every SERGE CODEX sound uses it,
+    # the others now and then. Only what the page can set: a source 0..10, a destination 0..12, a depth 0..127.
+    lanes = [[0, 0, 64], [1, 3, 64], [2, 6, 64], [3, 11, 64]]
+    logic = [0, 0, 0, 1, 2, 3]
+    n_lanes = r.choice([2, 3, 4]) if book == 7 else (r.choice([1, 1, 2]) if r.random() < 0.4 else 0)
+    playing = seq[0] >= 8 or arp[0] != 0
+    choices = [(M_LFOA, D_FILTA), (M_LFOB, D_TIMBRE), (M_LFOC, D_MOTION), (M_VEL, D_FXMIX), (M_PITCH, D_FILTB),
+               (M_SH, D_SPACE), (M_BEAT, D_FXA)]
+    if fold[0]:
+        choices += [(M_LFOD, D_FOLDDRV), (M_VEL, D_FOLDDRV), (M_SH, D_FOLDBIAS)]
+    if m == 14:
+        choices += [(M_SH, D_XMOD), (M_LFOA, D_XMOD)]
+    if any(org[:3]):
+        choices += [(M_LFOB, D_ORGX)]
+    if fxa:
+        choices += [(M_LFOD, D_FXB), (M_PITCH, D_FXA)]
+    if playing:
+        choices += [(M_SEQ, D_TIMBRE), (M_ARP, D_FILTA), (M_SEQ, D_FXA)]
+    if seq[0] >= 8 and arp[0] != 0:
+        choices += [(M_LOGIC, D_OUT), (M_LOGIC, D_FILTA)]
+    picked = r.sample(choices, min(n_lanes, len(choices)))
+    for j, (src, dst) in enumerate(picked):
+        d = r.choice([r.randint(84, 120), r.randint(84, 112), r.randint(8, 44)])
+        if dst == D_OUT:
+            d = r.randint(90, 112)               # (LOGIC opens the level: a gate, never silence)
+        lanes[j] = [src, dst, d]
+    if seq[0] >= 8 and arp[0] != 0:              # the phrase's LOGIC: profile 0..45, inversions, inputs 0..7
+        logic = [r.randrange(46), r.choice([0, 0, 1, 2, 4, 8, 16]), r.randrange(8), r.randrange(8), r.randrange(8),
+                 r.randrange(8)]
+    matrix = [x for lane in lanes for x in lane]
     return dict(name=NAMES[book][i], m=m, lvl=lvl, adsr=env, vca=vca, lfo=lfo, fold=fold, w=w, filt=filt, org=org,
-                fxa=fxa, fx=fx, rva=rva, rev=rev, sla=sla, slope=slope, seqa=seqa, seq=seq, arpa=arpa, arp=arp)
+                fxa=fxa, fx=fx, rva=rva, rev=rev, sla=sla, slope=slope, seqa=seqa, seq=seq, arpa=arpa, arp=arp,
+                matrix=matrix, logic=logic)
 
 
 # which sounds of each book play by themselves (chosen once with a fixed seed, so the books keep their shape)
@@ -209,12 +264,12 @@ def main():
          "static const patch_t PATCHES[128] = {"]
     for n, p in enumerate(rows):
         if n % 16 == 0:
-            w.append(f"    /* {['HORTUS', 'ASTRA', 'ROSA', 'BALNEUM', 'NEBULA', 'RADIX', 'PLECTRUM', 'ALCHEMIA'][n // 16]} */")
+            w.append(f"    /* {['HORTUS', 'ASTRA', 'ROSA', 'BALNEUM', 'NEBULA', 'RADIX', 'PLECTRUM', 'SERGE CODEX'][n // 16]} */")
         q = lambda v: "{" + ", ".join(str(x) for x in v) + "}"
         w.append(f'    {{"{p["name"]}", {p["m"]}, {q(p["lvl"])}, {q(p["adsr"])}, {q(p["vca"])}, {q(p["lfo"])}, '
                  f'{q(p["fold"])}, {p["w"]}, {q(p["filt"])}, {q(p["org"])}, {p["fxa"]}, {q(p["fx"])}, '
                  f'{p["rva"]}, {q(p["rev"])}, {p["sla"]}, {q(p["slope"])}, {p["seqa"]}, {q(p["seq"])}, '
-                 f'{p["arpa"]}, {q(p["arp"])}}},')
+                 f'{p["arpa"]}, {q(p["arp"])}, {q(p["matrix"])}, {q(p["logic"])}}},')
     w.append("};")
     out.write_text("\n".join(w) + "\n")
     print(f"{out}: 128 sounds" + (f", {len(levels)} levelled" if levels else ""))

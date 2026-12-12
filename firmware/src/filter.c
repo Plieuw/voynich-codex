@@ -113,9 +113,9 @@ static void filter_setup(voice_t *v, filt_t *f)
     f->w = blk.filt_world;
     switch (f->w) {
     case FW_LIVING: {
-        int32_t n8 = (16 << 8) + k1q * 104 / 127 + (env * k4 * 48 / 127 >> 7);   /* (k1 fine: no steps as it moves) */
+        int32_t n8 = (16 << 8) + pr_div127((int32_t)(k1q * 104)) + (pr_div127((int32_t)(env * k4 * 48)) >> 7);   /* (k1 fine: no steps as it moves) */
         svf_coef(&f->c[0], fl_inc(n8), 32768 - k2 * 255);   /* (k 2 .. ~0.02: at the top it sings) */
-        f->mode = k3 * 2 * 256 / 127;            /* 0 LP .. 256 BP .. 512 HP */
+        f->mode = pr_div127((int32_t)(k3 * 2 * 256));            /* 0 LP .. 256 BP .. 512 HP */
         break;
     }
     case FW_PIPE: {
@@ -130,27 +130,27 @@ static void filter_setup(voice_t *v, filt_t *f)
         }
         f->fb = (k2 - 64) * 31700 / 64;          /* -0.97 .. +0.97 */
         t = f->fb < 0 ? -f->fb : f->fb;
-        f->coup = k3 * (32100 - t) / 127;        /* (feedback and coupling together under 1) */
+        f->coup = pr_div127((int32_t)(k3 * (32100 - t)));        /* (feedback and coupling together under 1) */
         f->damp = 4000 + (127 - k4) * 220;
         f->in_g = 32767 - t - f->coup + 3000;    /* (the input as much as the loop gives back: the level even) */
         break;
     }
     case FW_CASCADE: {
-        int32_t n8 = (16 << 8) + k1 * (104 << 8) / 127 + (env * k3 * 48 / 127 >> 7);
+        int32_t n8 = (16 << 8) + pr_div127((int32_t)(k1 * (104 << 8))) + (pr_div127((int32_t)(env * k3 * 48)) >> 7);
         for (j = 0; j < 4u; j++) {
-            uint32_t inc = fl_inc(n8 + (int32_t)j * k2 * (12 << 8) / 127);
+            uint32_t inc = fl_inc(n8 + pr_div127((int32_t)((int32_t)j * k2 * (12 << 8))));
             int32_t g = sine_at((inc > 1500000000u ? 1500000000u : inc) >> 1) * 16384 /
                         sine_at(((inc > 1500000000u ? 1500000000u : inc) >> 1) + 0x40000000u);
             f->G[j] = g * 32768 / (16384 + g);   /* g / (1 + g), Q15 */
         }
-        f->ord = k4 * 3 * 256 / 127;             /* 0 .. 768: 1 .. 4 stages */
+        f->ord = pr_div127((int32_t)(k4 * 3 * 256));             /* 0 .. 768: 1 .. 4 stages */
         f->res = 6000 + k4 * 60;                 /* (a little feedback round them, more with more stages) */
         break;
     }
     case FW_FORMANT: {
-        int32_t pos, i0, fr, sz = 154 + k2 * 256 / 127;   /* SIZE 0.6 .. 1.6 (x 256) */
+        int32_t pos, i0, fr, sz = 154 + pr_div127((int32_t)(k2 * 256));   /* SIZE 0.6 .. 1.6 (x 256) */
         v->fph += 20000000u + (uint32_t)k3 * 600000u + (uint32_t)(v - voice) * 3000000u;
-        pos = k1 * 4 * 256 / 127 + (sine_at(v->fph) * k3 >> 13);   /* (MOTION: the vowel wanders) */
+        pos = pr_div127((int32_t)(k1 * 4 * 256)) + (sine_at(v->fph) * k3 >> 13);   /* (MOTION: the vowel wanders) */
         pos = clamp(pos, 0, 4 * 256 - 1);
         i0 = pos >> 8;
         fr = pos & 255;
@@ -165,24 +165,24 @@ static void filter_setup(voice_t *v, filt_t *f)
         /* f88r: a slow infusion through two glass vessels. Viscosity lowers the
          * base frequency; heat adds lift and pressure; infusion blends one or
          * two smooth stages; flow gives the liquid a very slow independent drift. */
-        int32_t n8 = (92 << 8) - k1 * (66 << 8) / 127 + k2 * (12 << 8) / 127;
+        int32_t n8 = (92 << 8) - pr_div127((int32_t)(k1 * (66 << 8))) + pr_div127((int32_t)(k2 * (12 << 8)));
         int32_t wander;
         v->fph += 8000000u + (uint32_t)k4 * 160000u + (uint32_t)(v - voice) * 1300000u;
-        wander = (int32_t)((int64_t)sine_at(v->fph) * (k4 * (4 << 8) / 127) >> 15);
+        wander = (int32_t)((int64_t)sine_at(v->fph) * (pr_div127((int32_t)(k4 * (4 << 8)))) >> 15);
         n8 = clamp(n8 + wander, 18 << 8, 112 << 8);
         svf_coef(&f->c[0], fl_inc(n8), 25000 - k2 * 125);
-        svf_coef(&f->c[1], fl_inc(clamp(n8 + (1 << 8) + k2 * (5 << 8) / 127, 18 << 8, 118 << 8)),
+        svf_coef(&f->c[1], fl_inc(clamp(n8 + (1 << 8) + pr_div127((int32_t)(k2 * (5 << 8))), 18 << 8, 118 << 8)),
                  27000 - k2 * 135);
-        f->mode = k3 * 256 / 127;
+        f->mode = pr_div127((int32_t)(k3 * 256));
         break;
     }
     case FW_OINTMENTS: {
         /* f99r: a dense, slow-moving reservoir. BODY sets its depth, TACK its
          * resonance, SMEAR the memory of the previous layer, MELT opens it and
          * gently compresses its thick edge. */
-        int32_t n8 = (20 << 8) + k1 * (76 << 8) / 127 + k4 * (14 << 8) / 127;
+        int32_t n8 = (20 << 8) + pr_div127((int32_t)(k1 * (76 << 8))) + pr_div127((int32_t)(k4 * (14 << 8)));
         svf_coef(&f->c[0], fl_inc(n8), 28000 - k2 * 160);
-        f->mode = k3 * 256 / 127;
+        f->mode = pr_div127((int32_t)(k3 * 256));
         f->res = 24000 - k3 * 150;              /* slow one-pole memory: 0.73 .. 0.15 */
         f->gain = k4 * 180;                     /* bounded soft-knee amount */
         break;
@@ -191,15 +191,15 @@ static void filter_setup(voice_t *v, filt_t *f)
         /* f89r: three diffuse bands drift independently through a shared plume.
          * ASH sets the centre, PLUME the spread, DRIFT the wandering, DENSITY
          * both narrows the bands and raises the spectral return. */
-        int32_t centre = (30 << 8) + k1 * (58 << 8) / 127;
-        int32_t spread = (1 << 8) + k2 * (14 << 8) / 127;
+        int32_t centre = (30 << 8) + pr_div127((int32_t)(k1 * (58 << 8)));
+        int32_t spread = (1 << 8) + pr_div127((int32_t)(k2 * (14 << 8)));
         int32_t wander;
         v->fph += 11000000u + (uint32_t)k3 * 310000u + (uint32_t)(v - voice) * 2100000u;
-        wander = (int32_t)((int64_t)sine_at(v->fph) * (k3 * (7 << 8) / 127) >> 15);
+        wander = (int32_t)((int64_t)sine_at(v->fph) * (pr_div127((int32_t)(k3 * (7 << 8)))) >> 15);
         for (j = 0; j < 3u; j++) {
             int32_t offset = ((int32_t)j - 1) * spread;
             uint32_t phase = v->fph + (uint32_t)j * 0x55555555u;
-            int32_t local = (int32_t)((int64_t)sine_at(phase) * (k3 * (2 << 8) / 127) >> 15);
+            int32_t local = (int32_t)((int64_t)sine_at(phase) * (pr_div127((int32_t)(k3 * (2 << 8)))) >> 15);
             int32_t n8 = clamp(centre + offset + wander + local, 16 << 8, 112 << 8);
             svf_coef(&f->c[j], fl_inc(n8), 18000 - k4 * 65);
         }
@@ -211,7 +211,7 @@ static void filter_setup(voice_t *v, filt_t *f)
     }
     /* ORGANISM */
     {
-        int32_t o1 = slope_knob(sys.org[0], SL_ORGAN), o2 = sys.org[1] & 127u, o3 = sys.org[2] & 127u, h = 1 + (sys.org[3] & 127u) * 7 / 127;
+        int32_t o1 = slope_knob(sys.org[0], SL_ORGAN), o2 = sys.org[1] & 127u, o3 = sys.org[2] & 127u, h = 1 + pr_div127((int32_t)((sys.org[3] & 127u) * 7));
         uint32_t inc = v->inc * (uint32_t)h;
         f->og = o1 || o2 || o3;
         f->ofb = o1 * 150;                       /* (up to ~0.58) */

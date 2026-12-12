@@ -2278,6 +2278,16 @@ static void clock_cc_tests(void)
 
 /* v0.3.7: the self-calibrating CPU guard (synth.c cg_*): the split evens the two cores out, the fit follows the
  * budget, an uneven split is still bit for bit one core's, and voices over the limit are let go quickly */
+static void div127_tests(void)
+{
+    int64_t n;
+    int ok = 1;
+    for (n = -2147483647LL; n <= 2147483647LL; n += 7919)
+        ok &= pr_div127((int32_t)n) == (int32_t)n / 127;
+    for (n = -70000; n <= 70000; n++)
+        ok &= pr_div127((int32_t)n) == (int32_t)n / 127;
+    check("DIV: x / 127 by the multiply, C's own quotient (every knob's / 127 in the voices' setup)", ok);
+}
 static void guard_tests(void)
 {
     uint32_t k0, fit, ch;
@@ -2880,6 +2890,7 @@ int main(int argc, char **argv)
     clock_cc_tests();
     div_tests();
     guard_tests();
+    div127_tests();
     startup_init_test();
     reverb_tests();
     osc_model_tests();

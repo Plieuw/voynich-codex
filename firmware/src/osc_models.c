@@ -140,7 +140,7 @@ static void model_clear(voice_t *v)
         v->ms[j] = 0;
     v->modal_return = 0;
     v->bloom = 0;
-    v->fold_x0 = v->fold_fb = 0;
+    v->fold_x0 = v->fold_fb = v->fold_dc = 0;
     for (k = 0; k < 3u; k++)
         v->tw[k] = 0;
     /* The three 1K-sample waveguides are the only large per-voice reset.
@@ -172,13 +172,13 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
     *pan = mo_pan(v);
     switch (blk.ch->osc) {
     case OSC_COMPLEX:
-        o->u[0] = mo_mul(cinc, mo_ratio(k1 * 60 / 127 - 24));   /* B's increment */
+        o->u[0] = mo_mul(cinc, mo_ratio(pr_div127((int32_t)(k1 * 60)) - 24));   /* B's increment */
         o->q[0] = k2 * 258;                      /* shared coupling: B->A PM, A->B signed ratio-FM */
         o->q[1] = 256 + k3 * 20;                 /* the folds' drive */
-        o->q[2] = k4 * 6 * 256 / 127;            /* the matrix position, 0 .. 6 x 256 */
+        o->q[2] = pr_div127((int32_t)(k4 * 6 * 256));            /* the matrix position, 0 .. 6 x 256 */
         break;
     case OSC_PHYLLO:
-        o->u[0] = 1u + (uint32_t)k1 * 5u / 127u;
+        o->u[0] = 1u + (uint32_t)pr_div127((int32_t)((uint32_t)k1 * 5u));
         o->q[0] = (k2 - 64) * 200;               /* symmetry: a bias */
         o->q[1] = k3 * 120;                      /* leaf spacing: the offset from stage to stage */
         o->q[2] = k4 * 258;                      /* cross-mod */
@@ -196,7 +196,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         if (v->bloom < 0)
             v->bloom = 0;
         if (blk.ch->osc == OSC_BLOOM) {
-            o->u[0] = 1u + (uint32_t)k1 * 3u / 127u;
+            o->u[0] = 1u + (uint32_t)pr_div127((int32_t)((uint32_t)k1 * 3u));
             o->u[1] = mo_mul(cinc, 4096u + (uint32_t)k3 * 64u); /* second orbit: 1 .. 3x, SPREAD sets its phase */
             o->q[0] = 256 + (int32_t)((int64_t)v->bloom * k2 * 24 >> 15);   /* the folds opened by the bloom */
             o->q[1] = k3 * 258;
@@ -205,7 +205,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
             o->u[0] = mo_mul(cinc, 6144u);       /* CHEBY's independent 3:2 Serge orbit */
             int32_t w = 32767, tilt = 9000 + k1 * 180;
             for (n = 0; n < 8u; n++) {           /* the weights: falling by the tilt; even ones by ODD/EVEN */
-                o->q[n] = (n & 1u) ? w * k2 / 127 : w;
+                o->q[n] = (n & 1u) ? pr_div127((int32_t)(w * k2)) : w;
                 w = w * tilt >> 15;
             }
             o->q[8] = 256 + k3 * 16;
@@ -250,11 +250,11 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         break;
     }
     case OSC_VECTOR:
-        o->u[0] = mo_mul(cinc, mo_ratio(k1 * 24 / 127 - 12) + 23u);   /* (a hair off: it moves) */
+        o->u[0] = mo_mul(cinc, mo_ratio(pr_div127((int32_t)(k1 * 24)) - 12) + 23u);   /* (a hair off: it moves) */
         o->q[0] = 256 + k2 * 24;
         o->q[1] = 4000 + k3 * 220;
         v->pc += 100000u + (uint32_t)k4 * 40000u;
-        o->q[2] = sine_at(v->pc) * k4 / 127;
+        o->q[2] = pr_div127((int32_t)(sine_at(v->pc) * k4));
         break;
     case OSC_HFOLD: {
         uint32_t n;
@@ -262,7 +262,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         if (o->u[0] > 16u)
             o->u[0] = 16u;
         for (n = 0; n < 16u; n++) {              /* each partial: 1/n, odd and even by SYMMETRY, its phase offset */
-            int32_t a = 32767 / (int32_t)(n + 1u) * (n & 1u ? k3 : 127 - k3 / 2) / 127;
+            int32_t a = pr_div127((int32_t)(32767 / (int32_t)(n + 1u) * (n & 1u ? k3 : 127 - k3 / 2)));
             uint32_t phi = (uint32_t)(n * n) * (uint32_t)k2 * 8388607u;
             o->rc[n] = a * sine_at(phi + 0x40000000u) >> 15;   /* (the sine's share and the cosine's) */
             o->rs[n] = a * sine_at(phi) >> 15;
@@ -274,7 +274,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
     case OSC_XMOD:
         o->q[0] = k1 * 200;                    /* CROSS-PM: peer oscillator into this voice's phase */
         o->q[1] = k2 * 160;                    /* FEEDBACK: this voice's own previous output */
-        o->u[0] = 1u + (uint32_t)k3 * (NVOICE - 1u) / 127u; /* SPREAD: which neighbour in the voice ring */
+        o->u[0] = 1u + (uint32_t)pr_div127((int32_t)((uint32_t)k3 * (NVOICE - 1u))); /* SPREAD: which neighbour in the voice ring */
         o->q[2] = 12000;                       /* fixed bounded state smoothing */
         o->q[3] = k4 * 4 / 128;               /* SERGE / RING / THROUGH-ZERO / RECIPROCAL */
         *pan = mo_pan(v);
@@ -314,14 +314,14 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
     }
     case OSC_FRACTAL:
         v->pc += 30000u + (uint32_t)k3 * 9000u;
-        o->u[0] = 1u + (uint32_t)k1 * 4u / 127u;
+        o->u[0] = 1u + (uint32_t)pr_div127((int32_t)((uint32_t)k1 * 4u));
         o->q[0] = k2 * 130 * (24576 + (sine_at(v->pc) >> 2)) >> 15;
         o->q[1] = k4 < 43 ? 512 : k4 < 86 ? 414 : 768;   /* the scale from level to level (x 256): 2, golden, 3 */
         break;
     case OSC_HYDRO: {
         int32_t f1 = sine_at(cinc >> 1) * 2;     /* 2 sin(pi f / fs), Q15 */
         v->pc += 120000u + (uint32_t)k3 * 9000u;
-        f1 += (int32_t)((int64_t)f1 * (sine_at(v->pc) * k3 / 127) >> 18);
+        f1 += (int32_t)((int64_t)f1 * (pr_div127((int32_t)(sine_at(v->pc) * k3))) >> 18);
         o->q[0] = clamp(f1, 50, 20000);
         o->q[1] = clamp(f1 * 3 / 2, 50, 24000);
         o->q[2] = clamp(8000 + k1 * 240, 8000, 30000); /* pressure: a real floor at a closed inlet */
@@ -337,7 +337,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->u[1] = L2 < mx ? L2 : mx;
         o->u[2] = L3 < mx ? L3 : mx;
         o->q[1] = 15000 + k3 * 45;               /* reflection: retain a bounded loop budget */
-        o->q[0] = k2 * (30000 - o->q[1]) / 127;  /* coupling shares that budget; the loop stays below unity */
+        o->q[0] = pr_div127((int32_t)(k2 * (30000 - o->q[1])));  /* coupling shares that budget; the loop stays below unity */
         o->q[2] = (7000 + k4 * 40) * (32767 - o->q[1] - o->q[0]) >> 14; /* excitation uses the remaining energy */
         break;
     }
@@ -355,7 +355,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->q[2] = k4 * 258;
         break;
     case OSC_CASCADE:
-        o->u[0] = 1u + (uint32_t)k1 * 3u / 127u;
+        o->u[0] = 1u + (uint32_t)pr_div127((int32_t)((uint32_t)k1 * 3u));
         o->q[0] = 256 + k2 * 24;
         o->q[1] = k3 * 258;
         o->q[2] = k4 * 258;
@@ -411,12 +411,12 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         break;
     case OSC_SERGE_WAVEMULT:
         o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u);
-        o->u[1] = 1u + (uint32_t)k4 * 3u / 127u; /* one to four multiplication stages */
+        o->u[1] = 1u + (uint32_t)pr_div127((int32_t)((uint32_t)k4 * 3u)); /* one to four multiplication stages */
         o->q[0] = k2 * 258;                  /* wave multiplier depth */
         o->q[1] = 256 + k3 * 22;             /* each stage's fold drive */
         break;
     case OSC_SERGE_TRIPLE: {
-        uint32_t inc1 = mo_mul(cinc, 4096u + (uint32_t)k1 * 4096u / 127u);
+        uint32_t inc1 = mo_mul(cinc, 4096u + (uint32_t)pr_div127((int32_t)((uint32_t)k1 * 4096u)));
         uint32_t inc2 = mo_mul(cinc, 6627u);       /* golden-ratio third path */
         uint32_t den0 = (cinc >> 8) ? (cinc >> 8) : 1u;
         uint32_t den1 = (inc1 >> 8) ? (inc1 >> 8) : 1u;
@@ -1000,7 +1000,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         break;
     }
     case OSC_SERGE_TRIPLE: {
-        int16_t (*m)[TUBE_LEN] = tube_mem[v - voice];
+        int16_t (*m)[TUBE_LEN] = tube_mem[vid];   /* (vid: no pointer division, a hardware divide, every sample) */
         int32_t t[3], shaped[3], exc, sum = 0;
         uint32_t k;
         int32_t pulse = pr_pulse(v->pa, cinc, (uint16_t)o->q[3]);
