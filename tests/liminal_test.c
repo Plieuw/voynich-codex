@@ -1378,11 +1378,11 @@ static void osc_model_tests(void)
     }
     sys.bpm = bpm;
     reset();
-    check("25 models: every knob setting sounds", sounds);
-    check("25 models: under 2 % of the samples at the rail, every setting", rails);
-    check("25 models: low and high notes sound", notes);
-    check("25 models: near the others' level at the folio's own setting", levels);
-    check("25 models: every knob changes the sound", knobs);
+    check("27 models: every knob setting sounds", sounds);
+    check("27 models: under 2 % of the samples at the rail, every setting", rails);
+    check("27 models: low and high notes sound", notes);
+    check("27 models: near the others' level at the folio's own setting", levels);
+    check("27 models: every knob changes the sound", knobs);
     {   /* and the four first models' knobs too (v0.1.6: all four their own) */
         uint32_t ok = 1;
         for (ch = 0; ch < NCHAR; ch++) {
