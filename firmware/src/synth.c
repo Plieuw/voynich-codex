@@ -980,6 +980,7 @@ static void synth_render(int32_t *out, uint32_t n)
     {
         int32_t lv = (int32_t)(sys.vca[0] & 127u), m;   /* VCA LEVEL: 100 is as it was; above it up to 4 x (v0.1.8) */
         m = sys.master_q12 * (lv <= 100 ? lv : 100 + (lv - 100) * 300 / 27) / 100;
+        m = m * (sys.midi_expr & 127u) / 127u; /* MIDI CC 11: expressive attenuation, no note/gate side effects */
         int32_t drive = sys.vca[3] & 127u, k8 = 256 + drive * 6;   /* VCA DRIVE: up to ~4 x into a soft curve */
         for (i = 0; i < n; i++) {                /* (8 voices: +6 dB over one, centred; then MASTER) */
             int32_t x[2], c;
