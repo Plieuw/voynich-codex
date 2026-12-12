@@ -146,6 +146,8 @@ static void model_strike(voice_t *v)
     v->modal_return = 0;                       /* a new strike must not inherit the previous note's delayed loop */
     v->bloom = 32767;
     v->ms[17] = 64;
+    if (v->model_id == OSC_SERGE_RUNG)
+        v->ms[0] = 0xACE1;                 /* nonzero 16-bit rungler seed */
 }
 
 /* ---------------------------------------------------------- per block --- */
@@ -342,6 +344,12 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         o->q[0] = 256 + k1 * 22;        /* waveshaper curvature */
         o->q[1] = k3 * 220;             /* phase-fold amount */
         o->q[2] = k4 * 258;             /* mirror blend */
+        break;
+    case OSC_SERGE_RUNG:
+        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u); /* independent rungler clock, 0.5..3.3x */
+        o->q[0] = k2 * 258;             /* binary ladder depth, Q15 */
+        o->q[1] = 256 + k3 * 20;        /* Serge sine-fold drive */
+        o->q[2] = 8192 + k4 * 128;      /* pulse width: 25..75 percent */
         break;
     default:
         break;
@@ -764,6 +772,32 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         int32_t mirrored = pf_sine(pr_tri((uint32_t)phase), o->q[0] + o->q[1] / 2);
         y = folded + ((mirrored - folded) * o->q[2] >> 15);
         v->pa += cinc;
+        v->pb += o->u[0];
+        break;
+    }
+    case OSC_SERGE_RUNG: {
+        uint32_t ph = v->pa, next = ph + cinc;
+        uint32_t lfsr = (uint32_t)v->ms[0] & 0xFFFFu;
+        int32_t rung, pulse, carrier, partner, folded;
+        /* Clock a 16-bit maximal-length rungler only on the rising master edge.
+           The second oscillator supplies the inserted bit; no random-number call,
+           division, table walk or additional per-voice memory is needed. */
+        if (!(ph & 0x80000000u) && (next & 0x80000000u)) {
+            uint32_t insert = v->pb >> 31;
+            uint32_t fb = ((lfsr >> 15) ^ (lfsr >> 13) ^ (lfsr >> 12) ^ (lfsr >> 10) ^ insert) & 1u;
+            lfsr = ((lfsr << 1) | fb) & 0xFFFFu;
+            if (!lfsr) lfsr = 0xACE1u;
+            v->ms[0] = (int32_t)lfsr;
+        }
+        rung = (int32_t)((lfsr & 0xFFFFu) - 32768);
+        pulse = pr_pulse(ph, cinc, (uint16_t)o->q[2]);  /* both edges receive PolyBLEP */
+        partner = sine_at(v->pb);
+        carrier = clamp(pulse + (rung * o->q[0] >> 15), -65534, 65534);
+        folded = pf_sine(carrier, o->q[1]);
+        /* The ladder bitstream cross-multiplies the independent clock. A single
+           Serge stage gives a wide range without stacking expensive folders. */
+        y = folded + ((pf_serge_cross(folded, partner, o->q[1]) - folded) * o->q[0] >> 15);
+        v->pa = next;
         v->pb += o->u[0];
         break;
     }
