@@ -526,10 +526,10 @@ static void ui_input(void)
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC; j++)   /* (the drawing shows them; the name a moment) */
         if ((d = ui_enc(EN_K1 + j)) != 0) {
             volatile uint8_t *kn = mod_knobs(ui_mod);
-            uint32_t was = kn[j] * 11u / 128u;
+            uint32_t was = kn[j] * 13u / 128u;
             kn[j] = (uint8_t)clamp(kn[j] + d * 2, 0, 127);
             if (ui_mod == MOD_FOLD && j == 0u)   /* (the fold's type: its name) */
-                ui_say(FOLD_NAME[kn[0] * 11u / 128u]);
+                ui_say(FOLD_NAME[kn[0] * 13u / 128u]);
             else
                 ui_say(knob_name(ui_mod, j));    /* the knob's name, a moment (no number: the drawing shows it) */
             (void)was;
