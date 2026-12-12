@@ -248,7 +248,7 @@ static void player_block(void)
     if (seq) {
         uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u;
         uint32_t form = (sys.seq[3] & 127u) >> 5, seq_pos = pos, k, bar, idx, hits, euclid;
-        if (combo) seq_pos = player_seq_position(pos, len, seq_steps > arp_steps ? seq_steps : arp_steps,
+        if (combo) seq_pos = player_seq_position(pos, len, seq_steps,
                                                  seq_steps > arp_steps ? seq_steps : arp_steps, form);
         k = seq_pos % len; bar = seq_pos / len; idx = k;
         if (form == 1u && (bar & 1u)) idx = len - 1u - k;
