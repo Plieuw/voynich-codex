@@ -2014,7 +2014,7 @@ int main(int argc, char **argv)
     c1_mode = 1;
 
     {   /* HOME's Voynich Matrix: block-rate LFO lanes reach different stages, including signed output modulation. */
-        uint8_t old_lfo[4], old_matrix[12];
+        uint8_t old_lfo[4], old_matrix[12], old_velocity = sys.last_vel;
         uint32_t old_phase[4], j;
         for (j = 0; j < 4u; j++) {
             old_lfo[j] = sys.lfo[j];
@@ -2051,6 +2051,7 @@ int main(int argc, char **argv)
         }
         for (j = 0; j < 12u; j++)
             sys.matrix[j] = old_matrix[j];
+        sys.last_vel = old_velocity;
         synth_settle();
     }
 
