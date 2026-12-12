@@ -2013,6 +2013,40 @@ int main(int argc, char **argv)
     sys.master_q12 = 4096;
     c1_mode = 1;
 
+    {   /* HOME's Voynich Matrix: block-rate LFO lanes reach different stages, including signed output modulation. */
+        uint8_t old_lfo[4], old_matrix[12];
+        uint32_t old_phase[4], j;
+        for (j = 0; j < 4u; j++) {
+            old_lfo[j] = sys.lfo[j];
+            old_phase[j] = lfo_ph[j];
+        }
+        for (j = 0; j < 12u; j++)
+            old_matrix[j] = sys.matrix[j];
+        sys.lfo[1] = 127u;
+        sys.lfo[2] = 0u;
+        sys.lfo[3] = 0u;
+        lfo_ph[0] = 0x40000000u;
+        for (j = 1; j < 4u; j++)
+            lfo_ph[j] = 0u;
+        sys.matrix[0] = 0; sys.matrix[1] = 0; sys.matrix[2] = 127;  /* LFO A -> OSC TIMBRE */
+        sys.matrix[3] = 0; sys.matrix[4] = 3; sys.matrix[5] = 127;  /* LFO A -> FOLD DRIVE */
+        sys.matrix[6] = 0; sys.matrix[7] = 6; sys.matrix[8] = 127;  /* LFO A -> FILTER K1 */
+        sys.matrix[9] = 0; sys.matrix[10] = 11; sys.matrix[11] = 127; /* LFO A -> FX MIX */
+        synth_settle();
+        check("VOYNICH MATRIX: one source modulates OSC, FOLD, FILTER and FX", blk.mod[0] > 55 &&
+              blk.mod[3] > 55 && blk.mod[6] > 55 && blk.mod[11] > 55);
+        sys.matrix[10] = 12; sys.matrix[11] = 0;                  /* same source, inverted OUTPUT LEVEL */
+        synth_settle();
+        check("VOYNICH MATRIX: negative modulation reaches OUTPUT", blk.mod[12] < -55);
+        for (j = 0; j < 4u; j++) {
+            sys.lfo[j] = old_lfo[j];
+            lfo_ph[j] = old_phase[j];
+        }
+        for (j = 0; j < 12u; j++)
+            sys.matrix[j] = old_matrix[j];
+        synth_settle();
+    }
+
     reset();
     fm1_in.notes = 1u << key_of_c4();
     run_ms(10);
