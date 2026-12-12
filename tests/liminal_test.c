@@ -2064,6 +2064,7 @@ int main(int argc, char **argv)
         sys.matrix[0] = 4; sys.matrix[1] = 12; sys.matrix[2] = 127; /* VELOCITY -> OUTPUT */
         synth_settle();
         check("VOYNICH MATRIX: velocity source tracks the latest note", blk.mod_src[4] > 30000);
+        printf("DBG velocity src=%ld depth=%u dst=%u mod=%d\\n", (long)blk.mod_src[4], sys.matrix[2], sys.matrix[1], blk.mod[12]);
         check("VOYNICH MATRIX: velocity is a live modulation source", blk.mod[12] > 55);
         sys.last_vel = 0u;
         synth_settle();
@@ -2072,13 +2073,16 @@ int main(int argc, char **argv)
         sys.player_arp_mod = -30000;
         sys.matrix[0] = 8; sys.matrix[1] = 12; sys.matrix[2] = 127; /* SEQ -> OUTPUT */
         synth_settle();
+        printf("DBG seq src=%ld depth=%u dst=%u mod=%d\\n", (long)blk.mod_src[8], sys.matrix[2], sys.matrix[1], blk.mod[12]);
         check("VOYNICH MATRIX: SEQ is an independent modulation source", blk.mod[12] > 55);
         sys.matrix[0] = 9; sys.matrix[2] = 0; /* inverted ARP -> OUTPUT */
         synth_settle();
+        printf("DBG arp src=%ld depth=%u dst=%u mod=%d\\n", (long)blk.mod_src[9], sys.matrix[2], sys.matrix[1], blk.mod[12]);
         check("VOYNICH MATRIX: ARP is an independent bipolar modulation source", blk.mod[12] > 55);
         sys.player_logic_mod = 30000;
         sys.matrix[0] = 10; sys.matrix[1] = 12; sys.matrix[2] = 127; /* LOGIC -> OUTPUT */
         synth_settle();
+        printf("DBG logic src=%ld depth=%u dst=%u mod=%d\\n", (long)blk.mod_src[10], sys.matrix[2], sys.matrix[1], blk.mod[12]);
         check("VOYNICH MATRIX: LOGIC output is independently routable", blk.mod_src[10] > 29000 && blk.mod[12] > 55);
         sys.matrix_logic[1] = 1u;
         check("VOYNICH MATRIX: input inversion mask is independently addressable", (sys.matrix_logic[1] & 15u) == 1u);
