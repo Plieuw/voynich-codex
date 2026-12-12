@@ -81,7 +81,7 @@ typedef struct {
 enum { OSC_HERBARIUM, OSC_ASTRA, OSC_ROSETTA, OSC_BALNEA,
        OSC_COMPLEX, OSC_PHYLLO, OSC_ROOTD, OSC_BLOOM, OSC_CHEBY, OSC_RCHAOS, OSC_DUAL, OSC_ORBFM, OSC_ZODIAC,
        OSC_VECTOR, OSC_HFOLD, OSC_XMOD, OSC_MODAL, OSC_FRACTAL, OSC_HYDRO, OSC_TUBE, OSC_MPULSE,
-        OSC_SERGE_TRIPLEX, OSC_SERGE_MIRROR, OSC_SERGE_RUNG, NOSC };
+        OSC_SERGE_TRIPLEX, OSC_SERGE_MIRROR, OSC_SERGE_RUNG, OSC_SERGE_TRIPLE, NOSC };
 
 /* every model owns its four knobs (v0.1.6: no vibrato, RHYTHM gate, SPACE pan or couplings any more); kn: their
  * names, shown while a knob turns */
@@ -119,6 +119,7 @@ static const character_t CHARACTERS[] = {
     {"SERGE TRIPLEX", 8, 75, {48, 76, 82, 64}, {{0}}, OSC_SERGE_TRIPLEX, {"RATIO", "COUPLING", "FOLD", "MATRIX"}},
     {"SERGE MIRROR", 12, 80, {64, 42, 72, 50}, {{0}}, OSC_SERGE_MIRROR, {"SHAPE", "PHASE", "FOLD", "MIRROR"}},
     {"SERGE RUNG", 8, 78, {52, 72, 80, 64}, {{0}}, OSC_SERGE_RUNG, {"CLOCK RATIO", "RUNG", "FOLD", "PULSE"}},
+    {"SERGE TRIPLE", 5, 92, {56, 88, 72, 82}, {{0}}, OSC_SERGE_TRIPLE, {"RATIO", "COUPLING", "FOLD", "DECAY"}},
 };
 #define CHAR_BOOT 0u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
