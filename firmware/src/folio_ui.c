@@ -1476,7 +1476,7 @@ static void folio_matrix(uint32_t t)
     static const int16_t ny[6] = {112, 82, 112, 82, 112, 82};
     static const char *const node[6] = {"OSC", "FOLD", "X-MOD", "FILTER", "FX", "OUT"};
     uint32_t i, lane;
-    cv_text(8, 6, &AF_S, "THE VOYNICH MATRIX", T_THEME);
+    cv_text(8, 6, &AF_S, matrix_view ? "THE VOYNICH LOGIC" : "THE VOYNICH MATRIX", T_THEME);
     cv_text_r(232, 6, &AF_S, "HOME", T_MID, T_BG);
     for (i = 0; i < 5u; i++) {
         fu_line(nx[i] << 4, ny[i] << 4, nx[i + 1u] << 4, ny[i + 1u] << 4, T_TINT);
@@ -1500,10 +1500,21 @@ static void folio_matrix(uint32_t t)
         fu_ellipse(dx << 4, dy << 4, (3 + (depth < 0 ? -depth : depth) / 12) << 4,
                    (3 + (depth < 0 ? -depth : depth) / 12) << 4, 8, lane == matrix_lane ? T_THEME : T_TINT);
     }
-    {
+    if (matrix_view) {
+        char profile[12], inputs[20] = "A  B  C  D";
+        uint32_t bit;
+        fmt_int(profile, sys.matrix_logic[0] % 46u);
+        for (bit = 0; bit < 4u; bit++)
+            if (sys.matrix_logic[1] & (1u << bit)) inputs[bit * 3u + 1u] = '!';
+        cv_text(8, 190, &AF_M, "LOGIC PROFILE", T_THEME);
+        cv_text_r(232, 190, &AF_M, profile, T_TEXT, T_BG);
+        cv_text(8, 208, &AF_M, inputs, T_TEXT);
+        cv_text_r(232, 208, &AF_S, (sys.matrix_logic[1] & 16u) ? "OUT INV" : "NORMAL", T_MID, T_BG);
+        cv_text(8, 230, &AF_S, "EDIT VIEW | SEL INPUT K1 PROFILE K2 INVERT K3 OUT", T_DIM);
+    } else {
         char label[32], value[32], amount[12], master[12];
         uint32_t base = (uint32_t)matrix_lane * 3u;
-        str_cpy(label, MATRIX_SRC_NAME[sys.matrix[base] % 10u], sizeof label);
+        str_cpy(label, MATRIX_SRC_NAME[sys.matrix[base] % 11u], sizeof label);
         str_cpy(value, MATRIX_DST_NAME[sys.matrix[base + 1u] % 13u], sizeof value);
         fmt_int(amount, (int32_t)sys.matrix[base + 2u] - 64);
         fmt_int(master, sys.lfo[1] & 127u);
@@ -1511,8 +1522,8 @@ static void folio_matrix(uint32_t t)
         cv_text(8, 208, &AF_M, value, T_TEXT);
         cv_text_r(232, 190, &AF_S, amount, T_MID, T_BG);
         cv_text_r(232, 208, &AF_S, master, T_MID, T_BG);
+        cv_text(8, 230, &AF_S, "EDIT VIEW | SELECT LANE K1 SRC K2 DST K3 AMT", T_DIM);
     }
-    cv_text(8, 230, &AF_S, "SELECT LANE | K1 SRC K2 DST K3 AMT K4 DEPTH", T_DIM);
     (void)t;
 }
 
