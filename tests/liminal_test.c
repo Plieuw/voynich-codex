@@ -1867,7 +1867,7 @@ static void dsp_primitive_tests(void)
             int32_t rb = pf_rectify(xb, 0u, &dc_rb);
             independent &= ya == ra && yb == rb;
             rect_bounded &= h >= -32767 && h <= 32767 && f >= -32767 && f <= 32767;
-            sum_full += f;
+            if (n >= 2048u) sum_full += f;   /* ignore the DC tracker settling interval */
             if (h > peak_rect) peak_rect = h;
         }
         check("FOLD RECTIFY: half and full rectification remain bounded", rect_bounded);
