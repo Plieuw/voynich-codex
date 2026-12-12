@@ -213,7 +213,9 @@ static const char *const FOLD_NAME[NFOLD] = {"FOLD OFF", "SINE FOLD", "LOCKHART 
 static inline int32_t pf_rectify(int32_t x, uint32_t full, int32_t *dc)
 {
     int32_t y = full ? (x < 0 ? -x : x) : (x > 0 ? x : 0);
-    *dc += (y - *dc) >> 8;
+    int32_t delta = y - *dc;
+    /* Symmetric rounding is important: an arithmetic shift alone biases every positive DC estimate upward. */
+    *dc += delta >= 0 ? (delta + 128) >> 8 : -(((-delta) + 128) >> 8);
     return clamp(y - *dc, -32767, 32767);
 }
 static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias, int32_t xb, int32_t fb,
