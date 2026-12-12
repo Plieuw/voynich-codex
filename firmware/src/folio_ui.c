@@ -903,8 +903,8 @@ static void mod_seq(uint32_t t)
  * way MODE goes; GATE the lit arc */
 static void mod_arp(uint32_t t)
 {
-    int32_t cx = 120 << 4, cy = 120 << 4, range = 1 + sys.arp[2] * 3 / 127, k, on = sys.arp[0] >= 16u;
-    int32_t mode = on ? (sys.arp[0] - 16) * 8 / 112 : -1;
+    int32_t cx = 120 << 4, cy = 120 << 4, range = 1 + sys.arp[2] * 3 / 127, k, on = sys.arp[0] != 0u;
+    int32_t mode = !on ? -1 : sys.arp[0] < 16u ? 5 + (sys.arp[0] - 1u) * 3 / 15u : (sys.arp[0] - 16u) * 5 / 112u;
     for (k = 0; k < range; k++)
         fu_ellipse(cx, cy, (44 + k * 22) << 4, (44 + k * 22) << 4, 48, k ? T_TINT : T_THEME);
     fu_ellipse(cx, cy, 110 << 4, 110 << 4, 64, T_THEME);
