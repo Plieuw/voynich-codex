@@ -209,11 +209,11 @@ static const char *const FOLD_NAME[NFOLD] = {"FOLD OFF", "SINE FOLD", "LOCKHART 
                                              "WAVE WRAP", "PHASE FOLD", "ASYMMETRIC FOLD", "SPECTRAL FOLD", "CROSS FOLD",
                                              "FEEDBACK FOLD", "HALF RECTIFY", "FULL RECTIFY"};
 /* Rectification is phase-locked because it operates on this voice's current oscillator sample.
- * A per-voice slow DC tracker recentres the unipolar result without a costly division or table. */
+ * A per-voice DC tracker recentres the unipolar result; 1/256 settles within a few low-note cycles. */
 static inline int32_t pf_rectify(int32_t x, uint32_t full, int32_t *dc)
 {
     int32_t y = full ? (x < 0 ? -x : x) : (x > 0 ? x : 0);
-    *dc += (y - *dc) >> 10;
+    *dc += (y - *dc) >> 8;
     return clamp(y - *dc, -32767, 32767);
 }
 static inline int32_t pf_fold(uint32_t type, int32_t x, int32_t g, int32_t bias, int32_t xb, int32_t fb,
