@@ -2014,7 +2014,7 @@ int main(int argc, char **argv)
     c1_mode = 1;
 
     {   /* HOME's Voynich Matrix: block-rate LFO lanes reach different stages, including signed output modulation. */
-        uint8_t old_lfo[4], old_matrix[12], old_velocity = sys.last_vel;
+        uint8_t old_lfo[4], old_matrix[12], old_velocity = sys.last_vel, old_note = sys.last_note;
         uint32_t old_phase[4], j;
         for (j = 0; j < 4u; j++) {
             old_lfo[j] = sys.lfo[j];
@@ -2038,6 +2038,7 @@ int main(int argc, char **argv)
         sys.matrix[10] = 12; sys.matrix[11] = 0;                  /* same source, inverted OUTPUT LEVEL */
         synth_settle();
         check("VOYNICH MATRIX: negative modulation reaches OUTPUT", blk.mod[12] < -55);
+        sys.last_note = 60u;
         sys.last_vel = 127u;
         sys.matrix[0] = 4; sys.matrix[1] = 12; sys.matrix[2] = 127; /* VELOCITY -> OUTPUT */
         synth_settle();
@@ -2052,6 +2053,7 @@ int main(int argc, char **argv)
         for (j = 0; j < 12u; j++)
             sys.matrix[j] = old_matrix[j];
         sys.last_vel = old_velocity;
+        sys.last_note = old_note;
         synth_settle();
     }
 
