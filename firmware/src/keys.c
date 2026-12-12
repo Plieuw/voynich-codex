@@ -232,6 +232,7 @@ static void player_block(void)
                     seq ? sys.seq[1] & 127u : sys.arp[1] & 127u;
     uint32_t steps = RHYTHM_STEPS[(rate & 127u) * 6u / 128u], pos, frac, gate;
     if (!pl_active()) {
+        sys.player_seq_mod = sys.player_arp_mod = 0;
         pl_off();
         pl_n = 0;
         pl_i = 0;
@@ -242,6 +243,30 @@ static void player_block(void)
     if (!combo) pl_logic_bar = 0xFFFFFFFFu;
     pos = beat_count * steps + (uint32_t)(((uint64_t)synth_beat * steps) >> 32);
     frac = synth_beat * steps;
+    /* Publish the phrase as two independent bipolar control signals. These are control-rate values,
+     * not extra note events: SEQ follows the active recipe step/accent, ARP follows its own clock phase. */
+    if (seq) {
+        uint32_t len = 1u + ((sys.seq[0] & 127u) - 8u) * 15u / 119u;
+        uint32_t form = (sys.seq[3] & 127u) >> 5, seq_pos = pos, k, bar, idx, hits, euclid;
+        if (combo) seq_pos = player_seq_position(pos, len, seq_steps > arp_steps ? seq_steps : arp_steps,
+                                                 seq_steps > arp_steps ? seq_steps : arp_steps, form);
+        k = seq_pos % len; bar = seq_pos / len; idx = k;
+        if (form == 1u && (bar & 1u)) idx = len - 1u - k;
+        else if (form == 2u) idx = (k * 5u) % len;
+        else if (form == 3u) idx = (k * 5u + bar) % len;
+        hits = 1u + (sys.seq[2] & 127u) * (len - 1u) / 127u;
+        euclid = form == 2u ? ((k * hits) % len < hits) : 1u;
+        sys.player_seq_mod = seq_int[idx] == -128 || !euclid ? -32767 :
+            (int16_t)clamp((int32_t)seq_int[idx] * 1536 + ((int32_t)seq_acc[idx] - 64) * 256,
+                           -32767, 32767);
+    } else sys.player_seq_mod = 0;
+    if (arp) {
+        uint32_t phase = pos % arp_steps;
+        uint32_t half = arp_steps / 2u;
+        sys.player_arp_mod = phase < half ?
+            (int16_t)(-32767 + (int32_t)(phase * 65534u / (half ? half : 1u))) :
+            (int16_t)(32767 - (int32_t)((phase - half) * 65534u / (arp_steps - half ? arp_steps - half : 1u)));
+    } else sys.player_arp_mod = 0;
     if (pos != pl_last) {
         int32_t note = -1, vel = pl_n ? pl_vel[pl_n - 1u] : 100;
         pl_last = pos;
