@@ -110,12 +110,16 @@ static uint32_t held(void) { uint32_t i, n = 0; for (i = 0; i < NVOICE; i++) n +
 static uint32_t key_of_c4(void) { return 60u - KEY_BASE_NOTE; }
 static void reset(void)
 {
+    uint32_t j;
     synth_kill();
     keys_init();
     fm1_in.notes = 0;
     mi_r = mi_w = 0;
     out_n = 0;
     sys.octave = 0;
+    sys.character = CHAR_BOOT;
+    for (j = 0; j < 4u; j++) sys.lvl[j] = CHARACTERS[CHAR_BOOT].lvl[j];
+    sys.last_note = 0xFFu;
     sys.midi_expr = 127u;                       /* each test starts at unity MIDI expression */
     run_ms(5);
 }
@@ -747,8 +751,8 @@ static void folio_tests(void)
         uint32_t seen = 0;
         for (ch = 0; ch < NCHAR; ch++)
             seen |= 1u << CHARACTERS[ch].osc;
-        check("VOYNICH CODEX: the four folios and the seventeen models, each once, HERBARIUM plays when nothing is saved",
-              folios == NOSC && NCHAR == 21u && seen == (1u << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
+        check("VOYNICH CODEX: the four folios and all twenty-three models, each once, HERBARIUM plays when nothing is saved",
+              folios == NOSC && NCHAR == 23u && seen == (1u << NOSC) - 1u && CHARACTERS[CHAR_BOOT].osc == OSC_HERBARIUM);
     }
     ok = 1;
     for (ch = 0; ch < NCHAR; ch++) {             /* every folio: a held C4 sounds, never at the rail */
@@ -1349,7 +1353,7 @@ static void osc_model_tests(void)
     }
     sys.bpm = bpm;
     reset();
-    check("19 models: every knob setting sounds", sounds);
+    check("23 models: every knob setting sounds", sounds);
     check("19 models: under 2 % of the samples at the rail, every setting", rails);
     check("19 models: low and high notes sound", notes);
     check("19 models: near the others' level at the folio's own setting", levels);
