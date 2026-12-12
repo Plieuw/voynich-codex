@@ -904,7 +904,7 @@ static void mod_seq(uint32_t t)
 static void mod_arp(uint32_t t)
 {
     int32_t cx = 120 << 4, cy = 120 << 4, range = 1 + sys.arp[2] * 3 / 127, k, on = sys.arp[0] != 0u;
-    int32_t mode = !on ? -1 : sys.arp[0] < 16u ? 5 + (sys.arp[0] - 1u) * 3 / 15u : (sys.arp[0] - 16u) * 5 / 112u;
+    int32_t mode = !on ? -1 : sys.arp[0] < 16u ? 5 + (sys.arp[0] - 1u) * 4 / 15u : (sys.arp[0] - 16u) * 5 / 112u;
     for (k = 0; k < range; k++)
         fu_ellipse(cx, cy, (44 + k * 22) << 4, (44 + k * 22) << 4, 48, k ? T_TINT : T_THEME);
     fu_ellipse(cx, cy, 110 << 4, 110 << 4, 64, T_THEME);
@@ -963,6 +963,16 @@ static void mod_arp(uint32_t t)
                 fu_line(x << 4, y << 4, nx << 4, ny << 4, T_DIM);
                 fu_dot(nx, ny, 1, T_ACCENT);
                 x = nx; y = ny;
+            }
+        } else if (mode == 8) {                    /* CIRCULUS QUINTARUM: the fifths, not chromatic neighbours */
+            static const uint8_t fifth[12] = {0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5};
+            for (j = 0; j < 12; j++) {
+                uint32_t a = (uint32_t)fifth[j] * (0xFFFFFFFFu / 12u) - 0x40000000u + 0xFFFFFFFFu / 24u;
+                uint32_t b = (uint32_t)fifth[(j + 1) % 12] * (0xFFFFFFFFu / 12u) - 0x40000000u + 0xFFFFFFFFu / 24u;
+                int32_t x0 = cx + fu_cos(a, 78 << 4), y0 = cy + fu_sin(a, 78 << 4);
+                int32_t x1 = cx + fu_cos(b, 78 << 4), y1 = cy + fu_sin(b, 78 << 4);
+                fu_line(x0, y0, x1, y1, T_ACCENT);
+                fu_dot(x0 >> 4, y0 >> 4, 2, T_THEME);
             }
         }
     }
