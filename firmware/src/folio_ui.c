@@ -858,21 +858,27 @@ static void mod_vca(uint32_t t)
 static void mod_seq(uint32_t t)
 {
     int32_t len = sys.seq[0] >= 8u ? 1 + (sys.seq[0] - 8) * 15 / 119 : 0, k, acc = sys.seq[2];
+    int32_t form = (sys.seq[3] & 127u) >> 5, evolve = (sys.seq[3] & 31u) * 4;
     uint32_t steps = RHYTHM_STEPS[(sys.seq[1] & 127u) * 6u / 128u];
     int32_t now = len ? (int32_t)((beat_count * steps + (uint32_t)(((uint64_t)synth_beat * steps) >> 32)) % (uint32_t)len) : -1;
     (void)t;
+    /* Four reading forms: straight recipe, mirrored return, interleaved star and golden spiral. */
     for (k = 0; k < 16; k++) {
-        int32_t col = k / 8, row = k % 8, x = 10 + col * 118, y = 22 + row * 27, on = k < len, j, iv = seq_int[k];
+        int32_t col = k / 8, row = k % 8, x = 10 + col * 118, y = 22 + row * 27, on = k < len, j, idx = k, iv;
+        if (form == 1 && ((beat_count / (uint32_t)(len ? len : 1)) & 1u)) idx = len - 1 - k;
+        else if (form == 2 && len) idx = k * 5 % len;
+        else if (form == 3 && len) idx = (k * 5 + beat_count / (uint32_t)len) % len;
+        iv = on ? seq_int[idx] : -128;
         int32_t s = on ? 4 : 3, w;
         uint16_t c = !on ? T_DIM : k == now ? T_ACCENT : iv == -128 ? T_MID : T_TEXT;
-        uint32_t h = fu_hash((uint32_t)k * 977u + (uint32_t)(iv + 200) * 31u);
+        uint32_t h = fu_hash((uint32_t)idx * 977u + (uint32_t)(iv + 200) * 31u + (uint32_t)form * 0x9E37u);
         fu_line((x - s) << 4, y << 4, (x + s) << 4, y << 4, c);   /* the star */
         fu_line(x << 4, (y - s) << 4, x << 4, (y + s) << 4, c);
         fu_line((x - s + 1) << 4, (y - s + 1) << 4, (x + s - 1) << 4, (y + s - 1) << 4, c);
         fu_line((x - s + 1) << 4, (y + s - 1) << 4, (x + s - 1) << 4, (y - s + 1) << 4, c);
-        if (on && iv != -128 && seq_acc[k] < acc) {   /* the red marks */
+        if (on && iv != -128 && seq_acc[idx] < acc) {   /* the red marks */
             fu_dot(x + 9, y - 6, 1, T_ACCENT);
-            if (seq_acc[k] < acc / 3)
+            if (seq_acc[idx] < acc / 3)
                 fu_dot(x + 13, y - 6, 1, T_ACCENT);
         }
         w = iv == -128 ? 20 : 30 + (iv < 0 ? -iv : iv) * 3;   /* the script: as long as the interval is wide */
@@ -898,7 +904,7 @@ static void mod_seq(uint32_t t)
 static void mod_arp(uint32_t t)
 {
     int32_t cx = 120 << 4, cy = 120 << 4, range = 1 + sys.arp[2] * 3 / 127, k, on = sys.arp[0] >= 16u;
-    int32_t mode = on ? (sys.arp[0] - 16) * 5 / 112 : -1;
+    int32_t mode = on ? (sys.arp[0] - 16) * 8 / 112 : -1;
     for (k = 0; k < range; k++)
         fu_ellipse(cx, cy, (44 + k * 22) << 4, (44 + k * 22) << 4, 48, k ? T_TINT : T_THEME);
     fu_ellipse(cx, cy, 110 << 4, 110 << 4, 64, T_THEME);
@@ -929,14 +935,35 @@ static void mod_arp(uint32_t t)
                     cx + fu_cos(a - arc / 2 + arc / 8 * (uint32_t)(j + 1), 110 << 4),
                     cy + fu_sin(a - arc / 2 + arc / 8 * (uint32_t)(j + 1), 110 << 4), T_ACCENT);
     }
-    if (on) {                                    /* the way it turns: arrows on the rim */
+    if (on) {                                    /* the way it turns: eight distinct readings of the zodiac */
         int32_t j;
         for (j = 0; j < 4; j++) {
             uint32_t a = (uint32_t)j * 0x40000000u + t * 400000u * (mode == 1 ? 0xFFFFFFFFu : 1u);
             int32_t dir = mode == 1 ? -1 : 1, ax = cx + fu_cos(a, 118 << 4), ay = cy + fu_sin(a, 118 << 4);
-            if (mode == 2 && (t / 1000u) & 1u)
-                dir = -dir;
-            fu_line(ax, ay, ax + fu_cos(a + (uint32_t)(dir * 0x08000000), 8 << 4) - fu_cos(a, 0), ay + fu_sin(a + (uint32_t)(dir * 0x08000000), 8 << 4), T_MID);
+            if (mode == 2 && (t / 1000u) & 1u) dir = -dir;
+            fu_line(ax, ay, ax + fu_cos(a + (uint32_t)(dir * 0x08000000), 8 << 4) - fu_cos(a, 0),
+                    ay + fu_sin(a + (uint32_t)(dir * 0x08000000), 8 << 4), T_MID);
+        }
+        if (mode == 5) {                           /* INWARD / OUTWARD: the two poles exchange */
+            for (j = 0; j < (int32_t)pl_n; j++) {
+                uint32_t a = (uint32_t)(pl_held[j] % 12u) * (0xFFFFFFFFu / 12u) - 0x40000000u;
+                fu_line(cx, cy, cx + fu_cos(a, (100 - j * 3) << 4), cy + fu_sin(a, (100 - j * 3) << 4), T_TINT);
+            }
+        } else if (mode == 6) {                    /* OCTAVE FAN: each pitch has its own vertical family */
+            for (j = 0; j < (int32_t)range; j++) {
+                int32_t x = 48 + j * 48;
+                fu_line(x << 4, 38 << 4, x << 4, 202 << 4, T_TINT);
+                fu_ellipse(x << 4, 120 << 4, (8 + j * 3) << 4, (22 + j * 5) << 4, 16, T_MID);
+            }
+        } else if (mode == 7) {                    /* DRIFT: a bounded wandering constellation */
+            int32_t x = 120, y = 120;
+            for (j = 0; j < 12; j++) {
+                uint32_t h = fu_hash((uint32_t)(pl_walk + j * 17u) * 0x9E3779B9u);
+                int32_t nx = 120 + (int32_t)(h % 81u) - 40, ny = 120 + (int32_t)((h >> 9) % 81u) - 40;
+                fu_line(x << 4, y << 4, nx << 4, ny << 4, T_DIM);
+                fu_dot(nx, ny, 1, T_ACCENT);
+                x = nx; y = ny;
+            }
         }
     }
 }
