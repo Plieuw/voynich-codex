@@ -803,7 +803,7 @@ static void synth_settle(void)
     lfo_settle();
     for (j = 0; j < 4u; j++)
         blk.mod_src[j] = blk.lfo_val[j];
-    blk.mod_src[4] = ((int32_t)(sys.last_vel & 127u) - 64) * 512;
+    blk.mod_src[4] = sys.last_note < 128u ? ((int32_t)(sys.last_vel & 127u) - 64) * 512 : 0;
     blk.mod_src[5] = ((int32_t)((sys.last_note < 128u) ? sys.last_note : 60u) - 60) * 512;
     blk.mod_src[6] = blk.beat0 < 0x80000000u ? (int32_t)(blk.beat0 >> 15) - 32767 :
                      32767 - (int32_t)((blk.beat0 - 0x80000000u) >> 15);
