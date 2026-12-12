@@ -32,7 +32,33 @@ When both players are enabled, they become one phrase engine rather than competi
 - The four logic inputs are A = sequencer hit, B = arpeggiator clock, C = accent, D = alternating phrase-bar phase. The chosen Boolean function decides whether that tick produces a note. The SEQ interval is applied to the ARP note when A is active.
 - In combined mode, ARP knob 4 changes from GATE to LOGIC and selects one of 46 profiles. The ARP traversal, rate and range remain independently adjustable; the SEQ controls remain available for steps, rate, accent and form/evolve.
 
-The 46 profiles are 23 non-constant four-input truth functions and their exact bitwise inversions. The base set includes A, B, C, D; AND, OR, XOR; asymmetric A/B gates; accent combinations; and cross-pair functions such as (A AND B) OR (C AND D), (A OR B) AND (C OR D), and parity combinations. Constant FALSE is excluded because it can only silence the player; constant TRUE is also excluded because it removes the phrase logic. Every inverse is kept because it changes the rhythmic result. At each phrase boundary the engine evaluates the states that actually occur in the current pattern. If a selected function would produce no hits, its inverse is selected automatically; therefore a valid held-note pattern cannot be silenced solely by choosing a logic profile. No held notes still means no generated notes, as expected.
+The 46 profiles are 23 non-constant four-input truth functions and their exact bitwise inversions. Inputs: A = SEQ hit, B = ARP clock, C = accent, D = alternating phrase-bar phase. The 23 base leaves, in selector order, are:
+
+1. A
+2. B
+3. C
+4. D
+5. A AND B
+6. A OR B
+7. A XOR B
+8. A AND NOT B
+9. NOT A AND B
+10. (A AND B) OR C
+11. (A OR B) AND C
+12. (A XOR B) OR C
+13. (A AND B) XOR C
+14. A AND (B OR C)
+15. A OR (B AND C)
+16. (A XOR B) AND C
+17. (A XOR B) XOR C
+18. (A AND B) OR (C AND D)
+19. (A OR B) AND (C OR D)
+20. (A XOR B) XOR (C XOR D)
+21. (A OR B OR C) AND D
+22. A AND B AND C
+23. A OR B OR C OR D
+
+Profiles 24–46 are the exact inversions of profiles 1–23 in the same order. Duplicate truth tables and complementary duplicates are excluded, so all 46 selections are distinct. Constant FALSE is excluded because it can only silence the player; constant TRUE is also excluded because it removes the phrase logic. Every inverse is kept because it changes the rhythmic result. At each phrase boundary the engine evaluates the states that actually occur in the current pattern. If a selected function would produce no hits, its inverse is selected automatically; therefore a valid held-note pattern cannot be silenced solely by choosing a logic profile. No held notes still means no generated notes, as expected.
 
 The logic truth tables are 46 × 16 bits of constant data; the engine uses scalar state only and no new audio buffers. The hybrid folio draws the four logic inputs around the circle-of-fifths orbit and encodes the profile as six binary manuscript marks; the inverse half receives a distinct centre ring.
 
