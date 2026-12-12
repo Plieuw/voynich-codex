@@ -1092,6 +1092,30 @@ static void folio_tests(void)
 }
 
 /* VOYNICH CODEX's modules: ADSR, VCA, LFO, ARP, SEQ */
+/* TUBE's 3 x 1024-sample waveguide memory is expensive to clear. It must
+   survive unrelated folio resets, but be silent before a TUBE voice is reused. */
+static void waveguide_reset_test(void)
+{
+    uint32_t k, i;
+    int preserved, cleared = 1;
+    reset();
+    voice[0].model_id = OSC_COMPLEX;
+    for (k = 0; k < 3u; k++)
+        for (i = 0; i < TUBE_LEN; i++)
+            tube_mem[0][k][i] = (int16_t)(1000 + k);
+    model_clear(&voice[0]);
+    preserved = tube_mem[0][0][0] == 1000 && tube_mem[0][1][TUBE_LEN - 1u] == 1001 &&
+                tube_mem[0][2][TUBE_LEN / 2u] == 1002;
+    voice[0].model_id = OSC_TUBE;
+    model_clear(&voice[0]);
+    for (k = 0; k < 3u; k++)
+        for (i = 0; i < TUBE_LEN; i++)
+            cleared &= tube_mem[0][k][i] == 0;
+    check("TUBE memory: unrelated models skip the 3K-sample clear", preserved);
+    check("TUBE memory: its own model still clears every waveguide before reuse", cleared);
+    reset();
+}
+
 static void module_tests(void)
 {
     uint8_t keep[20], bpm = sys.bpm;
@@ -2036,6 +2060,7 @@ int main(int argc, char **argv)
     keyboard_tests();
     folio_tests();
     module_tests();
+    waveguide_reset_test();
     fx_tests();
     osc_model_tests();
     xmod_network_test();
