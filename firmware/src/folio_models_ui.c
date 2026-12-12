@@ -744,42 +744,85 @@ static void mo_complex(uint32_t t)
     fu_voice_dots(120 << 4, 104 << 4, 20 << 4, t);
 }
 
-/* the FOLD module (EDIT): the fold's curve as a vine across a frame; the wave going in below, the folded one above.
- * TYPE the curve, DRIVE how often it turns back, BIAS shifts it, MIX between the straight line and the curve */
+/* SERGE CODEX / FOLD: four linked folios, selected with SELECT while FOLD is open.
+ * TRANSFER shows the nonlinear curve; ORBIT shows this note's phase-locked waveform;
+ * RECTIFY compares the two rectifier laws; PATCH shows the modular signal path. */
+static uint8_t fold_view;
+static const char *const FOLD_VIEW_NAME[4] = {"FOLD TRANSFER", "FOLD ORBIT", "RECTIFIER", "FOLD PATCH"};
+static void folio_fold_view_step(int32_t d)
+{
+    fold_view = (uint8_t)(((int32_t)fold_view + d + 16) & 3);
+}
 static void mod_fold(uint32_t t)
 {
-    uint32_t type = (sys.fold[0] & 127u) * 11u / 128u, i;
-    int32_t g = 256 + (int32_t)(sys.fold[1] & 127u) * 28, bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
-    int32_t mix = (int32_t)(sys.fold[3] & 127u) * 258, ppx = 0, ppy = 0, x0 = 0, qx = 0, qy = 0;
+    uint32_t type = (sys.fold[0] & 127u) * NFOLD / 128u, i;
+    int32_t g = 256 + (int32_t)(sys.fold[1] & 127u) * 28;
+    int32_t bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
+    int32_t mix = (int32_t)(sys.fold[3] & 127u) * 258;
+    int32_t x0 = 0, dc = 0;
     fu_ellipse(120 << 4, 120 << 4, 110 << 4, 110 << 4, 64, T_TINT);
-    fu_line(30 << 4, 120 << 4, 210 << 4, 120 << 4, T_DIM);
-    fu_line(120 << 4, 30 << 4, 120 << 4, 210 << 4, T_DIM);
-    for (i = 0; i <= 64u; i++) {                 /* the curve: in (across) to out (up) */
-        int32_t x = -32767 + (int32_t)i * 1023 + (int32_t)(sys.fold[3] >> 7), y;   /* (the volatile read keeps the
-                                * compiler from folding x = -32767 into a constant in the ROM's range: build.py) */
-        y = type ? pf_fold(type, x, g, bias, fu_sin(t * 500000u, 20000), 0, &x0) : x;
-        y = x + (int32_t)((int64_t)(clamp(y, -32767, 32767) - x) * mix >> 15);
-        {
-            int32_t px = (120 << 4) + x * (85 << 4) / 32767, py = (120 << 4) - y * (85 << 4) / 32767;
-            if (i)
-                fu_line(ppx, ppy, px, py, type ? T_ACCENT : T_MID);
-            if (i && i % 8u == 0u && type)       /* (leaves on the vine where it turns) */
-                fu_leaf(px, py, (uint32_t)i * 0x26000000u, 10 << 4, 9000, T_THEME);
-            ppx = px;
-            ppy = py;
+    if (fold_view == 0u) {                       /* TRANSFER: input against output */
+        int32_t px0 = 0, py0 = 0;
+        fu_line(30 << 4, 120 << 4, 210 << 4, 120 << 4, T_DIM);
+        fu_line(120 << 4, 30 << 4, 120 << 4, 210 << 4, T_DIM);
+        for (i = 0; i <= 64u; i++) {
+            int32_t x = -32767 + (int32_t)i * 1023 + (int32_t)(sys.fold[3] >> 7), y;
+            y = type ? pf_fold(type, x, g, bias, 0, 0, &x0, &dc) : x;
+            y = x + (int32_t)((int64_t)(clamp(y, -32767, 32767) - x) * mix >> 15);
+            {
+                int32_t px = (120 << 4) + x * (85 << 4) / 32767;
+                int32_t py = (120 << 4) - y * (85 << 4) / 32767;
+                if (i) fu_line(px0, py0, px, py, type ? T_ACCENT : T_MID);
+                if (i && i % 8u == 0u && type)
+                    fu_leaf(px, py, (uint32_t)i * 0x26000000u, 9 << 4, 9000, T_THEME);
+                px0 = px; py0 = py;
+            }
+        }
+    } else if (fold_view == 1u) {                /* ORBIT: oscillator phase, raw and folded */
+        int32_t ix = 0, iy = 0, ox = 0, oy = 0;
+        for (i = 0; i <= 64u; i++) {
+            uint32_t ph = i * 0x04000000u;
+            int32_t x = sine_at(ph), y = type ? pf_fold(type, x, g, bias, 0, 0, &x0, &dc) : x;
+            int32_t px = (32 + (int32_t)i * 176 / 64) << 4;
+            int32_t py = (92 << 4) - (x * (38 << 4) >> 15);
+            int32_t qy = (178 << 4) - ((x + (int32_t)((int64_t)(y - x) * mix >> 15)) * (38 << 4) >> 15);
+            if (i) { fu_line(ix, iy, px, py, T_MID); fu_line(ox, oy, px, qy, T_ACCENT); }
+            ix = px; iy = py; ox = px; oy = qy;
+        }
+        fu_ellipse(120 << 4, 92 << 4, 90 << 4, 42 << 4, 48, T_DIM);
+        fu_ellipse(120 << 4, 178 << 4, 90 << 4, 42 << 4, 48, T_DIM);
+    } else if (fold_view == 2u) {                /* RECTIFIER: half-wave and full-wave in separate streams */
+        int32_t half_dc = 0, full_dc = 0, hx = 0, hy = 0, fx = 0, fy = 0;
+        for (i = 0; i <= 64u; i++) {
+            int32_t x = sine_at(i * 0x04000000u);
+            int32_t h = pf_rectify(x, 0u, &half_dc), f = pf_rectify(x, 1u, &full_dc);
+            int32_t px = (32 + (int32_t)i * 176 / 64) << 4;
+            int32_t py = (82 << 4) - (h * (34 << 4) >> 15);
+            int32_t qy = (174 << 4) - (f * (34 << 4) >> 15);
+            if (i) { fu_line(hx, hy, px, py, T_ACCENT); fu_line(fx, fy, px, qy, T_THEME); }
+            hx = px; hy = py; fx = px; fy = qy;
+        }
+        fu_ellipse(120 << 4, 82 << 4, 90 << 4, 38 << 4, 48, T_DIM);
+        fu_ellipse(120 << 4, 174 << 4, 90 << 4, 38 << 4, 48, T_DIM);
+    } else {                                    /* PATCH: modular signal route, not a generic menu */
+        static const int16_t px[5] = {28, 73, 120, 167, 212};
+        static const int16_t py[5] = {120, 66, 120, 66, 120};
+        uint32_t k;
+        for (k = 0; k < 4u; k++) {
+            fu_line(px[k] << 4, py[k] << 4, px[k + 1u] << 4, py[k + 1u] << 4, T_ACCENT);
+            fu_ellipse(px[k] << 4, py[k] << 4, 18 << 4, 18 << 4, 32, k == 1u ? T_THEME : T_TINT);
+        }
+        fu_ellipse(px[4] << 4, py[4] << 4, 18 << 4, 18 << 4, 32, T_THEME);
+        for (k = 0; k < 8u; k++) {
+            uint32_t a = t * 170000u + k * 0x20000000u;
+            int32_t x = 120 + fu_cos(a, 82), y = 120 + fu_sin(a, 82) / 2;
+            fu_line(120 << 4, 120 << 4, x << 4, y << 4, k & 1u ? T_DIM : T_MID);
+            fu_dot(x, y, 2, T_ACCENT);
         }
     }
-    for (i = 0; i <= 48u; i++) {                 /* a wave in, below; folded, above */
-        uint32_t ph = i * 0x05555555u + t * 300000u;
-        int32_t x = sine_at(ph), y = type ? pf_fold(type, x, g, bias, 0, 0, &x0) : x;
-        int32_t px = (40 + (int32_t)i * 160 / 48) << 4, py = (214 << 4) - (x * (8 << 4) >> 15);
-        y = x + (int32_t)((int64_t)(clamp(y, -32767, 32767) - x) * mix >> 15);
-        if (i)
-            fu_line(qx, qy, px, py, T_MID);
-        fu_line(px, (26 << 4) - (y * (8 << 4) >> 15), px + (3 << 4), (26 << 4) - (y * (8 << 4) >> 15), T_THEME);
-        qx = px;
-        qy = py;
-    }
+    /* A small moving seed marks the selected folio without covering its drawing. */
+    fu_dot(120 + fu_cos(t * 190000u + fold_view * 0x40000000u, 96) / 16,
+           120 + fu_sin(t * 190000u + fold_view * 0x40000000u, 96) / 32, 3, T_ACCENT);
 }
 
 /* ================================================================ the FILTER (SCL) ===
