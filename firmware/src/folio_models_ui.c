@@ -748,7 +748,7 @@ static void mo_complex(uint32_t t)
  * TRANSFER shows the nonlinear curve; ORBIT shows this note's phase-locked waveform;
  * RECTIFY compares the two rectifier laws; PATCH shows the modular signal path. */
 static uint8_t fold_view;
-static const char *const FOLD_VIEW_NAME[4] = {"FOLD TRANSFER", "FOLD ORBIT", "RECTIFIER", "FOLD PATCH"};
+static const char *const FOLD_VIEW_NAME[4] = {"TRANSFER CURVE", "PHASE ORBIT", "RECTIFIER PAIR", "PATCH BAY"};
 static void folio_fold_view_step(int32_t d)
 {
     fold_view = (uint8_t)(((int32_t)fold_view + d + 16) & 3);
@@ -805,14 +805,30 @@ static void mod_fold(uint32_t t)
         fu_ellipse(120 << 4, 82 << 4, 90 << 4, 38 << 4, 48, T_DIM);
         fu_ellipse(120 << 4, 174 << 4, 90 << 4, 38 << 4, 48, T_DIM);
     } else {                                    /* PATCH: modular signal route, not a generic menu */
-        static const int16_t px[5] = {28, 73, 120, 167, 212};
-        static const int16_t py[5] = {120, 66, 120, 66, 120};
+        static const int16_t px[5] = {24, 68, 116, 164, 216};
+        static const int16_t py[5] = {112, 70, 112, 70, 112};
+        static const char *const node[5] = {"OSC", "FOLD", "X-MOD", "FILTER", "FX"};
         uint32_t k;
+        /* The horizontal spine is fixed: every folio uses the same patch grammar. */
         for (k = 0; k < 4u; k++) {
             fu_line(px[k] << 4, py[k] << 4, px[k + 1u] << 4, py[k + 1u] << 4, T_ACCENT);
-            fu_ellipse(px[k] << 4, py[k] << 4, 18 << 4, 18 << 4, 32, k == 1u ? T_THEME : T_TINT);
+            fu_ellipse(px[k] << 4, py[k] << 4, 21 << 4, 21 << 4, 32, k == 1u ? T_THEME : T_TINT);
+            cv_text(px[k] - text_w(&AF_S, node[k]) / 2, py[k] + 25, &AF_S, node[k], T_MID);
         }
-        fu_ellipse(px[4] << 4, py[4] << 4, 18 << 4, 18 << 4, 32, T_THEME);
+        fu_ellipse(px[4] << 4, py[4] << 4, 21 << 4, 21 << 4, 32, T_THEME);
+        cv_text(px[4] - text_w(&AF_S, node[4]) / 2, py[4] + 25, &AF_S, node[4], T_MID);
+        /* Real feedback relationships, drawn as return paths rather than extra menu items:
+           fold's own sample memory, X-MOD's previous-block voice ring, and filter A/B feedback. */
+        fu_line(68 << 4, 70 << 4, 68 << 4, 34 << 4, T_TINT);
+        fu_line(68 << 4, 34 << 4, 116 << 4, 34 << 4, T_TINT);
+        fu_line(116 << 4, 34 << 4, 116 << 4, 90 << 4, T_TINT);
+        fu_line(164 << 4, 70 << 4, 164 << 4, 24 << 4, T_ACCENT);
+        fu_line(164 << 4, 24 << 4, 116 << 4, 24 << 4, T_ACCENT);
+        fu_line(116 << 4, 24 << 4, 116 << 4, 90 << 4, T_ACCENT);
+        fu_line(164 << 4, 112 << 4, 164 << 4, 184 << 4, T_DIM);
+        fu_line(164 << 4, 184 << 4, 116 << 4, 184 << 4, T_DIM);
+        fu_line(116 << 4, 184 << 4, 116 << 4, 134 << 4, T_DIM);
+        cv_text(16, 202, &AF_S, "LOCAL / PEER / RETURN", T_TEXT);
         for (k = 0; k < 8u; k++) {
             uint32_t a = t * 170000u + k * 0x20000000u;
             int32_t x = 120 + fu_cos(a, 82), y = 120 + fu_sin(a, 82) / 2;
@@ -820,6 +836,9 @@ static void mod_fold(uint32_t t)
             fu_dot(x, y, 2, T_ACCENT);
         }
     }
+    /* Stable folio header: the page changes, but its place in the Codex never does. */
+    cv_text(ink_in(&AF_S, FOLD_VIEW_NAME[fold_view], 240) / 2, 8, &AF_S, FOLD_VIEW_NAME[fold_view], T_TEXT);
+    cv_text(8, 226, &AF_S, "SELECT: NEXT FOLIO", T_DIM);
     /* A small moving seed marks the selected folio without covering its drawing. */
     fu_dot(120 + fu_cos(t * 190000u + fold_view * 0x40000000u, 96) / 16,
            120 + fu_sin(t * 190000u + fold_view * 0x40000000u, 96) / 32, 3, T_ACCENT);
