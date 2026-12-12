@@ -1265,9 +1265,11 @@ static void module_tests(void)
     {
         uint32_t p, all = 1, inverse = 1, audible = 1;
         for (p = 0; p < 23u; p++) {
+            uint32_t q;
             all &= PLAYER_LOGIC[p] != 0u && PLAYER_LOGIC[p] != 0xFFFFu;
             inverse &= PLAYER_LOGIC[p + 23u] == (uint16_t)~PLAYER_LOGIC[p];
             inverse &= PLAYER_LOGIC[p] != PLAYER_LOGIC[p + 23u];
+            for (q = 0; q < p; q++) all &= PLAYER_LOGIC[p] != PLAYER_LOGIC[q];
         }
         for (p = 0; p < 46u; p++) {
             uint32_t m = player_logic_mask_for(p, 0xFFFFu);
