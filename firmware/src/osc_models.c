@@ -807,7 +807,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             sum += t[k];
         }
         for (k = 0; k < 3u; k++) {
-            uint32_t next = (k + 1u) % 3u, far = (k + 2u) % 3u;
+            uint32_t next = k == 2u ? 0u : k + 1u, far = k == 0u ? 2u : k - 1u;
             int32_t cross = (shaped[next] * t[far]) >> 15;
             int32_t in = exc + (t[k] * o->q[2] >> 15) + (cross * o->q[0] >> 15);
             m[k][v->tw[k]] = (int16_t)clamp(in, -32767, 32767);
@@ -815,7 +815,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         }
         /* Reciprocal multiply replaces /3; the three delay lengths form a
            harmonic / ratio / golden-ratio chord that folds back on itself. */
-        y = clamp(((sum * 10923) >> 15) + (pulse >> 1), -32767, 32767);
+        y = clamp(((sum * 10923) >> 15) + (pulse >> 3), -32767, 32767);
         v->pa += cinc;
         break;
     }
