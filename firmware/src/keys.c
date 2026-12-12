@@ -191,10 +191,23 @@ static uint32_t player_logic_state(uint32_t p, uint32_t len, uint32_t seq_steps,
     else if (form == 2u) idx = (k * 5u) % len;
     else if (form == 3u) idx = (k * 5u + bar) % len;
     if (idx_out) *idx_out = idx;
-    return ((seq_tick && euclid && seq_int[idx] != -128 ? 1u : 0u) |
-            (arp_tick ? 2u : 0u) |
-            (seq_acc[idx] < (sys.seq[2] & 127u) ? 4u : 0u) |
-            ((bar & 1u) ? 8u : 0u)) ^ (sys.matrix_logic[1] & 15u);
+    {
+        uint32_t raw[8], out = 0, bit;
+        raw[0] = seq_tick && euclid && seq_int[idx] != -128;
+        raw[1] = arp_tick;
+        raw[2] = seq_acc[idx] < (sys.seq[2] & 127u);
+        raw[3] = bar & 1u;
+        raw[4] = seq_acc[idx] >= 64u;
+        raw[5] = ((p % arp_steps) * 2u) >= arp_steps;
+        raw[6] = euclid;
+        raw[7] = (k & 1u) == 0u;
+        for (bit = 0; bit < 4u; bit++) {
+            uint32_t v = raw[sys.matrix_logic[2u + bit] & 7u];
+            if (sys.matrix_logic[1] & (1u << bit)) v ^= 1u;
+            out |= v << bit;
+        }
+        return out;
+    }
 }
 static uint32_t player_logic_period(uint32_t len, uint32_t seq_steps, uint32_t arp_steps)
 {
