@@ -1503,7 +1503,7 @@ static void folio_matrix(uint32_t t)
     {
         char label[32], value[32], amount[12], master[12];
         uint32_t base = (uint32_t)matrix_lane * 3u;
-        str_cpy(label, MATRIX_SRC_NAME[sys.matrix[base] & 3u], sizeof label);
+        str_cpy(label, MATRIX_SRC_NAME[sys.matrix[base] & 7u], sizeof label);
         str_cpy(value, MATRIX_DST_NAME[sys.matrix[base + 1u] % 13u], sizeof value);
         fmt_int(amount, (int32_t)sys.matrix[base + 2u] - 64);
         fmt_int(master, sys.lfo[1] & 127u);
