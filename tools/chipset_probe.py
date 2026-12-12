@@ -142,6 +142,9 @@ def main():
         m = re.search(r"R_PI32V2_\w*JUMP\w*\s+(\S+)", ln)
         if m and cur:
             callees[cur][m.group(1)] += 1
+    rsample = [l for l in rel.splitlines() if "R_" in l][:12]
+    at = next((k for k, l in enumerate(rel.splitlines()) if l.strip() == "voice_render:"), 0)
+    rep.append("relocation sample:\n```\n" + "\n".join(rsample + ["..."] + rel.splitlines()[at:at + 30]) + "\n```")
     for f in ("voice_render", "model_sample", "filter_a", "pf_fold", "c1_voices", "synth_render"):
         rep.append(f"calls from {f}: " + ", ".join(f"{k} x{v}" for k, v in callees[f].most_common()))
     callers = collections.Counter()
