@@ -815,7 +815,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         }
         /* Reciprocal multiply replaces /3; the three delay lengths form a
            harmonic / ratio / golden-ratio chord that folds back on itself. */
-        y = clamp((sum * 10923) >> 15, -32767, 32767);
+        y = clamp(((sum * 10923) >> 15) + (pulse >> 1), -32767, 32767);
         v->pa += cinc;
         break;
     }
