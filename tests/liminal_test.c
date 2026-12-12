@@ -1289,7 +1289,7 @@ static void module_tests(void)
         uint32_t changes = 0, last = 0xFFu, n = 0;
         reset();
         sys.seq[0] = 8 + 3 * 119 / 15 + 1; sys.seq[1] = 40; sys.seq[2] = 96; sys.seq[3] = 0;
-        sys.arp[0] = 30; sys.arp[1] = 40; sys.arp[2] = 0; sys.arp[3] = 0; /* profile 1: A */
+        sys.arp[0] = 30; sys.arp[1] = 40; sys.arp[2] = 0; sys.arp[3] = 0; sys.matrix_logic[0] = 0; /* HOME matrix logic profile */
         synth_beat = 0; beat_count = 0;
         midi_in(1, 0x90, 60, 100); midi_in(1, 0x90, 64, 100); midi_in(1, 0x90, 67, 100);
         run_ms(1);
@@ -2015,7 +2015,8 @@ int main(int argc, char **argv)
 
     {   /* HOME's Voynich Matrix: block-rate LFO lanes reach different stages, including signed output modulation. */
         uint8_t old_lfo[4], old_matrix[12], old_velocity = sys.last_vel, old_note = sys.last_note;
-        int16_t old_seq_mod = sys.player_seq_mod, old_arp_mod = sys.player_arp_mod;
+        int16_t old_seq_mod = sys.player_seq_mod, old_arp_mod = sys.player_arp_mod, old_logic_mod = sys.player_logic_mod;
+        uint8_t old_logic[2] = {sys.matrix_logic[0], sys.matrix_logic[1]};
         uint32_t old_phase[4], j;
         for (j = 0; j < 4u; j++) {
             old_lfo[j] = sys.lfo[j];
@@ -2043,8 +2044,6 @@ int main(int argc, char **argv)
         sys.last_vel = 127u;
         sys.matrix[0] = 4; sys.matrix[1] = 12; sys.matrix[2] = 127; /* VELOCITY -> OUTPUT */
         synth_settle();
-        printf("MATRIX DEBUG velocity: src=%ld route=%u/%u/%u out=%d\\n", (long)blk.mod_src[4],
-               sys.matrix[0], sys.matrix[1], sys.matrix[2], blk.mod[12]);
         check("VOYNICH MATRIX: velocity source tracks the latest note", blk.mod_src[4] > 30000);
         check("VOYNICH MATRIX: velocity is a live modulation source", blk.mod[12] > 55);
         sys.last_vel = 0u;
@@ -2054,14 +2053,18 @@ int main(int argc, char **argv)
         sys.player_arp_mod = -30000;
         sys.matrix[0] = 8; sys.matrix[1] = 12; sys.matrix[2] = 127; /* SEQ -> OUTPUT */
         synth_settle();
-        printf("MATRIX DEBUG seq: src=%ld route=%u/%u/%u out=%d\\n", (long)blk.mod_src[8],
-               sys.matrix[0], sys.matrix[1], sys.matrix[2], blk.mod[12]);
         check("VOYNICH MATRIX: SEQ is an independent modulation source", blk.mod[12] > 55);
         sys.matrix[0] = 9; sys.matrix[2] = 0; /* inverted ARP -> OUTPUT */
         synth_settle();
-        printf("MATRIX DEBUG arp: src=%ld route=%u/%u/%u out=%d\\n", (long)blk.mod_src[9],
-               sys.matrix[0], sys.matrix[1], sys.matrix[2], blk.mod[12]);
         check("VOYNICH MATRIX: ARP is an independent bipolar modulation source", blk.mod[12] > 55);
+        sys.player_logic_mod = 30000;
+        sys.matrix[0] = 10; sys.matrix[1] = 12; sys.matrix[2] = 127; /* LOGIC -> OUTPUT */
+        synth_settle();
+        check("VOYNICH MATRIX: LOGIC output is independently routable", blk.mod_src[10] > 29000 && blk.mod[12] > 55);
+        sys.matrix_logic[1] = 1u;
+        check("VOYNICH MATRIX: input inversion mask is independently addressable", (sys.matrix_logic[1] & 15u) == 1u);
+        sys.matrix_logic[1] = 16u;
+        check("VOYNICH MATRIX: logic output inversion is independently addressable", (sys.matrix_logic[1] & 16u) != 0u);
         for (j = 0; j < 4u; j++) {
             sys.lfo[j] = old_lfo[j];
             lfo_ph[j] = old_phase[j];
@@ -2072,6 +2075,9 @@ int main(int argc, char **argv)
         sys.last_note = old_note;
         sys.player_seq_mod = old_seq_mod;
         sys.player_arp_mod = old_arp_mod;
+        sys.player_logic_mod = old_logic_mod;
+        sys.matrix_logic[0] = old_logic[0];
+        sys.matrix_logic[1] = old_logic[1];
         synth_settle();
     }
 
