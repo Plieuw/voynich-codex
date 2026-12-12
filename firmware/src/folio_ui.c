@@ -991,10 +991,11 @@ static void mod_arp(uint32_t t)
         }
         fu_ellipse(cx, cy, (profile >= 23u ? 21 : 16) << 4, (profile >= 23u ? 21 : 16) << 4,
                    24, profile >= 23u ? T_ACCENT : T_THEME);
-        for (j = 0; j < 6u; j++) {
-            int32_t x = 96 + (int32_t)j * 9;
-            fu_line(x << 4, 112 << 4, x << 4, (112 + (profile % 7u) * 2u) << 4,
-                    j < profile % 7u ? T_ACCENT : T_MID);
+        for (j = 0; j < 6u; j++) {               /* six binary marks: the 46 logic leaves */
+            int32_t x = 83 + (int32_t)j * 15;
+            fu_line(x << 4, 184 << 4, (x + 9) << 4, 184 << 4, T_DIM);
+            fu_dot(x + 4, 184, (profile & (1u << j)) ? 3 : 1,
+                   (profile & (1u << j)) ? T_ACCENT : T_MID);
         }
     }
 }
