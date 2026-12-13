@@ -2609,8 +2609,12 @@ static void draw_folio(const char *say)
                     fu_text_block(L->blk[b], L, seed ^ (b * 0x51ED27u), fm1_ms, b == 0u ? fu_module_rubric() : 0);
         }
         cv_oy = 0;
-        if (half && say)                         /* (a short word now and then: the folio's name, SAVED ...) */
-            cv_text(ink_in(&AF_S, say, 240), 100, &AF_S, say, T_TEXT);
+        if (half && say) {                       /* a brief rubric in the lower margin: SAVED, preset name, etc. */
+            fu_line(10 << 4, 94 << 4, 230 << 4, 94 << 4, T_TINT);
+            fu_glyph(8, 102, 2u, T_THEME);
+            fu_glyph(222, 102, 7u, T_THEME);
+            cv_text(ink_in(&AF_S, say, 212), 100, &AF_S, say, T_TEXT);
+        }
         for (i = 0; i < CV_NBAND; i++)           /* (each strip keeps its own band hashes: only what changed goes out) */
             cv_hash[i] = fu_hash_kept[half][i];
         cv_key = fu_key_kept[half];
