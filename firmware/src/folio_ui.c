@@ -2389,25 +2389,32 @@ static void fu_interlinear_language(uint32_t t, uint32_t half)
 static void fu_input_ink(uint32_t t)
 {
     uint32_t osc = (uint32_t)CHARACTERS[sys.character % NCHAR].osc;
+    volatile uint8_t *knobs = mod_knobs(ui_mod);
     int32_t p = folio_hand_pos, x, y, k;
-    if (ui_mod == MOD_OSC && ui_active_knob < 4u && fm1_ms - ui_knob_flash_ms < 2200u) {
-        uint32_t a = (uint32_t)ui_active_knob * 0x40000000u - 0x40000000u;
-        if (osc == OSC_HERBARIUM) {
-            static const int16_t hx[4] = {120, 84, 120, 156}, hy[4] = {198, 112, 34, 112};
-            x = hx[ui_active_knob]; y = hy[ui_active_knob];
-        } else if (osc == OSC_ASTRA) {
-            x = 120 + (fu_cos(a, 86 << 4) >> 4);
-            y = 120 + (fu_sin(a, 86 << 4) >> 4);
-        } else if (osc == OSC_ROSETTA) {
-            x = 24 + (int32_t)ui_active_knob * 64;
-            y = 120 + (int32_t)(ui_active_knob & 1u ? 1 : -1) * 28;
-        } else {
-            static const int16_t bx[4] = {60, 120, 180, 120}, by[4] = {80, 80, 80, 176};
-            x = bx[ui_active_knob]; y = by[ui_active_knob];
+    if (ui_mod == MOD_OSC) {
+        static const int16_t hx[4] = {120, 84, 120, 156}, hy[4] = {198, 112, 34, 112};
+        static const int16_t bx[4] = {60, 120, 180, 120}, by[4] = {80, 80, 80, 176};
+        uint32_t i;
+        /* Four persistent ink anchors: every physical encoder has its own place and live value. */
+        for (i = 0; i < 4u; i++) {
+            int32_t v = knobs[i] & 127u;
+            uint16_t ink = (i == ui_active_knob && fm1_ms - ui_knob_flash_ms < 2200u) ? T_ACCENT : T_TINT;
+            if (osc == OSC_HERBARIUM) {
+                x = hx[i]; y = hy[i] - (v - 64) / 8;
+            } else if (osc == OSC_ASTRA) {
+                uint32_t a = i * 0x40000000u + 0x20000000u;
+                int32_t r = 48 + v / 3;
+                x = 120 + (fu_cos(a, r << 4) >> 4);
+                y = 120 + (fu_sin(a, r << 4) >> 4);
+            } else if (osc == OSC_ROSETTA) {
+                x = 24 + (int32_t)i * 64;
+                y = 120 + ((i & 1u) ? 1 : -1) * (18 + v / 5);
+            } else {
+                x = bx[i]; y = by[i] + (v - 64) / 6;
+            }
+            fu_ellipse(x << 4, y << 4, (3 + v / 32) << 4, 3 << 4, 12, ink);
+            fu_dot(x, y, 1 + v / 64, T_TEXT);
         }
-        /* A paired nib-mark, like a marginal reference to the part just touched. */
-        fu_ellipse(x << 4, y << 4, 6 << 4, 4 << 4, 12, T_THEME);
-        fu_dot(x, y, 2, T_ACCENT);
     }
     if (!folio_hand_live)
         return;
@@ -2416,9 +2423,11 @@ static void fu_input_ink(uint32_t t)
             y = 198 - p * 154 / 127;
             x = 120 + fu_sin(t * 170000u + (uint32_t)p * 0x01000000u, 5);
             fu_line(120 << 4, 198 << 4, x << 4, y << 4, T_ACCENT);
-            fu_leaf(x << 4, y << 4, 0xC0000000u + (uint32_t)p * 0x01000000u, (7 + p / 12) << 4, 9000 + p * 90, T_ACCENT);
+            fu_line(x << 4, y << 4, (x + 7 + p / 24) << 4, (y - 5 - p / 32) << 4, T_ACCENT);
+            fu_line(x << 4, y << 4, (x + 7 + p / 24) << 4, (y + 5 + p / 32) << 4, T_ACCENT);
+            fu_ellipse((x + 7 + p / 24) << 4, y << 4, (4 + p / 32) << 4, (3 + p / 40) << 4, 12, T_TINT);
         } else if (osc == OSC_ASTRA) {           /* f68r family: a star travels an unequal orbit */
-            uint32_t a = (uint32_t)p * 0x02040810u + t * 17000u;
+            uint32_t a = (uint32_t)p * 0x01000000u + t * 17000u;
             x = 120 + (fu_cos(a, (62 + p / 5) << 4) >> 4);
             y = 120 + (fu_sin(a, (62 + p / 5) << 4) >> 4);
             fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_TINT);
@@ -2462,7 +2471,7 @@ static void fu_input_ink(uint32_t t)
         break;
     }
     case MOD_ARP: case MOD_LFO: case MOD_FX: case MOD_REVERB: {
-        uint32_t a = (uint32_t)p * 0x02040810u + t * 9000u;
+        uint32_t a = (uint32_t)p * 0x01000000u + t * 9000u;
         int32_t r = ui_mod == MOD_LFO ? 76 : ui_mod == MOD_FX || ui_mod == MOD_REVERB ? 88 : 96;
         x = 120 + (fu_cos(a, r << 4) >> 4); y = 120 + (fu_sin(a, r << 4) >> 4);
         fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_TINT);
