@@ -75,7 +75,8 @@ lines) gets them back. Before anything goes onto an FM-1:
   Step 2 (the user, 13 Dec; v0.3.7): the HAND controller to two MIDI CCs: ui.c hand_service (main loop; auto range,
   smoothing, dead zone, sent on a change of 2, at most every 15 ms) queues CCs as MIDI source 4; keys.c midi_in_block
   applies them (midi_cc, the XG map) and sends them out (USB / BLE when MIDI out is on). sys.hand_on, hand_cc[2]
-  (default 74, 71), hand_inv; saved (HAND_MARK). NETWORK page: PLAY on / off, SELECT CC A, PRESETS CC B, REC
+  (default 120 = MODEL: ui.c HAND_MAP, per model two of its knobs and their ranges, as CC 16..19; 0..119 a fixed CC),
+  hand_inv; saved (HAND_MARK). NETWORK page: PLAY on / off, SELECT CC A, PRESETS CC B, REC
   inversions. Test: ui_shot (SHOT_BLE) "HAND".
 - The chipset (the user, 12 Dec; v0.3.3): docs/CHIPSET_DSP.md. The PI32v2 backend takes the hardware divider for
   every division, constants and powers of two included: in sample paths use dsp_prim.h pr_div3/5/6/27/32767/2k (exact,

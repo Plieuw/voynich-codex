@@ -388,9 +388,29 @@ int main(int argc, char **argv)
         ok = hand_out_n - n0 > 10u && hand_out_n - n0 < 400u && lo_a <= 8u && hi_a >= 119u && lo_b <= 8u && hi_b >= 119u;
         k = sys.filt[0] + sys.filt[1];           /* (far again: A low, B high, always opposite) */
         ok &= k >= 120u && k <= 134u && sys.filt[0] < 20u;
+        {   /* MODEL: the folio's own two knobs, each within its range (HAND_MAP) */
+            const uint8_t *ma = HAND_MAP[sys.character % NCHAR][0], *mb = HAND_MAP[sys.character % NCHAR][1];
+            uint32_t a_lo = 127, a_hi = 0, b_lo = 127, b_hi = 0;
+            sys.hand_cc[0] = sys.hand_cc[1] = HAND_MODEL; sys.hand_inv = 0;
+            hand_last[0] = hand_last[1] = 0xFFu;
+            for (k = 0; k < 300u; k++) {
+                uint32_t f = k < 60u ? 40u : k < 160u ? 18u : 40u;
+                fake_hand_word = (uint16_t)(6u << 8 | (f + (k * 7u % 3u)));
+                fm1_ms += 20u;
+                hand_service();
+                midi_in_block();
+                if (k > 40u) {
+                    a_lo = sys.lvl[ma[0]] < a_lo ? sys.lvl[ma[0]] : a_lo; a_hi = sys.lvl[ma[0]] > a_hi ? sys.lvl[ma[0]] : a_hi;
+                    b_lo = sys.lvl[mb[0]] < b_lo ? sys.lvl[mb[0]] : b_lo; b_hi = sys.lvl[mb[0]] > b_hi ? sys.lvl[mb[0]] : b_hi;
+                }
+            }
+            ok &= a_lo <= ma[1] + 8u && a_lo >= ma[1] && a_hi + 8u >= ma[2] && a_hi <= ma[2] &&
+                  b_lo <= mb[1] + 8u && b_lo >= mb[1] && b_hi + 8u >= mb[2] && b_hi <= mb[2] && ma[0] != mb[0];
+            ok &= sizeof HAND_MAP / sizeof HAND_MAP[0] == NCHAR;
+        }
         fake_hand_word = 0;
         sys.hand_on = 0;
-        printf("HAND: a hand near and away moves two CCs (FILTER A, B the other way), full range, few messages %s\n",
+        printf("HAND: a hand near and away moves two CCs (FILTER A, B the other way; then the model's own two knobs in range) %s\n",
                ok ? "ok" : "FAIL");
         bad += !ok;
     }

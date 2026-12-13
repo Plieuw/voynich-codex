@@ -453,8 +453,13 @@ sequence van HERBARIUM.
   - De **HAND-controller** (Bluetooth): stap 2 van de HAND METER. Je hand bij de FM-1 stuurt nu twee MIDI CC's.
     - Zo werkt het: GLO → NETWORK, BLE MODE op HOST, SCAN, kies met knop 3 een apparaat in de buurt (een telefoon of
       een BLE-MIDI-apparaat dat adverteert). Druk op PLAY: HAND ON.
-    - SELECT kiest CC A, PRESETS kiest CC B (standaard 74 = FILTER A en 71 = FILTER B, volgens XG). REC draait er één
-      (of beide) om: hand dichtbij = A omhoog, B omlaag.
+    - Standaard (MODEL) speelt de hand per oscillator de twee knoppen die zijn klank het meest openen, elk over het
+      bereik waar dat werkt; bv. HERBARIUM REACH en WIND, ASTRA ENTROPY en SUB, BALNEA THICK en TENSION, MODAL
+      STRUCTURE en EXCITATION, de Serge-modellen hun koppeling/vorm en FOLD. Toonhoogte-verhoudingen, aantallen
+      trappen en modusschakelaars doen niet mee (die springen). Kies je een ander model, dan volgt de hand meteen.
+      Ze gaan uit als CC 16-19 (de knoppen van het folio), dus ook naar buiten.
+    - SELECT (CC A) en PRESETS (CC B) kunnen ook een vaste CC kiezen (0-119, bv. 74 FILTER A, 71 FILTER B); helemaal
+      rond staat weer MODEL. REC draait er één (of beide) om: hand dichtbij = A omhoog, B omlaag.
     - Het bereik leert zichzelf (hoogste en laagste signaal, langzaam bijgesteld), het signaal wordt afgevlakt, aan de
       uiteinden zit een dode zone, en er gaat pas een nieuwe waarde uit als die minstens 2 verandert (hooguit elke
       15 ms). Hoort hij een seconde niets, dan blijft de laatste waarde staan.

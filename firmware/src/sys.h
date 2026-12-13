@@ -19,7 +19,7 @@ static volatile struct {
     uint8_t midi_trs, midi_usb;  /* keys.c: TRS in on; USB 0 off 1 in 2 out 3 both */
     uint8_t midi_rx, midi_tx;    /* keys.c: RX channel 0 omni, 1..16; TX channel 0..15 */
     uint8_t midi_expr;           /* keys.c: BLE / MIDI CC 11 expression, 0..127; final output level */
-    uint8_t hand_on, hand_cc[2], hand_inv;   /* ui.c hand_service: the HAND controller, two MIDI CCs (v0.3.7) */
+    uint8_t hand_on, hand_cc[2], hand_inv;   /* ui.c hand_service: the HAND controller, two MIDI CCs (v0.3.7; 120: the model's own) */
     uint8_t character;           /* synth.c: the playing folio (CHARACTERS[], PRESETS) */
     uint8_t lvl[4];              /* synth.c: the zone levels TIMBRE MOTION RHYTHM SPACE, 0..127 (KNOB 1..4) */
     uint8_t bpm;                 /* synth.c: the RHYTHM zone's tempo, 40..240 (ALGORITHM) */
@@ -52,5 +52,5 @@ static volatile struct {
          .lvl = {0, 0, 0, 64},
          .adsr = {10, 40, 127, 80}, .vca = {100, 64, 100, 0}, .lfo = {40, 0, 32, 0}, .arp = {0, 60, 0, 80},
          .seq = {0, 60, 40, 20}, .slope = {20, 60, 64, 0}, .fx_algo = 0, .fx = {64, 50, 50, 50}, .rev_algo = 0, .rev = {0, 64, 72, 64}, .fold = {127, 30, 64, 0}, .filt_world = 0, .filt = {90, 30, 0, 40}, .org = {0, 0, 0, 40},
-         .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0, .midi_expr = 127, .hand_cc = {74, 71},
+         .midi_trs = 1, .midi_usb = 3, .midi_rx = 0, .midi_tx = 0, .midi_expr = 127, .hand_cc = {120, 120},
          .matrix = {0, 0, 64, 1, 3, 64, 2, 6, 64, 3, 11, 64}, .matrix_logic = {0, 0, 0, 1, 2, 3}};

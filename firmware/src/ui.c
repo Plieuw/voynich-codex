@@ -197,8 +197,8 @@ static void settings_boot(void)          /* power-on, before the audio */
         }
         if (n >= (int)__builtin_offsetof(settings_t, hand_inv) + 1 && s.hand_mark == HAND_MARK) {   /* (v0.3.7) */
             sys.hand_on = (uint8_t)(s.hand_on & 1u);
-            sys.hand_cc[0] = (uint8_t)(s.hand_cc[0] % 120u);
-            sys.hand_cc[1] = (uint8_t)(s.hand_cc[1] % 120u);
+            sys.hand_cc[0] = (uint8_t)(s.hand_cc[0] % 121u);
+            sys.hand_cc[1] = (uint8_t)(s.hand_cc[1] % 121u);
             sys.hand_inv = (uint8_t)(s.hand_inv & 3u);
         }
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
@@ -402,9 +402,60 @@ static const char *hand_cc_name(uint32_t cc)
     case 94: return "FOLD DRY";      default: return "CC";
     }
 }
+/* MODEL (CC A / B at 120, the default; the user, 13 Dec: the right parameters per oscillator model): the hand plays
+ * the two of the folio's own knobs that open its sound most, each over the range where it does (knob, low, high), sent
+ * as CC 16..19 (XG general purpose: the folio's knobs), so it goes out the same way. Pitch ratios, stage counts and
+ * mode switches are left out: they jump. Indexed by the model (CHARACTERS) */
+#define HAND_MODEL 120u
+static const uint8_t HAND_MAP[NCHAR][2][3] = {
+    {{0, 30, 110}, {1, 10, 100}},    /* HERBARIUM: REACH, WIND */
+    {{0, 0, 127}, {3, 0, 100}},      /* ASTRA: ENTROPY, SUB */
+    {{0, 10, 100}, {1, 0, 127}},     /* ROSETTA: POSITION, MIRROR */
+    {{1, 0, 127}, {3, 10, 110}},     /* BALNEA: THICK, TENSION */
+    {{1, 0, 127}, {3, 0, 110}},      /* PHYLLOTAXIS FOLD: SYMMETRY, CROSS-MOD */
+    {{0, 10, 120}, {3, 0, 110}},     /* ROOT DISTORTION: CURVATURE, SATURATION */
+    {{1, 20, 127}, {2, 0, 110}},     /* BLOOM MULTIPLIER: BLOOM DEPTH, SPREAD */
+    {{0, 10, 120}, {1, 0, 127}},     /* CHEBYSHEV BLOOM: HARMONICS, ODD/EVEN */
+    {{0, 0, 100}, {2, 0, 90}},       /* ROOT CHAOS: COUPLING, FEEDBACK */
+    {{1, 0, 127}, {3, 0, 100}},      /* ASTRA DUAL PHASE: PHASE DIST, CROSS-PM */
+    {{1, 0, 110}, {3, 0, 80}},       /* ORBITAL FM: INDEX, FEEDBACK */
+    {{1, 0, 127}, {3, 0, 127}},      /* ZODIAC RINGMOD: RING / AM, SIDEBAND */
+    {{1, 0, 127}, {2, 10, 120}},     /* VECTOR PHASE TERRAIN: TERRAIN, ORBIT */
+    {{0, 0, 127}, {3, 0, 110}},      /* ROSETTA HARMONIC FOLD: FOLD, REFOLD */
+    {{0, 0, 120}, {1, 0, 100}},      /* ROSETTA CROSS-MOD: CROSS-PM, FEEDBACK */
+    {{0, 0, 127}, {3, 10, 127}},     /* MODAL ARCHITECTURE: STRUCTURE, EXCITATION */
+    {{1, 0, 110}, {2, 0, 110}},      /* FRACTAL PHASE: AMOUNT, EVOLVE */
+    {{0, 0, 127}, {1, 10, 120}},     /* HYDROPHONE: PRESSURE, RESONANCE */
+    {{2, 20, 120}, {3, 10, 127}},    /* TUBE NETWORK: REFLECTION, EXCITATION */
+    {{1, 10, 127}, {2, 20, 120}},    /* MERIDIAN PULSE: PULSE, RESONANCE */
+    {{1, 0, 120}, {2, 0, 120}},      /* VOYNICH COMPLEX: MOD, FOLD */
+    {{1, 0, 120}, {3, 0, 110}},      /* ANIMISTIC: CROSS, RETURN */
+    {{1, 0, 127}, {3, 0, 127}},      /* TRIPTYCH: WEAVE, BALANCE */
+    {{1, 0, 127}, {2, 0, 120}},      /* FOLD CASCADE: BEND, COUPLING */
+    {{0, 10, 127}, {2, 0, 127}},     /* MEDICINE: POTENCY, BLEND */
+    {{1, 0, 127}, {2, 0, 127}},      /* RELIGION: CHOIR, HALO */
+    {{1, 20, 127}, {2, 20, 127}},    /* SERGE TRIPLEX: COUPLING, FOLD */
+    {{0, 0, 127}, {2, 20, 127}},     /* SERGE MIRROR: SHAPE, FOLD */
+    {{1, 10, 127}, {2, 20, 127}},    /* SERGE RUNG: RUNG, FOLD */
+    {{1, 20, 127}, {2, 20, 127}},    /* SERGE TRIPLE: COUPLING, FOLD */
+    {{1, 0, 127}, {2, 20, 127}},     /* SERGE SLOPE: SLOPE, FOLD */
+    {{1, 10, 127}, {2, 20, 127}},    /* SERGE WAVE MULT: MULTIPLY, FOLD */
+};
+static uint8_t hand_model = 0xFFu;               /* (the model the last values were for) */
+static const char *hand_dest_name(uint32_t which)   /* what CC A / B moves now, in words */
+{
+    if (sys.hand_cc[which] >= HAND_MODEL)
+        return CHARACTERS[sys.character % NCHAR].kn[HAND_MAP[sys.character % NCHAR][which][0]];
+    return hand_cc_name(sys.hand_cc[which]);
+}
 static void hand_send(uint32_t which, uint32_t v)
 {
-    uint32_t ch = sys.midi_tx & 15u, cc = sys.hand_cc[which] % 120u;
+    uint32_t ch = sys.midi_tx & 15u, cc = sys.hand_cc[which] % 121u;
+    if (cc >= HAND_MODEL) {                      /* MODEL: the folio's own knob, over its range */
+        const uint8_t *m = HAND_MAP[sys.character % NCHAR][which];
+        cc = 16u + m[0];
+        v = m[1] + (v * (uint32_t)(m[2] - m[1]) + 63u) / 127u;
+    }
     midi_enqueue_at(0x0Bu | (0xB0u | ch) << 8 | cc << 16 | (v & 127u) << 24, 4u, fm1_ms);   /* (source 4: HAND) */
 }
 static void hand_service(void)
@@ -432,6 +483,10 @@ static void hand_service(void)
     pos = clamp((hand_sm_q8 - hand_lo_q8) * 127 / span, 0, 127);
     pos = pos <= 3 ? 0 : pos >= 124 ? 127 : pos;
     hand_pos = (uint8_t)pos;
+    if (hand_model != sys.character) {          /* (another model: its knobs get the hand at once) */
+        hand_model = sys.character;
+        hand_last[0] = hand_last[1] = 0xFFu;
+    }
     if (fm1_ms - hand_sent_ms < 15u)
         return;
     {
@@ -456,14 +511,18 @@ static void draw_meter(void)                     /* rows 0 .. 76 of the bottom s
         return;
     cv_text(6, 4, &AF_S, sys.hand_on ? "HAND ON" : "HAND OFF (PLAY)", sys.hand_on ? T_THEME : T_MID);
     {   /* the two CCs it sends (PLAY on / off, SELECT A, PRESETS B, REC which turned round) */
-        str_cpy(b, "A ", sizeof b);
-        fmt_int(v, sys.hand_cc[0]); ui_cat(b, sizeof b, v);
-        ui_cat(b, sizeof b, (sys.hand_inv & 1u) ? "~ " : " ");
-        ui_cat(b, sizeof b, hand_cc_name(sys.hand_cc[0]));
-        ui_cat(b, sizeof b, "   B ");
-        fmt_int(v, sys.hand_cc[1]); ui_cat(b, sizeof b, v);
-        ui_cat(b, sizeof b, (sys.hand_inv & 2u) ? "~ " : " ");
-        ui_cat(b, sizeof b, hand_cc_name(sys.hand_cc[1]));
+        uint32_t k;
+        b[0] = 0;
+        for (k = 0; k < 2u; k++) {               /* A 74 FILTER A, or A WIND (MODEL: the folio's knob) */
+            ui_cat(b, sizeof b, k ? "   B " : "A ");
+            if (sys.hand_cc[k] < HAND_MODEL) {
+                fmt_int(v, sys.hand_cc[k]); ui_cat(b, sizeof b, v);
+                ui_cat(b, sizeof b, " ");
+            }
+            if (sys.hand_inv >> k & 1u)
+                ui_cat(b, sizeof b, "~");
+            ui_cat(b, sizeof b, hand_dest_name(k));
+        }
         cv_text(6, 61, &AF_S, b, sys.hand_on ? T_TEXT : T_DIM);
     }
     if (!n) {
@@ -1081,14 +1140,14 @@ static void ui_input(void)
             ui_say(sys.hand_on ? "HAND ON" : "HAND OFF");
         }
         if ((d = ui_enc(EN_SELECT)) != 0) {      /* its CC A, CC B (0 .. 119) */
-            sys.hand_cc[0] = (uint8_t)(((int32_t)sys.hand_cc[0] + d + 120 * 8) % 120);
+            sys.hand_cc[0] = (uint8_t)(((int32_t)sys.hand_cc[0] + d + 121 * 8) % 121);
             hand_last[0] = 0xFFu;
-            ui_say(hand_cc_name(sys.hand_cc[0]));
+            ui_say(sys.hand_cc[0] >= HAND_MODEL ? "A: THE MODEL'S OWN" : hand_cc_name(sys.hand_cc[0]));
         }
         if ((d = ui_enc(EN_PRESET)) != 0) {
-            sys.hand_cc[1] = (uint8_t)(((int32_t)sys.hand_cc[1] + d + 120 * 8) % 120);
+            sys.hand_cc[1] = (uint8_t)(((int32_t)sys.hand_cc[1] + d + 121 * 8) % 121);
             hand_last[1] = 0xFFu;
-            ui_say(hand_cc_name(sys.hand_cc[1]));
+            ui_say(sys.hand_cc[1] >= HAND_MODEL ? "B: THE MODEL'S OWN" : hand_cc_name(sys.hand_cc[1]));
         }
         if (pressed & btn_bit(B_REC)) {          /* which one goes the other way: none, A, B, both */
             static const char *const INV[4] = {"HAND: BOTH WITH THE HAND", "HAND: A TURNED ROUND", "HAND: B TURNED ROUND",
