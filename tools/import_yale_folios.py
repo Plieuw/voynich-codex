@@ -235,9 +235,12 @@ def main():
         columns = 3
         rows = (len(review_tiles) + columns - 1) // columns
         sheet = Image.new("RGB", (columns * 260, rows * 278), (232, 224, 204))
+        crop_sheet = Image.new("RGB", (columns * 260, rows * 278), (232, 224, 204))
         for i, tile in enumerate(review_tiles):
             sheet.paste(tile, ((i % columns) * 260, (i // columns) * 278))
+            crop_sheet.paste(crop_tiles[i], ((i % columns) * 260, (i // columns) * 278))
         sheet.save(args.preview_dir / "yale-folio-contact-sheet.jpg", quality=92)
+        crop_sheet.save(args.preview_dir / "yale-folio-crop-contact-sheet.jpg", quality=92)
     print(f"Wrote {args.out} from {len(records)} Yale folios; original image hashes recorded.")
 
 
