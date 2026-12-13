@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 MANIFEST = "https://collections.library.yale.edu/manifests/2002046"
 ALLOWED_HOST = "collections.library.yale.edu"
 DEFAULT_FOLIOS = ("68r", "70r", "71r", "82v", "85v-86r", "84r", "79v", "88r", "89r")
+DEFAULT_CROPS = Path(__file__).resolve().parents[1] / "tools" / "yale_folio_crops.json"
 
 
 def yale_url(url):
@@ -133,7 +134,7 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--size", type=int, default=120, help="packed FM1 bitmap width")
     ap.add_argument("--source-size", type=int, default=1024, help="Yale IIIF source width for review images")
-    ap.add_argument("--preview-dir", type=Path, help="also save source JPEGs and a contact sheet here")
+    ap.add_argument("--preview-dir", type=Path, help="also save source JPEGs, crop previews and contact sheets here")\n    ap.add_argument("--crop-config", type=Path, default=DEFAULT_CROPS, help="JSON file with normalized [left, top, right, bottom] crop rectangles")
     ap.add_argument("--folios", nargs="+", default=DEFAULT_FOLIOS)
     args = ap.parse_args()
     if not 32 <= args.size <= 160:
@@ -181,7 +182,7 @@ def main():
             from PIL import ImageDraw
             ImageDraw.Draw(tile).text((10, 7), folio, fill=(35, 29, 22))
             review_tiles.append(tile)
-        im = source_image.convert("L")
+        im = crop_image.convert("L")
         resampling = getattr(Image, "Resampling", Image).LANCZOS
         im.thumbnail((args.size, args.size), resampling)
         canvas = Image.new("L", (args.size, args.size), 255)
