@@ -378,12 +378,27 @@ static void draw_network(void)                   /* the top, in the NETWORK view
         } else
             str_cpy(val[2], "NO DEVICE", 24);
         str_cpy(val[3], BLE_ST_NAME[st < 7u ? st : 6u], 24);
-        for (i = 0; i < 4u; i++) {
-            int32_t x = (int32_t)(i & 1u) * 120, y = 56 + (int32_t)(i >> 1) * 28;
-            fu_ellipse((x + 5) << 4, (y + 8) << 4, 3 << 4, 3 << 4, 8, T_TINT);
-            fu_dot(x + 5, y + 8, i == 3u && st == BLE_APP_ST_READY ? 2 : 1, i == 3u && st == BLE_APP_ST_READY ? T_ACCENT : T_MID);
-            cv_text(x + 14, y, &AF_S, LBL[i], T_MID);
-            cv_text(x + 14, y + 12, &AF_S, val[i], i == 3u && st == BLE_APP_ST_READY ? T_THEME : T_TEXT);
+        /* Four marginal stations joined as one hand-drawn conduit, not four interface tiles. */
+        {
+            static const int16_t nx[4] = {28, 207, 48, 187}, ny[4] = {57, 57, 91, 91};
+            cv_line(34, 57, 201, 57, T_DIM);
+            cv_line(207, 63, 193, 91, T_DIM);
+            cv_line(181, 91, 54, 91, T_DIM);
+            cv_line(48, 85, 28, 63, T_DIM);
+            for (i = 0; i < 4u; i++) {
+                int32_t x = nx[i], y = ny[i];
+                uint16_t ink = i == 3u && st == BLE_APP_ST_READY ? T_ACCENT : T_TINT;
+                fu_ellipse(x << 4, y << 4, 7 << 4, 7 << 4, 12, ink);
+                fu_ellipse(x << 4, y << 4, 3 << 4, 3 << 4, 8, T_MID);
+                fu_dot(x, y, i == 3u && st == BLE_APP_ST_READY ? 2 : 1, ink);
+                if (i & 1u) {
+                    cv_text_r(x - 10, y - 13, &AF_S, LBL[i], T_MID, T_BG);
+                    cv_text_r(x - 10, y + 8, &AF_S, val[i], i == 3u && st == BLE_APP_ST_READY ? T_THEME : T_TEXT, T_BG);
+                } else {
+                    cv_text(x + 10, y - 13, &AF_S, LBL[i], T_MID);
+                    cv_text(x + 10, y + 8, &AF_S, val[i], T_TEXT);
+                }
+            }
         }
         (void)b;
     }
@@ -420,12 +435,27 @@ static void draw_midi(void)                      /* the MIDI page (v0.3.1), the 
     str_cpy(val[1], USB_MODE_NAME[sys.midi_usb & 3u], 16);
     if (sys.midi_rx) fmt_int(val[2], sys.midi_rx); else str_cpy(val[2], "ALL", 16);
     fmt_int(val[3], (sys.midi_tx & 15u) + 1);
-    for (i = 0; i < 4u; i++) {
-        int32_t x = (int32_t)(i & 1u) * 120, y = 58 + (int32_t)(i >> 1) * 28;
-        fu_ellipse((x + 5) << 4, (y + 8) << 4, 3 << 4, 3 << 4, 8, T_TINT);
-        fu_dot(x + 5, y + 8, 1, T_THEME);
-        cv_text(x + 14, y, &AF_S, LBL[i], T_MID);
-        cv_text(x + 14, y + 12, &AF_S, val[i], T_TEXT);
+    /* Four ports are marginal stations around the living tempo, rather than a settings grid. */
+    {
+        static const int16_t mx[4] = {25, 215, 25, 215}, my[4] = {65, 65, 96, 96};
+        cv_line(32, 65, 208, 65, T_DIM);
+        cv_line(215, 72, 215, 89, T_DIM);
+        cv_line(208, 96, 32, 96, T_DIM);
+        cv_line(25, 89, 25, 72, T_DIM);
+        for (i = 0; i < 4u; i++) {
+            int32_t x = mx[i], y = my[i];
+            uint16_t ink = (i == 0u && sys.midi_trs) || (i == 1u && sys.midi_usb) ? T_ACCENT : T_TINT;
+            fu_ellipse(x << 4, y << 4, 7 << 4, 7 << 4, 12, ink);
+            fu_ellipse(x << 4, y << 4, 2 << 4, 2 << 4, 8, T_MID);
+            fu_dot(x, y, 1, ink);
+            if (i & 1u) {
+                cv_text_r(x - 10, y - 13, &AF_S, LBL[i], T_MID, T_BG);
+                cv_text_r(x - 10, y + 8, &AF_S, val[i], T_TEXT, T_BG);
+            } else {
+                cv_text(x + 10, y - 13, &AF_S, LBL[i], T_MID);
+                cv_text(x + 10, y + 8, &AF_S, val[i], T_TEXT);
+            }
+        }
     }
     cv_blit(0, 0);
 }
