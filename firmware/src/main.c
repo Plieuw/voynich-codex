@@ -273,12 +273,6 @@ static void fm1_main(void)
     master_boot();
     kb_boot_hold = 1;                               /* no notes from the keys under the splash */
 #if FELUCCA_CPU2
-#if FELUCCA_BLE_RUNTIME
-    /* (v0.4.1, the user's photo, 13 Dec: the HAND's radio started right after power-on crashed the FM-1 with the second
-     * core running; after that restart (a failed boot: one core) the same start ran. The BLE build listens with the
-     * HAND from every power-on, so it runs on one core, as in that photo; the guard (synth.c cg_fit) fits the voices) */
-    sys.cpu2 = 0;
-#endif
     if (sys.cpu2 && !bootguard.failed) {
         /* the second core (hal/fm1_cpu1.h; synth.c renders every other voice on it), at power-on, before the audio and
          * the timers (started later it never reaches its entry). It starts in the chip's ROM: the PC limits open

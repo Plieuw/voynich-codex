@@ -164,6 +164,7 @@ static int midi_enqueue_at(uint32_t pkt, uint32_t source, uint32_t when_ms)   /*
     return 1;
 }
 static struct { uint32_t max_us; } felucca_dbg = {312u};   /* (audio.c's diagnostics: the CHIP page reads the peak) */
+static void fm1_delay_ms(uint32_t ms) { (void)ms; }   /* (ui.c ble_mode_safe, v0.4.1) */
 #include "../firmware/src/ui.c"
 
 static int32_t abuf_[2 * CTL];

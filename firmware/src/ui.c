@@ -510,6 +510,27 @@ static int hand_signal(int32_t *sv)
  * listens (HOST), 1.5 s after the splash, as PLAY on the NETWORK page does; PLAY there still turns it off. Not after a
  * crash, a watchdog restart or a failed boot (ui_boot_clean, main.c): then it waits for PLAY, and the NETWORK page
  * shows the crash's numbers, so a fault in the Bluetooth cannot restart the FM-1 over and over */
+/* the radio started with the second core paused (synth.c synth_c1_hold): set, a moment so the block in flight ends
+ * (a half is 2.9 ms), the start, then core 1 back 4 s later (hand_service). (v0.4.1) */
+static uint32_t c1_hold_until;
+static int ble_mode_safe(uint8_t mode)
+{
+    int r;
+    if (mode == BLE_APP_OFF || ble_app_mode() == mode)
+        return ble_app_set_mode(mode);
+    synth_c1_hold = 1;
+    fm1_delay_ms(8);
+    r = ble_app_set_mode(mode);
+    c1_hold_until = (fm1_ms + 4000u) | 1u;
+    return r;
+}
+static void c1_hold_service(void)
+{
+    if (c1_hold_until && (int32_t)(fm1_ms - c1_hold_until) >= 0) {
+        c1_hold_until = 0;
+        synth_c1_hold = 0;
+    }
+}
 static uint8_t hand_auto = 1;
 static uint32_t hand_auto_t0;
 static void hand_autostart(void)
@@ -529,7 +550,7 @@ static void hand_autostart(void)
     ble_app_hand(sys.hand_on);
     if (!sys.hand_on)
         return;
-    if (ble_app_mode() != BLE_APP_HOST && ble_app_set_mode(BLE_APP_HOST) != 0) {
+    if (ble_app_mode() != BLE_APP_HOST && ble_mode_safe(BLE_APP_HOST) != 0) {
         sys.hand_on = 0;                         /* (a build without HOST: nothing to listen with) */
         return;
     }
@@ -538,6 +559,7 @@ static void hand_autostart(void)
 static void hand_service(void)
 {
     int32_t sv, span, pos;
+    c1_hold_service();
     hand_autostart();
     if (sys.page == PAGE_MORPHIC && !ui_matrix && hand_page != ui_mod) {   /* (another page: its knobs, at once) */
         hand_page = ui_mod;
@@ -653,6 +675,31 @@ static int draw_last_crash(void)                 /* rows 0 .. 76 of the NETWORK 
         str_cpy(b, "BT ", sizeof b);
         ui_cat(b, sizeof b, st && st < 11u ? BA_STEP_NAME[st] : "OFF");
         cv_text(6, 58, &AF_S, b, T_MID);
+    }
+    return 1;
+}
+static int ui_crash_card(void)                   /* the CHIP page's top half, rows 24 .. 100: the crash's numbers */
+{
+    uint32_t r[6];
+    char b[48], v[12];
+    if (!crash_record(r))
+        return 0;
+    cv_text(8, 24, &AF_S, "LAST RUN CRASHED:", T_ACCENT);
+    str_cpy(b, "PC ", sizeof b); ui_hex(v, r[0]); ui_cat(b, sizeof b, v);
+    cv_text(8, 42, &AF_S, b, T_TEXT);
+    str_cpy(b, "RETS ", sizeof b); ui_hex(v, r[1]); ui_cat(b, sizeof b, v);
+    cv_text(8, 60, &AF_S, b, T_TEXT);
+    str_cpy(b, "SP ", sizeof b); ui_hex(v, r[2]); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, r[5] == 1u ? " IRQ" : r[5] == 0u ? " MAIN" : " ?");
+    ui_cat(b, sizeof b, "  V"); fmt_int(v, (int32_t)r[3]); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, "  "); fmt_int(v, (int32_t)r[4]); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, " S");
+    cv_text(8, 78, &AF_S, b, T_TEXT);
+    {
+        uint32_t ms, mode, stop, st = ble_app_last_hang(&ms, &mode, &stop);
+        str_cpy(b, "BT ", sizeof b);
+        ui_cat(b, sizeof b, st && st < 11u ? BA_STEP_NAME[st] : "OFF");
+        cv_text(8, 96, &AF_S, b, T_MID);
     }
     return 1;
 }
@@ -814,6 +861,10 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
         cv_text_r(232, 4, &AF_S, "SELECT  PRESETS", T_THEME, T_BG);
     } else
         cv_rect(0, 0, 240, 1, T_LINE);
+    if (!half && ui_crash_card()) {              /* (v0.4.1: the last crash, also while HOST runs) */
+        cv_blit(0, 0u);
+        return;
+    }
     for (k = k0; k < k1; k++) {
         int32_t y = (half ? 8 : 24) + (int32_t)(k - k0) * 18;
         cv_text(8, y, &AF_S, CB_NAME[k], k == 5u || k == 6u ? T_TEXT : T_MID);
@@ -1313,7 +1364,7 @@ static void ui_input(void)
         /* (as HAWK CHUA's BLE MIDI page, ui.c page 21: the same calls, the same answers) */
         if ((d = ui_enc(EN_K1)) != 0) {
             int32_t mode = clamp((int32_t)ble_app_mode() + d, BLE_APP_OFF, BLE_APP_HOST);
-            int r = ble_app_set_mode((uint8_t)mode);
+            int r = ble_mode_safe((uint8_t)mode);
             ui_say(r ? "BLE MODE UNAVAILABLE" : mode == BLE_APP_OFF ? "BLE OFF" :
                    mode == BLE_APP_DEVICE ? "BLE DEVICE" : "BLE HOST");
         }
@@ -1337,7 +1388,7 @@ static void ui_input(void)
             hand_last[0] = hand_last[1] = 0xFFu;
             ble_app_hand(sys.hand_on);
             if (sys.hand_on && ble_app_mode() != BLE_APP_HOST)
-                ble_app_set_mode(BLE_APP_HOST);  /* (HOST: the radio listens; with the HAND it connects to nothing) */
+                ble_mode_safe(BLE_APP_HOST);     /* (HOST: the radio listens; with the HAND it connects to nothing) */
             ui_say(sys.hand_on ? "HAND ON: THE AIR" : "HAND OFF");
         }
         if ((d = ui_enc(EN_SELECT)) != 0) {      /* its CC A, CC B (0 .. 119) */

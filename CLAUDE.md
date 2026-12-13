@@ -113,9 +113,11 @@ lines) gets them back. Before anything goes onto an FM-1:
   reporting (likely an overflowed stack: guard1 is write-limited). stacks_paint (main.c, first) / stack_used_u/_s: the
   CHIP page's U.. S.. % (deepest use since power-on). BLE IRQs are prio 2: the audio ISR (3) and TIMER5 (4) nest into
   them on the 7.9 KB interrupt stack. Cause not found yet; untested on hardware.
-  v0.4.1 (the user's photo, 13 Dec): the crash came at the HAND's radio start right after power-on with core 2 running;
-  the restart after it (bootguard.failed: one core) ran HOST + HAND fine. main.c: FELUCCA_BLE_RUNTIME builds clear
-  sys.cpu2 at power-on (one core, always: the HAND is on from every power-on). Untested on hardware beyond that photo.
+  v0.4.1 (the user's photos, 13 Dec): the crash came at the radio's start right after power-on with core 2 working;
+  after it (one core) HOST + HAND ran but the audio did not fit (45 % with one voice, peak 4.9 ms > the 2.9 ms half):
+  one core is not an answer. synth.c synth_c1_hold / C1_USE(): core 1 gets no work; ui.c ble_mode_safe sets it 8 ms
+  before every radio start (autostart, PLAY, knob 1) and c1_hold_service lets go 4 s after. Stacks measured fine (S 23 %).
+  The crash's numbers also on the CHIP page (ui_crash_card). Untested on hardware.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod

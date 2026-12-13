@@ -438,13 +438,14 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
-- **v0.4.1**: de Bluetooth-versie draait op één core.
-  - Jouw foto liet het zien: de crash vlak na het opstarten kwam toen de radio startte terwijl de tweede core liep. Na
-    die herstart startte de FM-1 met één core ("CORE 2 OFF"), en toen liep alles: HOST, scannen, de HAND. Daarom start
-    de Bluetooth-versie nu altijd met één core, en gaan de HAND en HOST bij elke start vanzelf aan, zoals op de foto.
-  - Gevolg: minder rekenkracht. De bewaking past het aantal stemmen vanzelf aan; bij zware modellen met zware FX kun
-    je minder stemmen tegelijk krijgen. Twee cores blijven in de versie zonder Bluetooth.
-  - Niet op een FM-1 getest (wel precies de toestand van je foto).
+- **v0.4.1**: twee cores terug; alleen terwijl de radio start, wacht de tweede core even.
+  - Jouw foto's: de crash kwam toen de radio vlak na het opstarten startte terwijl de tweede core werkte. Na die
+    herstart (één core) liep alles, maar op één core: AUDIO 45 % met één stem en een piek van 4,9 ms, terwijl een
+    audioblok 2,9 ms duurt. Dat waren de haperingen. De stacks waren in orde (23 %).
+  - Nu: twee cores. Vlak voor de radio start (vanzelf, met PLAY of met knop 1) rekent core 1 even niet mee; 4 seconden
+    later weer wel. In die seconden kan het even haperen.
+  - Na een crash staan de cijfers nu ook op de CHIP-pagina (bovenste helft), ook als HOST draait.
+  - Niet op een FM-1 getest. Of de crash hiermee weg is, weet ik pas als jij het probeert.
 - **v0.4.0**: de HAND staat vanzelf aan, en een crash laat zijn cijfers achter.
   - **Vanzelf aan:** bij elke start gaat de HAND 1,5 s na het openingsbeeld aan en luistert de radio (HOST), zonder
     menu. PLAY op de NETWORK-pagina zet hem uit (tot de volgende start). Na een crash, een herstart door de waakhond

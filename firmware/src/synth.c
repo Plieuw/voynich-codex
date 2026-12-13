@@ -25,6 +25,11 @@
 #define C1_RUN(fn, arg) 0
 #define C1_WAIT() 0
 #endif
+/* the second core paused (v0.4.1, the user, 13 Dec: the HAND's radio start right after power-on crashed the FM-1 with
+ * core 2 working; after that restart, on one core, the same start ran): while synth_c1_hold is set the audio renders
+ * every voice on core 0 and core 1 waits in its RAM loop (ui.c ble_mode_safe sets it around the radio's start) */
+static volatile uint8_t synth_c1_hold;
+#define C1_USE() (C1_ON() && !synth_c1_hold)
 #ifndef SYNTH_TICKS                              /* (host tests: no clock; the estimates are set by the tests) */
 #define SYNTH_TICKS() 0u
 #define SYNTH_TICKS_PER_US 24u
@@ -1176,7 +1181,7 @@ static void synth_render(int32_t *out, uint32_t n)
         uint32_t nsound = 0, k0;
         for (k = 0; k < NVOICE; k++)
             nsound += voice[k].stage != ST_OFF;
-        k0 = C1_ON() ? cg_split(nsound, cg_voice, cg_post) : nsound;
+        k0 = C1_USE() ? cg_split(nsound, cg_voice, cg_post) : nsound;
         for (k = 0; k < NVOICE; k++)
             if (voice[k].stage != ST_OFF) {
                 nv++;
@@ -1186,7 +1191,7 @@ static void synth_render(int32_t *out, uint32_t n)
                     mask |= 1u << k;             /* core 1's */
             }
     }
-    if (!C1_ON() || !mask || !C1_RUN(c1_voices, mask | n << 8)) {
+    if (!C1_USE() || !mask || !C1_RUN(c1_voices, mask | n << 8)) {
         own |= mask;
         mask = 0;
     }
@@ -1262,7 +1267,7 @@ static void synth_render(int32_t *out, uint32_t n)
     if (n == CTL) {                              /* core 0's work after the voices; then what fits */
         uint32_t fit;
         cg_post = cg_rise(cg_post, SYNTH_TICKS() - cg_t_post);
-        fit = cg_fit(cg_voice, cg_post, C1_ON() != 0);
+        fit = cg_fit(cg_voice, cg_post, C1_USE() != 0);
         if (fit < synth_fit) {                   /* (down at once) */
             synth_fit = (uint8_t)fit;
             cg_cool = 0;
