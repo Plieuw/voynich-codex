@@ -130,3 +130,19 @@ python tools/import_yale_folios.py \
 - `yale_folios.h`: the compact 120-pixel-wide, four-level bitmap candidate for the FM1 renderer.
 
 The source review images are for visual inspection only. They are not compiled into firmware. The current workflow uploads them as part of the `yale-folio-preview-header` artifact so page selection can be checked before any embedded asset or render-path change.
+
+
+## First-pass illustration crops
+
+The repository now includes `tools/yale_folio_crops.json`. Each entry is a normalized rectangle `[left, top, right, bottom]` in the Yale source canvas. The importer keeps the untouched Yale source JPEG for provenance/review, writes a separate `*-crop.jpg`, and uses the crop for the compact monochrome candidate bitmap.
+
+Regenerate both source and crop previews:
+
+```sh
+python tools/import_yale_folios.py \
+  --out build/yale_folios.h \
+  --preview-dir build/yale-review \
+  --source-size 1024
+```
+
+These rectangles are deliberately first-pass composition crops, not final approved assets. Review `yale-folio-crop-contact-sheet.jpg` against the original contact sheet before integrating any bitmap into the FM1 renderer. The crop config is tested for complete folio coverage and valid normalized bounds.
