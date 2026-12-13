@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 MANIFEST = "https://collections.library.yale.edu/manifests/2002046"
 ALLOWED_HOST = "collections.library.yale.edu"
-DEFAULT_FOLIOS = ("68r", "70v", "71r", "82v", "85v-86r", "84r", "79v", "88r", "89r")
+DEFAULT_FOLIOS = ("68r", "70r", "71r", "82v", "85v-86r", "84r", "79v", "88r", "89r")
 
 
 def yale_url(url):
