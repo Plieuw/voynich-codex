@@ -20,6 +20,8 @@ class YaleManifestTests(unittest.TestCase):
         crops = json.loads(IMPORTER.DEFAULT_CROPS.read_text(encoding="utf-8"))
         self.assertEqual(set(crops) - {"_comment"}, set(IMPORTER.DEFAULT_FOLIOS))
         for folio, rect in crops.items():
+            if folio == "_comment":
+                continue
             self.assertEqual(len(rect), 4, folio)
             left, top, right, bottom = rect
             self.assertTrue(0 <= left < right <= 1, folio)
