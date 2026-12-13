@@ -4,7 +4,8 @@ on:
   push:
     branches: ["feature/**"]
     paths:
-      - "tools/import_yale_folios.py"\n      - "tools/yale_folio_crops.json"
+      - "tools/import_yale_folios.py"
+      - "tools/yale_folio_crops.json"
       - "tests/yale_manifest_test.py"
       - "docs/yale-*.md"
       - ".github/workflows/yale-source.yml"
