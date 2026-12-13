@@ -2188,7 +2188,7 @@ static void folio_scene(uint32_t t)
  * The text is decorative script (fu_glyph), fixed while the page stays open; in four of its lines a short run of
  * gilded ligatures is the live value of KNOB 1..4 (no numbers). The illustration is drawn through one transform
  * (fu_X / fu_Y), so it keeps its own coordinates and everything joined stays joined. */
-enum { LAY_HERBAL_L, LAY_HERBAL_R, LAY_BATH, LAY_ROUND, LAY_PHARMA_L, LAY_PHARMA_R, LAY_RECIPE, LAY_ZODIAC, LAY_ADSR, LAY_LFO };
+enum { LAY_HERBAL_L, LAY_HERBAL_R, LAY_BATH, LAY_ROUND, LAY_PHARMA_L, LAY_PHARMA_R, LAY_RECIPE, LAY_ZODIAC, LAY_ADSR, LAY_LFO, LAY_SEQ, LAY_ARP, LAY_FX };
 typedef struct {
     int16_t s, ox, oy;                           /* the illustration: scale (Q8) and shift (px) */
     int16_t seal_x, seal_y;
@@ -2227,6 +2227,15 @@ static const fu_layout_t FU_LAYOUT[] = {
     /* LFO / astronomical folio: the rotating figure has a clear central field and separate marginal annotations. */
     {166, 37, 34, 22, 20, {{10, 8, 220, 3}, {6, 48, 44, 5}, {190, 48, 44, 5}, {10, 204, 220, 4}, {0}},
      {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {10, 24, 230, 226}},
+    /* SEQ / recipe folio: a narrow left-hand chain of indexed marks beside repeated written entries. */
+    {58, 12, 88, 20, 20, {{76, 8, 158, 5}, {76, 54, 158, 5}, {76, 100, 158, 5}, {76, 146, 158, 5}, {76, 192, 158, 5}},
+     {{78, 24}, {78, 70}, {78, 116}, {78, 162}}, {8, 0, 68, 239}},
+    /* ARP / zodiac folio: a central wheel with twelve stations and marginal star groups. */
+    {184, 28, 30, 218, 18, {{10, 8, 220, 3}, {6, 48, 44, 4}, {190, 48, 44, 4}, {10, 204, 220, 4}, {0}},
+     {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {20, 22, 220, 224}},
+    /* FX / rosette folio: nine connected chambers, with a wide margin for modulation and feedback traces. */
+    {170, 35, 38, 22, 20, {{10, 8, 220, 3}, {6, 48, 46, 4}, {188, 48, 46, 4}, {10, 204, 220, 4}, {0}},
+     {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {8, 24, 232, 224}},
 };
 static uint32_t fu_page_layout(void)
 {
@@ -2235,6 +2244,9 @@ static uint32_t fu_page_layout(void)
        borrowed from a larger section: ADSR is a botanical specimen; LFO is a star/orbit plate. */
     if (ui_mod == MOD_ADSR) return LAY_ADSR;
     if (ui_mod == MOD_LFO) return LAY_LFO;
+    if (ui_mod == MOD_SEQ) return LAY_SEQ;
+    if (ui_mod == MOD_ARP) return LAY_ARP;
+    if (ui_mod == MOD_FX || ui_mod == MOD_REVERB) return LAY_FX;
     if (f >= 103u) return LAY_RECIPE;
     if (f >= 88u && f <= 102u) return side ? LAY_PHARMA_R : LAY_PHARMA_L;
     if (f >= 67u && f <= 74u) return LAY_ZODIAC;
