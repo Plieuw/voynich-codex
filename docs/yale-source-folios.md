@@ -8,7 +8,7 @@ The manuscript reference for this project is **Beinecke MS 408**, held by the Be
 
 ## Importing source scans
 
-Run:
+Install the image conversion dependency and run the importer from the repository root:
 
 ```sh
 python3 -m pip install Pillow
@@ -19,8 +19,12 @@ The importer resolves folio labels from Yale's own IIIF manifest, requests the i
 
 The default set covers the current OSC, FILTER and FX visual reference families. Add exact folio labels with `--folios` when needed. The importer deliberately fails if a folio label cannot be resolved uniquely; do not silently substitute a third-party scan.
 
-## Important implementation boundary
+For the full operator procedure—including offline parser tests, exact commands, generated-header review, troubleshooting, and the firmware integration gate—see [Yale folio import workflow](yale-import-workflow.md).
 
-This import step establishes a reproducible Yale-only source pipeline. It does **not** by itself place the generated bitmaps on the FM1 display. Firmware integration must first account for the FM1's constrained memory and render budget, then composite live controls as a separate layer over the scan. Until that integration is completed and screenshot-tested, existing procedural drawings remain the displayed UI and must not be described as direct Yale scans.
+## Test scope and implementation boundary
+
+`python3 tests/yale_manifest_test.py` tests the manifest parser offline using Presentation API v2/v3 fixtures. It does not contact Yale, download scans, or validate the current live manifest. A successful offline test must not be reported as a successful live image import.
+
+The import step does **not** by itself place the generated bitmaps on the FM1 display. Firmware integration must first account for the FM1's constrained memory and render budget, then composite live controls as a separate layer over the scan. Until that integration is completed and screenshot-tested, existing procedural drawings remain the displayed UI and must not be described as direct Yale scans.
 
 The Voynich script remains undeciphered. Folio-to-sound associations in LIMINAL are contemporary design interpretations, not claims about the manuscript's original meaning. Yale's own description identifies the manuscript's botanical, astronomical/astrological, balneological, cosmological, pharmaceutical and recipe sections.
