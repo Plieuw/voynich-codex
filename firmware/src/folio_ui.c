@@ -2006,14 +2006,15 @@ static void fu_yale_draw_82v(void)
         RGB(48, 39, 31), RGB(103, 83, 61), RGB(177, 154, 119), RGB(235, 225, 203)
     };
     uint32_t x, y;
-    for (y = 0; y < 240u; y++) {
-        uint32_t sy = y * YALE_82V_HEIGHT / 240u;
-        for (x = 0; x < 240u; x++) {
+    for (y = 0; y < cv_h; y++) {                 /* decode only this LCD strip, not the whole page twice */
+        uint32_t page_y = y - cv_oy;
+        uint32_t sy = page_y * YALE_82V_HEIGHT / 240u;
+        for (x = 0; x < cv_w; x++) {
             uint32_t sx = x * YALE_82V_WIDTH / 240u;
             uint32_t p = sy * YALE_82V_WIDTH + sx;
             uint8_t packed = YALE_82V_BITMAP[p >> 2];
             uint8_t level = (uint8_t)((packed >> (6u - ((p & 3u) * 2u))) & 3u);
-            cv_pset((int32_t)x, (int32_t)y, sepia[level]);
+            cv_pset((int32_t)x, (int32_t)page_y, sepia[level]);
         }
     }
 }
