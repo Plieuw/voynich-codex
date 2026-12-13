@@ -280,7 +280,7 @@ static uint8_t folio_hand_pos, folio_hand_live;
 static void ui_folio_frame(uint32_t h, uint32_t folio)
 {
     int32_t yb = (int32_t)h - 8;
-    uint32_t i;
+    uint32_t i, k;
     cv_frame(1, 1, 238, (int32_t)h - 2, T_DIM);
     cv_line(5, 17, 235, 17, T_MID);
     cv_line(5, yb, 235, yb, T_TINT);
@@ -289,7 +289,6 @@ static void ui_folio_frame(uint32_t h, uint32_t folio)
         int32_t x = (i & 1u) ? 230 : 10;
         int32_t y = (i & 2u) ? yb - 3 : 8;
         if (folio >= 85u && folio <= 86u) {
-            uint32_t k;
             fu_ellipse(x << 4, y << 4, 5 << 4, 5 << 4, 12, T_THEME);
             for (k = 0; k < 6u; k++) {
                 uint32_t a = k * 0x2AAAAAAAu;
