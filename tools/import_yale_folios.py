@@ -42,11 +42,11 @@ def label_text(value):
     if isinstance(value, dict):
         for lang_values in value.values():
             if isinstance(lang_values, list) and lang_values:
-                return str(lang_values[0].get("value", ""))
+                return str(lang_values[0].get("value", lang_values[0].get("@value", "")))
             if isinstance(lang_values, str):
                 return lang_values
     if isinstance(value, list) and value:
-        return str(value[0].get("label", value[0].get("value", "")))
+        return str(value[0].get("label", value[0].get("value", value[0].get("@value", ""))))
     return ""
 
 
