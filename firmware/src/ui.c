@@ -274,6 +274,55 @@ static int settings_save(void)           /* 0 = saved */
 static uint8_t folio_hand_pos, folio_hand_live;
 #include "folio_ui.c"                            /* (the folios drawn) */
 
+/* A small marginal apparatus shared by the non-synthesis folios. The original FM-1
+ * controls and text remain untouched; only the page furniture is redrawn in the
+ * manuscript's ink grammar. folio selects the illustration family, not a decoded meaning. */
+static void ui_folio_frame(uint32_t h, uint32_t folio)
+{
+    int32_t yb = (int32_t)h - 8;
+    uint32_t i;
+    cv_frame(1, 1, 238, (int32_t)h - 2, T_DIM);
+    cv_line(5, 17, 235, 17, T_MID);
+    cv_line(5, yb, 235, yb, T_TINT);
+    /* Four small marginal emblems; they stay outside the control/value columns. */
+    for (i = 0; i < 4u; i++) {
+        int32_t x = (i & 1u) ? 230 : 10;
+        int32_t y = (i & 2u) ? yb - 3 : 8;
+        if (folio >= 85u && folio <= 86u) {
+            uint32_t k;
+            fu_ellipse(x << 4, y << 4, 5 << 4, 5 << 4, 12, T_THEME);
+            for (k = 0; k < 6u; k++) {
+                uint32_t a = k * 0x2AAAAAAAu;
+                int32_t px = x + fu_cos(a, 7 << 4) / 16;
+                int32_t py = y + fu_sin(a, 7 << 4) / 16;
+                fu_ellipse(px << 4, py << 4, 2 << 4, 2 << 4, 8, T_TINT);
+            }
+            fu_dot(x, y, 1, T_ACCENT);
+        } else if (folio >= 67u && folio <= 74u) {
+            fu_ellipse(x << 4, y << 4, 4 << 4, 4 << 4, 12, T_THEME);
+            for (k = 0; k < 8u; k++) {
+                uint32_t a = k * 0x20000000u;
+                fu_line(x << 4, y << 4, (x << 4) + fu_cos(a, 7 << 4),
+                        (y << 4) + fu_sin(a, 7 << 4), T_TINT);
+            }
+            fu_dot(x, y, 2, T_ACCENT);
+        } else if (folio >= 103u) {
+            fu_line(x << 4, (y - 5) << 4, x << 4, (y + 5) << 4, T_THEME);
+            fu_line((x - 5) << 4, y << 4, (x + 5) << 4, y << 4, T_THEME);
+            fu_line((x - 3) << 4, (y - 3) << 4, (x + 3) << 4, (y + 3) << 4, T_TINT);
+            fu_line((x - 3) << 4, (y + 3) << 4, (x + 3) << 4, (y - 3) << 4, T_TINT);
+            fu_dot(x, y, 1, T_ACCENT);
+        } else {
+            fu_line(x << 4, (y + 6) << 4, x << 4, (y - 6) << 4, T_THEME);
+            fu_line(x << 4, y << 4, (x - 5) << 4, (y - 3) << 4, T_TINT);
+            fu_line(x << 4, y << 4, (x + 5) << 4, (y - 3) << 4, T_TINT);
+            fu_ellipse((x - 4) << 4, (y - 3) << 4, 3 << 4, 2 << 4, 8, T_MID);
+            fu_ellipse((x + 4) << 4, (y - 3) << 4, 3 << 4, 2 << 4, 8, T_MID);
+            fu_dot(x, y - 6, 1, T_ACCENT);
+        }
+    }
+}
+
 static void note_name(char *b, uint32_t n)
 {
     static const char *const NN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
@@ -295,6 +344,7 @@ static void draw_network(void)                   /* the top, in the NETWORK view
     uint32_t st = ble_app_status(), n = ble_app_scan_count(), i;
     char b[40];
     cv_begin(240, 116, T_BG);
+    ui_folio_frame(116u, 68u);
     cv_text(8, 4, &AF_S, "NETWORK", T_MID);
     cv_text_r(232, 4, &AF_S, "BLE MIDI", T_THEME, T_BG);
 #if !FELUCCA_BLE_RUNTIME
@@ -347,6 +397,7 @@ static void draw_midi(void)                      /* the MIDI page (v0.3.1), the 
     char val[4][16], b[24], v[12];
     uint32_t i, ext = sys.bpm_ext != 0u;
     cv_begin(240, 116, T_BG);
+    ui_folio_frame(116u, 107u);
     cv_text(8, 4, &AF_S, "MIDI", T_MID);
     cv_text_r(232, 4, &AF_S, "TEMPO, PORTS", T_THEME, T_BG);
     fmt_int(b, ext ? sys.bpm_ext : sys.bpm);     /* the tempo that plays, large; where it comes from under it */
@@ -861,6 +912,7 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
     if (!cb_done)
         chip_bench();
     cv_begin(240, half ? 124 : 116, T_BG);
+    ui_folio_frame(half ? 124u : 116u, 85u);
     if (!half) {
         cv_text(8, 4, &AF_S, "CHIP  AC791N", T_MID);
         cv_text_r(232, 4, &AF_S, "SELECT  PRESETS", T_THEME, T_BG);
@@ -913,6 +965,7 @@ static void draw_info(void)                      /* the NETWORK page, rows 116 .
 {
     char b[40], v[12];
     cv_begin(240, 124, T_BG);
+    ui_folio_frame(124u, sys.page == PAGE_NETWORK ? 78u : 103u);
     cv_rect(0, 0, 240, 1, T_LINE);
     if (sys.page == PAGE_NETWORK) {              /* (the HAND meter follows the device KNOB 3 chose) */
         if (ble_app_scan_count() && net_meter_idx != net_cursor && ble_app_meter_select(net_cursor) == 0)
