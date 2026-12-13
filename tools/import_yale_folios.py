@@ -42,13 +42,18 @@ def label_text(value):
     if isinstance(value, dict):
         for lang_values in value.values():
             if isinstance(lang_values, list) and lang_values:
-                return str(lang_values[0].get("value", lang_values[0].get("@value", "")))
+                first = lang_values[0]
+                if isinstance(first, dict):
+                    return str(first.get("value", first.get("@value", "")))
+                return str(first)
             if isinstance(lang_values, str):
                 return lang_values
     if isinstance(value, list) and value:
-        return str(value[0].get("label", value[0].get("value", value[0].get("@value", ""))))
+        first = value[0]
+        if isinstance(first, dict):
+            return str(first.get("label", first.get("value", first.get("@value", ""))))
+        return str(first)
     return ""
-
 
 def service_id(value):
     """Return a IIIF Image API service id from v2 or v3 service shapes."""
