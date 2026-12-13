@@ -26,7 +26,7 @@ Pillow is needed only for image conversion. The manifest parser tests do not req
 python3 tests/yale_manifest_test.py
 ```
 
-These fixtures exercise the Presentation API v2 and v3 shapes, recto/verso resolution, and fail-closed handling of ambiguous labels. They do not download Yale images and do not prove that the live Yale manifest currently resolves every configured folio.
+These fixtures exercise Presentation API v2 and v3 service shapes, recto/verso resolution, the `85v-86r` foldout alias, ambiguous-label rejection, URL-host restrictions, and safe C-string escaping. They do not download Yale images and do not prove that the live Yale manifest currently resolves every configured folio.
 
 The same offline test is included at the start of `tests/run_tests.sh`:
 
@@ -64,7 +64,7 @@ To import a smaller selection or an additional folio, pass exact folio keys:
 python3 tools/import_yale_folios.py --out build/yale_subset.h --folios 84r 79v 85v-86r
 ```
 
-The importer must stop if a requested label cannot be resolved uniquely. Do not silently substitute another folio or a third-party scan. If Yale's current manifest uses a different label for a foldout, inspect the manifest label and update the resolver/tests deliberately before retrying.
+The importer must stop if a requested label cannot be resolved uniquely. It recognizes the common foldout label variant `85v and 86r (foldout)` for the requested key `85v-86r`. Do not silently substitute another folio or a third-party scan. If Yale's current manifest uses a different label, inspect the exact manifest label and update the resolver/tests deliberately before retrying. Both the requested URL and any final URL after HTTP redirects must remain HTTPS on `collections.library.yale.edu`.
 
 ## 5. Verify the generated header
 
