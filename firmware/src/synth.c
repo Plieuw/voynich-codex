@@ -143,6 +143,22 @@ static const character_t CHARACTERS[] = {
     {"SERGE SLOPE", 8, 82, {52, 72, 76, 80}, {{0}}, OSC_SERGE_SLOPE, {"RATIO", "SLOPE", "FOLD", "COUPLING"}},
     {"SERGE WAVE MULT", 10, 85, {64, 80, 72, 64}, {{0}}, OSC_SERGE_WAVEMULT, {"RATIO", "MULTIPLY", "FOLD", "STAGES"}},
 };
+/* MODEL_TRIM (v0.3.9, the user, 13 Dec: every model about as loud as the others): each character's level, Q8 (256:
+ * as it was), from the host survey (build/survey: mean |x| at the default knobs and at five knob sets, notes 36..72,
+ * target 1000, about where HERBARIUM was, so the FX and the presets keep their headroom). Indexed by the character; folded into the velocity gain once a block (no cost per sample) */
+#ifndef MODEL_TRIM_OF
+#define MODEL_TRIM_OF(ch) ((int32_t)MODEL_TRIM[ch])
+#endif
+static const uint16_t MODEL_TRIM[] = {
+     274,  210,  540,  501,   /* HERBARIUM, ASTRA, ROSETTA, BALNEA */
+     196,  143,  251,  202,   /* PHYLLOTAXIS FOLD, ROOT DISTORTION, BLOOM MULTIPLIER, CHEBYSHEV BLOOM */
+     249,  224,  139,  192,   /* ROOT CHAOS, ASTRA DUAL PHASE, ORBITAL FM, ZODIAC RINGMOD */
+     194,  115,  153,  202,   /* VECTOR PHASE TERRAIN, ROSETTA HARMONIC FOLD, ROSETTA CROSS-MOD, MODAL ARCHITECTURE */
+     219,  115,  83,  217,   /* FRACTAL PHASE, HYDROPHONE, TUBE NETWORK, MERIDIAN PULSE */
+     178,  184,  164,  194,   /* VOYNICH COMPLEX, ANIMISTIC, TRIPTYCH, FOLD CASCADE */
+     174,  154,  297,  141,   /* MEDICINE, RELIGION, SERGE TRIPLEX, SERGE MIRROR */
+     175,  274,  119,  158,   /* SERGE RUNG, SERGE TRIPLE, SERGE SLOPE, SERGE WAVE MULT */
+};
 #define CHAR_BOOT 0u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
 
@@ -726,7 +742,8 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
 static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
 {
     uint32_t i, cinc, steps, bph = blk.beat0, vid = (uint32_t)(v - voice);
-    int32_t pan, g = 128 - pr_div127((int32_t)(blk.vca_velo * (127 - (int32_t)v->vel)));   /* (VELO 0: every note the same) */
+    int32_t pan, g = (128 - pr_div127((int32_t)(blk.vca_velo * (127 - (int32_t)v->vel))))   /* (VELO 0: every note the same) */
+                     * MODEL_TRIM_OF(sys.character % NCHAR) >> 3;   /* (Q12, the model's level, v0.3.9) */
     osc_t o;
     filt_t fi;
     if (v->model_id != blk.ch->osc) {          /* a live voice may outlast a folio change */
@@ -783,7 +800,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         {   /* VCA: the envelope through its curve, the velocity as much as VELO says */
             int32_t e = v->env >> 9, e2 = (e >> 1) * (e >> 1) >> 13;   /* (e Q15; e2 = e^2) */
             e += blk.vca_curve >= 0 ? (e2 - e) * blk.vca_curve / 63 : (e - e2) * -blk.vca_curve / 64;
-            a = ((((c * e) >> 15) * g) >> 7) * v->gate_g >> 15;
+            a = (int32_t)(((int64_t)((c * e) >> 15) * g >> 12) * v->gate_g >> 15);   /* (64 bits: the trim may lift it) */
         }
         /* A model reset, retrigger or voice steal must not step the DAC from an
            unrelated old sample to a new oscillator value. Blend over 32 samples. */
@@ -1221,6 +1238,12 @@ static void synth_render(int32_t *out, uint32_t n)
                     sq = (v >> 1) * (v >> 1) >> 13;
                     t3 = (sq >> 1) * (v >> 1) >> 13;
                     v -= pr_div27(t3 * 4);
+                } else if (v > 24576 || v < -24576) {   /* (v0.3.9: a soft knee over 3/4, not the hard edge:
+                                                         * y = k + t - t^2 / 32768, flat at full scale) */
+                    int32_t t = (v < 0 ? -v : v) - 24576;
+                    t = t > 16384 ? 16384 : t;
+                    t = 24576 + t - (t * t >> 15);
+                    v = v < 0 ? -t : t;
                 }
                 out[2u * i + (uint32_t)c] = clamp(v, -32767, 32767);
             }

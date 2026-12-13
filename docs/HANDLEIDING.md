@@ -438,6 +438,21 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.3.9**: alle modellen even luid, en geen klikjes meer in de FX.
+  - **Volume:** elk model heeft een eigen niveau gekregen (gemeten bij zijn eigen knopstanden en vijf andere, op vier
+    tonen). Eerst lag het verschil tot 7 x (ROSETTA en BALNEA heel zacht, TUBE NETWORK en HYDROPHONE heel hard); nu
+    liggen ze binnen ongeveer 25 % van elkaar. De presets zijn opnieuw op niveau gebracht.
+  - **Klikjes in de FX:** de vertragingstijden werden één keer per blok (0,7 ms) uitgerekend uit de knoppen; draaide
+    een knop, of bewoog de SLOPE, de MATRIX, de HAND of het tempo hem, dan sprong de leeskop elk blok een stukje:
+    een klikje. Nu glijdt elke leeskop per sample naar zijn plek (zoals een bandkop, nooit een sprong), en ook de
+    grootte van de galmnetwerken glijdt. Gemeten met een knop die heen en weer draait: de grootste sprongen in het
+    signaal 10 tot 60 x kleiner (bv. SERGE FOLD ECHO, GRAVITY WELL, FRACTAL ECHO, MOVING CONSTELLATION).
+  - Het FX-signaal werd hard afgekapt als het te groot werd (korrels die opstapelen, een lange staart): nu zacht
+    afgerond. De uitgang zelf heeft een zachte knie boven 3/4 van het bereik in plaats van een harde rand.
+  - VELLUM PLATE DECAY en GRAVITY WELL MASS gaan iets minder ver (ze bleven doorklinken), BOTANICAL ECHO en TIME
+    ALCHEMIST iets zachter (ze liepen tegen de rand).
+  - Ook een paar trage delingen per sample weg (in MOVING CONSTELLATION, FRACTAL ECHO, CELESTIAL, GRAVITY).
+  - Niet op een FM-1 getest.
 - **v0.3.8**: de HAND zonder ander apparaat, op de pagina die je ziet.
   - **De lucht:** je hoeft geen apparaat te kiezen. De FM-1 luistert (HOST) naar alles wat er in de buurt via
     Bluetooth uitzendt (telefoons, koptelefoons, tv's ...), elk tegen zijn eigen, langzaam geleerde niveau. Een hand

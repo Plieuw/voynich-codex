@@ -1477,7 +1477,7 @@ static void osc_model_tests(void)
             printf("  (%s: note 31 %lld, note 96 %lld)\n", CHARACTERS[ch].name, (long long)nl, (long long)nh);
             notes = 0;
         }
-        if (def < 900 || def > 9000) {           /* (HERBARIUM, the others: ~2000..5000) */
+        if (def < 600 || def > 1700) {           /* (v0.3.9: MODEL_TRIM brings every model to ~1000; was 900..9000) */
             printf("  (%s: level %lld)\n", CHARACTERS[ch].name, (long long)def);
             levels = 0;
         }

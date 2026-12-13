@@ -101,6 +101,11 @@ lines) gets them back. Before anything goes onto an FM-1:
   the same sum); cg_fit / synth_fit: voices within 70 % of a block (3..8, down at once, up after ~0.5 s); synth_limit()
   = min(synth_max (audio.c's reactive guard), synth_fit); over it the oldest go with a quick release (voice.quick).
   Tests: guard_tests(). pr_ang now a 32-bit product (the same low bits); MODAL's link gains made in setup.
+  v0.3.9 (the user, 13 Dec: equal volume per model; clicks in the FX): synth.c MODEL_TRIM (Q8 per character, target
+  ~1000 mean |x|, folded into the velocity gain g, now Q12; the VCA product in 64 bits; build/survey style); fx.c
+  fx_gl (every tap's delay glided per sample, slots 0..33, reset in fx_layout) and fxfdn_t.size_q16 (the FDN size
+  glided; rev_reset clears it); the wet through fx_soft (no hard clamp); the master a soft knee over 24576. Presets
+  re-levelled; osc test bounds 600..1700.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod

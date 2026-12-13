@@ -39,7 +39,7 @@ static const uint8_t FX_WORLD[NFX] = {W_NONE, W_TIME, W_PITCH, W_SPACE, W_SPACE,
                                       W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC,
                                       W_GLASS, W_SHIMMER, W_GATE, W_FORMANT, W_ROOT, W_MERCURY, W_GRAVITY, W_ORGANISM,
                                       W_MATTER, W_MUTATION, W_SPACE, W_SPACE, W_TIME};
-static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 614, 690, 102, 512, 256, 220, 256, 230, 300, 180, 260, 240, 260, 240, 260, 220, 205, 205, 256, 256, 256};   /* (the wet levelled with
+static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 520, 600, 102, 512, 256, 220, 256, 230, 300, 180, 260, 240, 260, 240, 260, 220, 205, 205, 256, 256, 256};   /* (the wet levelled with
                                                   * the dry, measured: tests/liminal_test.c fx_tests; Q8) */
 static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while one turns) */
     {"DRY/WET", "TIME", "FEEDBACK", "MOTION"}, {"MIX", "TIME", "FEEDBACK", "MOTION"}, {"MIX", "INTERVAL", "ORBIT", "DELAY"},
@@ -100,18 +100,27 @@ static inline int32_t ps_run(fxps_t *s, const fxline_t *L, uint32_t ratio_q12)
 }
 
 /* the feedback delay network: four lines, a Hadamard matrix, each line damped */
-typedef struct { fxline_t ln[4]; int32_t z[4]; } fxfdn_t;
+typedef struct { fxline_t ln[4]; int32_t z[4]; int32_t size_q16; } fxfdn_t;   /* (size_q16: the size, glided) */
 static const uint16_t FDN_LEN[4] = {1499, 1877, 2129, 2539};
 static void fdn_run(fxfdn_t *f, int32_t in_l, int32_t in_r, int32_t size_q8, int32_t g_q15, int32_t damp_q15,
                     uint32_t mod, int32_t *out_l, int32_t *out_r, int32_t extra, uint8_t hold)
 {
     int32_t y[4], h[4], k;
+    if (!f->size_q16)                            /* (v0.3.9: the size glides, a sample at a time, as the taps do;
+                                                  * frozen, it stays where it was) */
+        f->size_q16 = size_q8 << 8;
+    if (!hold) {
+        int32_t d = (size_q8 << 8) - f->size_q16, st;
+        st = d >> 7;
+        st = !st ? d : st > 16 ? 16 : st < -16 ? -16 : st;
+        f->size_q16 += st;
+    }
     for (k = 0; k < 4; k++) {
-        uint32_t d = (uint32_t)(FDN_LEN[k] * size_q8 >> 8);
         /* A frozen FDN must not keep moving its read heads: even a tiny fractional
            delay change interpolates away high-frequency energy on every circuit. */
+        uint32_t d = (uint32_t)(FDN_LEN[k] * (f->size_q16 >> 8) >> 8);
         uint32_t dq = hold ? (d << 8) :
-            (d << 8) + (uint32_t)(fu_sin_fx(mod + (uint32_t)k * 0x40000000u, 3 << 8) + (3 << 8));
+            (uint32_t)(FDN_LEN[k] * f->size_q16 >> 8) + (uint32_t)(fu_sin_fx(mod + (uint32_t)k * 0x40000000u, 3 << 8) + (3 << 8));
         if ((dq >> 8) + 2u >= f->ln[k].len)
             dq = (f->ln[k].len - 3u) << 8;
         y[k] = ln_getq(&f->ln[k], dq);
@@ -190,7 +199,26 @@ static struct {
     int32_t vis[8];                              /* for the drawing: energies (taps, lines, grains ...), Q15-ish */
     uint8_t freeze;
     uint16_t freeze_size;
+    uint32_t gl[36];                             /* the taps' delays, glided a sample at a time (Q8; 0: not yet) */
 } fx;
+
+/* A tap's delay, glided a sample at a time (v0.3.9, the user: clicks in the FX). The delays are worked out once a block
+ * from the knobs (and the SLOPE, the MATRIX, the HAND, the tempo, the note); read as they were, every block's step was
+ * a jump of the read point, a click. Now each tap's read point moves to it: by 1/64 of the way a sample (~1.5 ms),
+ * at most a quarter sample a sample (a tape's pitch bend on big jumps, never a jump). Slot s: one tap */
+static inline uint32_t fx_gl(uint32_t s, uint32_t target_q8)
+{
+    uint32_t c = fx.gl[s];
+    int32_t d, st;
+    if (!c)                                      /* (the first time after a layout: where it is) */
+        return fx.gl[s] = target_q8;
+    d = (int32_t)(target_q8 - c);
+    st = d >> 6;
+    if (!st)
+        st = d;                                  /* (within a quarter sample: there) */
+    st = st > 64 ? 64 : st < -64 ? -64 : st;
+    return fx.gl[s] = c + (uint32_t)st;
+}
 
 static void fx_layout(uint32_t algo)             /* where each block's lines lie in the shared memory */
 {
@@ -243,6 +271,9 @@ static void fx_layout(uint32_t algo)             /* where each block's lines lie
     fx.adaa[0] = fx.adaa[1] = 0;
     fx.freeze = 0;
     fx.freeze_size = 0;
+    for (k = 0; k < 36u; k++)
+        fx.gl[k] = 0;
+    fx.fdn.size_q16 = 0;
 }
 
 static void fx_reset(void)                       /* (power-on, tests: silence, the playing hybrid from scratch) */
@@ -382,7 +413,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     }
     if (fx.algo == FX_ROOT) { root_d[0]=900u+(uint32_t)P0*2700u/32767u; root_d[1]=1700u+(uint32_t)P0*5100u/32767u; root_d[2]=3100u+(uint32_t)P0*7900u/32767u; root_fb=6000+(P1*17000>>15); root_couple=P2*7000>>15; }   /* (feedback and coupling under 1 together) */
     if (fx.algo == FX_MERCURY) { static const int8_t MINT[3]={-12,0,7}; int32_t base=clamp((int32_t)sys.last_note,36,84); for(k=0;k<3u;k++){int32_t nn=clamp(base+MINT[k]+((P0*12)>>15)-6,24,108); mercury_d[k]=0xFFFFFFFFu/(NOTE_INC[nn]>>8); if((mercury_d[k]>>8)+2u>=fx.rs[k].len) mercury_d[k]=(fx.rs[k].len-3u)<<8;} mercury_g=10000+(P1*14000>>15); }   /* (with the peers' quarter: under 1; it rang on by itself) */
-    if (fx.algo == FX_GRAVITY) { gravity_d=1200u+(uint32_t)P0*14000u/32767u; gravity_fb=5000+(P1*22000>>15); gravity_warp=P2; }
+    if (fx.algo == FX_GRAVITY) { gravity_d=1200u+(uint32_t)P0*14000u/32767u; gravity_fb=5000+(P1*19500>>15); gravity_warp=P2; }
     if (fx.algo == FX_ORGANISM) { space_size=60+(P0>>8); organism_g=9000+(P1*21000>>15); organism_drive=32768+P2*2; }
     if (fx.algo == FX_GLASS) {
         /* (v0.2.8: the knobs as named: RATE the motion's speed (in the rate table below, so it glides
@@ -446,7 +477,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
     }
     if (fx.algo == FX_VELLUM_PLATE) {
         plate_pre = 24u + (uint32_t)(P0 * 900 >> 15);
-        plate_g = 18500 + (P1 * 13500 >> 15);
+        plate_g = 18500 + (P1 * 12000 >> 15);   /* (v0.3.9: to 0.93; louder models rang on at 0.98) */
         plate_damp = 5000 + (P2 * 24500 >> 15);
     }
     if (fx.algo == FX_GATED_HALL) {
@@ -474,7 +505,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         e[7] += (xl < 0 ? -xl : xl) + (xr < 0 ? -xr : xr); /* stereo input energy; avoid L/R cancellation */
         switch (fx.algo) {
         case FX_TAPE: {                          /* TAPE ORBIT: modulated tape heads, cross-feedback and saturation */
-            uint32_t wob = (uint32_t)((int32_t)tape_delay + fu_sin_fx(fx.mod, tape_depth)) << 8;
+            uint32_t wob = fx_gl(0, tape_delay << 8) + ((uint32_t)fu_sin_fx(fx.mod, tape_depth) << 8);
             int32_t dl = ln_getq(&fx.a, wob), dr = ln_getq(&fx.b, wob + 173u * 256u);
             int32_t fb_l = (int32_t)((int64_t)dl * tape_fb >> 15), fb_r = (int32_t)((int64_t)dr * tape_fb >> 15);
             wl = fx_soft(dl + (dr >> 3)); wr = fx_soft(dr + (dl >> 3));
@@ -501,12 +532,12 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             uint32_t step = beat_step;       /* (1/16 .. 1/4 in six steps; calculated once per block) */
             int32_t fb = P1 * 27 >> 5, fbs = 0;   /* (to 0.84: at 0.94 it hardly died) */
             for (k = 0; k < 4u; k++) {
-                uint32_t d = step * (k + 1u) / 2u;   /* (v0.2.8: four taps over two TIME steps, so they fit
+                uint32_t d = step * (k + 1u) >> 1;   /* (v0.2.8: four taps over two TIME steps, so they fit
                                                      * the line: at a whole step each the last ones all clamped) */
                 int32_t t, pan;
-                if (d >= fx.a.len - 2u)
-                    d = fx.a.len - 3u;
-                t = ln_get(k & 1u ? &fx.b : &fx.a, d);
+                if (d >= fx.a.len - 3u)
+                    d = fx.a.len - 4u;
+                t = ln_getq(k & 1u ? &fx.b : &fx.a, fx_gl(1u + k, d << 8));
                 pan = fu_sin_fx(fx.mod + k * 0x40000000u, 16383) + 16384;   /* (where it is round the circle) */
                 wl += t * (32767 - pan) >> 16;
                 wr += t * pan >> 16;
@@ -524,9 +555,9 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             v1 = ps_run(&fx.ps[0], &fx.sl, celest_ratio[0]);
             v2 = ps_run(&fx.ps[1], &fx.sl, celest_ratio[1]);
             p1 = fu_sin_fx(fx.mod, 16383) + 16384;   /* (each voice on its own orbit: its place in the field) */
-            p2 = fu_sin_fx(fx.mod * 3u / 2u + 0x80000000u, 16383) + 16384;
-            dl = ln_get(&fx.a, celest_dly);
-            dr = ln_get(&fx.b, celest_dly + 331u);
+            p2 = fu_sin_fx(fx.mod + (fx.mod >> 1) + 0x80000000u, 16383) + 16384;
+            dl = ln_getq(&fx.a, fx_gl(5, celest_dly << 8));
+            dr = ln_getq(&fx.b, fx.gl[5] + (331u << 8));
             ln_put(&fx.a, (v1 * (32767 - p1) >> 15) + (v2 * (32767 - p2) >> 15) + (int32_t)((int64_t)dr * fb >> 15));
             ln_put(&fx.b, (v1 * p1 >> 15) + (v2 * p2 >> 15) + (int32_t)((int64_t)dl * fb >> 15));
             wl = (v1 * (32767 - p1) >> 15) + (v2 * (32767 - p2) >> 15) + dl;
@@ -561,7 +592,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         case FX_VELLUM_PLATE: {            /* diffused plate: shared pre-delay and FDN, four scalar all-pass states */
             int32_t dl, dr, ol, or_, x1, x2, x3, x4, y1, y2, y3, y4;
             ln_put(&fx.a, xl); ln_put(&fx.b, xr);
-            dl = ln_get(&fx.a, plate_pre); dr = ln_get(&fx.b, plate_pre);
+            dl = ln_getq(&fx.a, fx_gl(6, plate_pre << 8)); dr = ln_getq(&fx.b, fx.gl[6]);
             x1 = dl; y1 = fx.ap[0] - (x1 * 21000 >> 15); fx.ap[0] = x1 + (y1 * 21000 >> 15);
             x2 = y1; y2 = fx.ap[1] - (x2 * 17000 >> 15); fx.ap[1] = x2 + (y2 * 17000 >> 15);
             x3 = dr; y3 = fx.ap[2] - (x3 * 21000 >> 15); fx.ap[2] = x3 + (y3 * 21000 >> 15);
@@ -590,9 +621,9 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             for (k = 0; k < 6u; k++) {
                 uint32_t ph = fx.mod + (uint32_t)k * 0x2AAAAAAAu + (uint32_t)P2 * k * 0x01000000u;
                 int32_t wobble = sine_at(ph);
-                uint32_t d = (uint32_t)clamp((int32_t)chorus_base + (int32_t)((int64_t)wobble * chorus_depth >> 15),
-                                             8, (int32_t)fx.a.len - 4);
-                int32_t tl = ln_get(&fx.a, d), tr = ln_get(&fx.b, d + k * 37u);
+                uint32_t d = (uint32_t)clamp((int32_t)(k ? fx.gl[7] : fx_gl(7, chorus_base << 8)) +
+                                             (int32_t)((int64_t)wobble * chorus_depth >> 7), 8 << 8, ((int32_t)fx.a.len - 4) << 8);
+                int32_t tl = ln_getq(&fx.a, d), tr = ln_getq(&fx.b, d + ((k * 37u) << 8));
                 if (k & 1u) { sl += tr >> 2; sr += tl >> 2; }
                 else { sl += tl >> 2; sr += tr >> 2; }
                 e[k] += (tl < 0 ? -tl : tl) + (tr < 0 ? -tr : tr);
@@ -601,7 +632,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             break;
         }
         case FX_SERGE_ECHO: {             /* MUTATION: crossed stereo delay, Serge multiplication in the feedback path */
-            int32_t dl = ln_get(&fx.a, echo_d[0]), dr = ln_get(&fx.b, echo_d[1]);
+            int32_t dl = ln_getq(&fx.a, fx_gl(8, echo_d[0] << 8)), dr = ln_getq(&fx.b, fx_gl(9, echo_d[1] << 8));
             int32_t cl = pf_serge_cross(dl, dr, echo_fold);
             int32_t cr = pf_serge_cross(dr, dl, echo_fold);
             /* Cross the channels only inside the feedback loop. A dry centre remains
@@ -620,14 +651,14 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             int32_t resonant = 0, delayed, cross, ol, or_;
             ln_put(&fx.sl, x);
             for (k = 0; k < 3u; k++) {
-                int32_t y = ln_getq(&fx.rs[k], cloud_d[k]);
+                int32_t y = ln_getq(&fx.rs[k], fx_gl(10u + k, cloud_d[k]));
                 fx.rz[k] += (int32_t)((int64_t)(y - fx.rz[k]) * cloud_damp >> 15);
                 ln_put(&fx.rs[k], clamp((x >> 2) + (int32_t)((int64_t)fx.rz[k] * cloud_g >> 15),
                                         -65534, 65534));
                 resonant += y;
                 e[k] += y < 0 ? -y : y;
             }
-            delayed = ln_get(&fx.sl, 320u + (uint32_t)(P0 >> 6));
+            delayed = ln_getq(&fx.sl, fx_gl(13, (320u + (uint32_t)(P0 >> 6)) << 8));
             cross = pf_serge_cross(pr_div3(resonant), delayed, cloud_fold);
             fdn_run(&fx.fdn, cross >> 1, cross >> 1, cloud_size, clamp(19000 + (P2 >> 2), 0, 30000),
                     clamp(19000 + (P1 >> 1), 0, 32000), fx.mod, &ol, &or_, 0, 0);
@@ -642,7 +673,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             int32_t s = 0, ol, or_, bp;
             for (k = 0; k < 3u; k++) {
                 int32_t y;
-                uint32_t d = metal_d[k];            /* (period prepared once per block) */
+                uint32_t d = fx_gl(14u + k, metal_d[k]);   /* (period prepared once per block, glided) */
                 y = ln_getq(&fx.rs[k], d);
                 fx.rz[k] += (int32_t)((int64_t)(y - fx.rz[k]) * metal_damp >> 15);
                 ln_put(&fx.rs[k], clamp((x >> 2) + (int32_t)((int64_t)fx.rz[k] * metal_g >> 15), -65534, 65534));
@@ -701,8 +732,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 e[k] += s < 0 ? -s : s;
             }
             if (fx.algo == FX_BOTAN) {           /* the echoes on the grains: taps out of the same lines */
-                wl += ln_get(&fx.a, botan_d) * P2 >> 16;
-                wr += ln_get(&fx.b, botan_d + 997u) * P2 >> 16;
+                wl += ln_getq(&fx.a, fx_gl(17, botan_d << 8)) * P2 >> 16;
+                wr += ln_getq(&fx.b, fx.gl[17] + (997u << 8)) * P2 >> 16;
             }
             if (fx.algo == FX_REVERSE) {
                 wl += ln_get(&fx.a, 2800u) * P2 >> 17;
@@ -710,9 +741,9 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             }
             break;
         }
-        case FX_ROOT: { int32_t y0=ln_get(&fx.rs[0],root_d[0]),y1=ln_get(&fx.rs[1],root_d[1]),y2=ln_get(&fx.rs[2],root_d[2]); int32_t m01=(y0+y1)>>1,m12=(y1+y2)>>1,cross=(y0-y2)>>2; ln_put(&fx.rs[0],fx_soft(xl+(int32_t)((int64_t)(y1+(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m12*root_couple>>15))); ln_put(&fx.rs[1],fx_soft(x+(int32_t)((int64_t)(y0+y2)*root_fb>>16)+(int32_t)((int64_t)m01*root_couple>>15))); ln_put(&fx.rs[2],fx_soft(xr+(int32_t)((int64_t)(y1-(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m01*root_couple>>15))); wl=y0+(y1>>1); wr=y2+(y1>>1); e[0]+=fx_abs(y0); e[1]+=fx_abs(y1); e[2]+=fx_abs(y2); break; }
-        case FX_MERCURY: { int32_t v[3],sum=0,coupling; for(k=0;k<3u;k++){v[k]=ln_getq(&fx.rs[k],mercury_d[k]);sum+=v[k];} coupling=fx_soft((v[0]-v[2])>>2); for(k=0;k<3u;k++){int32_t peer=pr_div2k(sum-v[k],1); fx.rz[k]+=(int32_t)((int64_t)(v[k]-fx.rz[k])*(9000+(P2*18000>>15))>>15); ln_put(&fx.rs[k],fx_soft((x>>2)+(int32_t)((int64_t)fx.rz[k]*mercury_g>>15)+(peer>>2)+(k==1?coupling>>1:0))); e[k]+=fx_abs(v[k]);} wl=(v[0]+v[1])>>1; wr=(v[2]+v[1])>>1; break; }
-        case FX_GRAVITY: { uint32_t d0=(uint32_t)((int32_t)gravity_d+fu_sin_fx(fx.mod,(int32_t)(P2*gravity_d>>20))); uint32_t d1=(uint32_t)((int32_t)(gravity_d*3u/2u)+fu_sin_fx(fx.mod*3u/2u,(int32_t)(P2*gravity_d>>21))); int32_t a0=ln_get(&fx.a,d0),a1=ln_get(&fx.a,d1),b0=ln_get(&fx.b,d0+173u),b1=ln_get(&fx.b,d1+251u),fold=fx_soft((a0+a1+b0+b1)>>1); ln_put(&fx.a,fx_soft(xl+(int32_t)((int64_t)(b1+pr_div3(fold))*gravity_fb>>15))); ln_put(&fx.b,fx_soft(xr+(int32_t)((int64_t)(a1-pr_div3(fold))*gravity_fb>>15))); wl=a0+(a1>>1)+(fold*gravity_warp>>16); wr=b0+(b1>>1)-(fold*gravity_warp>>16); e[0]+=fx_abs(a0); e[1]+=fx_abs(a1); e[2]+=fx_abs(b0); e[3]+=fx_abs(b1); break; }
+        case FX_ROOT: { int32_t y0=ln_getq(&fx.rs[0],fx_gl(18,root_d[0]<<8)),y1=ln_getq(&fx.rs[1],fx_gl(19,root_d[1]<<8)),y2=ln_getq(&fx.rs[2],fx_gl(20,root_d[2]<<8)); int32_t m01=(y0+y1)>>1,m12=(y1+y2)>>1,cross=(y0-y2)>>2; ln_put(&fx.rs[0],fx_soft(xl+(int32_t)((int64_t)(y1+(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m12*root_couple>>15))); ln_put(&fx.rs[1],fx_soft(x+(int32_t)((int64_t)(y0+y2)*root_fb>>16)+(int32_t)((int64_t)m01*root_couple>>15))); ln_put(&fx.rs[2],fx_soft(xr+(int32_t)((int64_t)(y1-(cross>>1))*root_fb>>15)+(int32_t)((int64_t)m01*root_couple>>15))); wl=y0+(y1>>1); wr=y2+(y1>>1); e[0]+=fx_abs(y0); e[1]+=fx_abs(y1); e[2]+=fx_abs(y2); break; }
+        case FX_MERCURY: { int32_t v[3],sum=0,coupling; for(k=0;k<3u;k++){v[k]=ln_getq(&fx.rs[k],fx_gl(21u+k,mercury_d[k]));sum+=v[k];} coupling=fx_soft((v[0]-v[2])>>2); for(k=0;k<3u;k++){int32_t peer=pr_div2k(sum-v[k],1); fx.rz[k]+=(int32_t)((int64_t)(v[k]-fx.rz[k])*(9000+(P2*18000>>15))>>15); ln_put(&fx.rs[k],fx_soft((x>>2)+(int32_t)((int64_t)fx.rz[k]*mercury_g>>15)+(peer>>2)+(k==1?coupling>>1:0))); e[k]+=fx_abs(v[k]);} wl=(v[0]+v[1])>>1; wr=(v[2]+v[1])>>1; break; }
+        case FX_GRAVITY: { uint32_t gq=fx_gl(24,gravity_d<<8); uint32_t d0=gq+((uint32_t)fu_sin_fx(fx.mod,(int32_t)(P2*gravity_d>>20))<<8); uint32_t d1=gq+(gq>>1)+((uint32_t)fu_sin_fx(fx.mod+(fx.mod>>1),(int32_t)(P2*gravity_d>>21))<<8); int32_t a0=ln_getq(&fx.a,d0),a1=ln_getq(&fx.a,d1),b0=ln_getq(&fx.b,d0+(173u<<8)),b1=ln_getq(&fx.b,d1+(251u<<8)),fold=fx_soft((a0+a1+b0+b1)>>1); ln_put(&fx.a,fx_soft(xl+(int32_t)((int64_t)(b1+pr_div3(fold))*gravity_fb>>15))); ln_put(&fx.b,fx_soft(xr+(int32_t)((int64_t)(a1-pr_div3(fold))*gravity_fb>>15))); wl=a0+(a1>>1)+(fold*gravity_warp>>16); wr=b0+(b1>>1)-(fold*gravity_warp>>16); e[0]+=fx_abs(a0); e[1]+=fx_abs(a1); e[2]+=fx_abs(b0); e[3]+=fx_abs(b1); break; }
         case FX_ORGANISM: { int32_t ol,or_,a1,a2,b1,b2; fdn_run(&fx.fdn,fx_soft(xl),fx_soft(xr),space_size,organism_g,18000,fx.mod,&ol,&or_,0,0); a1=svf_bp(&fx.sv[0],ol,1200+(P0*5000>>15),9000); a2=svf_bp(&fx.sv[1],ol,4200+(P0*9000>>15),11000); b1=svf_bp(&fx.sv[2],or_,1200+(P0*5000>>15),9000); b2=svf_bp(&fx.sv[3],or_,4200+(P0*9000>>15),11000); wl=fx_soft((int32_t)((int64_t)(a1+a2)*organism_drive>>16)); wr=fx_soft((int32_t)((int64_t)(b1+b2)*organism_drive>>16)); e[0]+=fx_abs(a1);e[1]+=fx_abs(a2);e[2]+=fx_abs(b1);e[3]+=fx_abs(b2); break; }
         case FX_GLASS: {
             uint32_t ph_l = fx.mod;
@@ -742,7 +773,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             break;
         }
         case FX_GATE: {
-            int32_t dl = ln_get(&fx.a, mirror_delay), dr = ln_get(&fx.b, mirror_delay + 173u);
+            int32_t dl = ln_getq(&fx.a, fx_gl(25, mirror_delay << 8)), dr = ln_getq(&fx.b, fx.gl[25] + (173u << 8));
             int32_t lp_l, lp_r, gate, fb_l, fb_r;
             fx.lp[0] += (int32_t)((int64_t)(dl - fx.lp[0]) * (5000 + (P2 * 18000 >> 15)) >> 15);
             fx.lp[1] += (int32_t)((int64_t)(dr - fx.lp[1]) * (5000 + (P2 * 18000 >> 15)) >> 15);
@@ -758,7 +789,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             break;
         }
         case FX_FORMANT: {
-            int32_t dl = ln_get(&fx.a, mirror_delay), dr = ln_get(&fx.b, mirror_delay + 251u);
+            int32_t dl = ln_getq(&fx.a, fx_gl(25, mirror_delay << 8)), dr = ln_getq(&fx.b, fx.gl[25] + (251u << 8));
             int32_t l1 = svf_bp(&fx.sv[0], dl, formant_f1, 11000);
             int32_t l2 = svf_bp(&fx.sv[1], dl, formant_f2, 11000);
             int32_t r1 = svf_bp(&fx.sv[2], dr, formant_f1, 11000);
@@ -778,7 +809,7 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             v1 = ps_run(&fx.ps[0], &fx.sl, harmonic_ratio[0]);
             v2 = ps_run(&fx.ps[1], &fx.sl, harmonic_ratio[1]);
             pan = fu_sin_fx(fx.mod, 16383) + 16384;
-            dl = ln_get(&fx.a, harmonic_delay); dr = ln_get(&fx.b, harmonic_delay + 257u);
+            dl = ln_getq(&fx.a, fx_gl(26, harmonic_delay << 8)); dr = ln_getq(&fx.b, fx.gl[26] + (257u << 8));
             wl = (v1 * (32767 - pan) >> 15) + (v2 * pan >> 15) + dl;
             wr = (v1 * pan >> 15) + (v2 * (32767 - pan) >> 15) + dr;
             ln_put(&fx.a, (v1 * (32767 - pan) >> 15) + (v2 * pan >> 15) + (int32_t)((int64_t)dr * harmonic_fb >> 15));
@@ -812,15 +843,17 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
             ln_put(&fx.a, xl);
             ln_put(&fx.b, xr);
             for (k = 1; k < 8u; k++) {
-                uint32_t d = step * k / 4u;      /* (TIME sets the grid, a quarter of its step: seven taps in
+                uint32_t d = step * k >> 2;      /* (TIME sets the grid, a quarter of its step: seven taps in
                                                   * the line; at step x k only one or two fitted, STARS was dead) */
                 int32_t t;
-                if (d >= fx.a.len - 2u)
+                uint32_t dq;
+                if (d >= fx.a.len - 3u)
                     break;
+                dq = fx_gl(26u + k, d << 8);     /* (slots 27 .. 33) */
                 g = (int32_t)((int64_t)g * fb >> 15);
                 if (!(fractal_stars & (uint8_t)(1u << k)))
                     continue;
-                t = (ln_get(&fx.a, d) + ln_get(&fx.b, d)) >> 1;
+                t = (ln_getq(&fx.a, dq) + ln_getq(&fx.b, dq)) >> 1;
                 t = (int32_t)((int64_t)t * g >> 15);
                 sum += t;
                 if (k & 1u)
@@ -828,8 +861,8 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                 else
                     wr += t;
                 e[k] += t < 0 ? -t : t;
-                if (d / 2u > 8u) {               /* (and its half: the echo of the echo) */
-                    int32_t h = ln_get(k & 1u ? &fx.b : &fx.a, d / 2u) * g >> 16;
+                if ((d >> 1) > 8u) {             /* (and its half: the echo of the echo) */
+                    int32_t h = ln_getq(k & 1u ? &fx.b : &fx.a, dq >> 1) * g >> 16;
                     wl += h;
                     wr += h;
                 }
@@ -842,8 +875,12 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
         }
         wl = wl * wet_gain >> 8;
         wr = wr * wet_gain >> 8;
-        l[i] += ((int32_t)((int64_t)(clamp(wl, -98301, 98301) - xl) * mix >> 15)) * 2;   /* (dry -> wet by MIX) */
-        r[i] += ((int32_t)((int64_t)(clamp(wr, -98301, 98301) - xr) * mix >> 15)) * 2;
+        /* (v0.3.9: the wet rounded off, not cut: grains piling up, a hot model into a long tail, used to hit the hard
+         * clamp, a click each time) */
+        wl = fx_soft(wl);                        /* (continuous: near straight to a third of the scale) */
+        wr = fx_soft(wr);
+        l[i] += ((int32_t)((int64_t)(wl - xl) * mix >> 15)) * 2;   /* (dry -> wet by MIX) */
+        r[i] += ((int32_t)((int64_t)(wr - xr) * mix >> 15)) * 2;
     }
     for (k = 0; k < 8u; k++)                     /* (the drawing's energies: a block's mean, smoothed) */
         fx.vis[k] += (e[k] / (int32_t)n - fx.vis[k]) >> 2;
@@ -902,6 +939,7 @@ static void rev_reset(void)
     rev.pitch.len = 4096u;
     rev.pitch.w = 0;
     rev.ps.p = 0;
+    rev.fdn.size_q16 = 0;                        /* (the size starts where it is asked, then glides) */
     rev.algo = (uint8_t)(sys.rev_algo % NREV);
     rev.fade = 0;
     rev.mod = 0;
