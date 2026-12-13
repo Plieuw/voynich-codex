@@ -24,7 +24,7 @@ class YaleManifestTests(unittest.TestCase):
         pages = list(IMPORTER.canvases(manifest))
         self.assertEqual(pages, [("f68r", "https://collections.library.yale.edu/iiif/2/page68")])
 
-    def test_presentation_v3_canvas(self):
+    def test_presentation_v3_canvas_with_service_list(self):
         manifest = {
             "items": [{
                 "label": {"en": ["f85v-86r"]},
@@ -39,13 +39,21 @@ class YaleManifestTests(unittest.TestCase):
         pages = list(IMPORTER.canvases(manifest))
         self.assertEqual(pages, [("f85v-86r", "https://collections.library.yale.edu/iiif/3/rosettes")])
 
-    def test_exact_folio_resolution(self):
+    def test_presentation_v3_service_object(self):
+        service = {"id": "https://collections.library.yale.edu/iiif/3/page", "type": "ImageService3"}
+        self.assertEqual(IMPORTER.service_id(service), "https://collections.library.yale.edu/iiif/3/page")
+
+    def test_exact_folio_resolution_recto_verso(self):
         pages = [
             ("f68r", "https://collections.library.yale.edu/iiif/2/a"),
             ("f68v", "https://collections.library.yale.edu/iiif/2/b"),
         ]
         self.assertEqual(IMPORTER.resolve(pages, "68r")[0], "f68r")
         self.assertEqual(IMPORTER.resolve(pages, "68v")[0], "f68v")
+
+    def test_rosettes_foldout_label_alias(self):
+        pages = [("85v and 86r (foldout)", "https://collections.library.yale.edu/iiif/2/rosettes")]
+        self.assertEqual(IMPORTER.resolve(pages, "85v-86r")[0], "85v and 86r (foldout)")
 
     def test_ambiguous_folio_fails_closed(self):
         pages = [
@@ -54,6 +62,14 @@ class YaleManifestTests(unittest.TestCase):
         ]
         with self.assertRaises(RuntimeError):
             IMPORTER.resolve(pages, "68r")
+
+    def test_non_yale_and_non_https_urls_rejected(self):
+        self.assertTrue(IMPORTER.yale_url("https://collections.library.yale.edu/iiif/2/page"))
+        self.assertFalse(IMPORTER.yale_url("http://collections.library.yale.edu/iiif/2/page"))
+        self.assertFalse(IMPORTER.yale_url("https://example.org/iiif/2/page"))
+
+    def test_c_string_escapes_quotes_and_backslashes(self):
+        self.assertEqual(IMPORTER.c_string('a"b\\c'), '"a\\"b\\\\c"')
 
 
 if __name__ == "__main__":
