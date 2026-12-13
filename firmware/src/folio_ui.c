@@ -797,6 +797,17 @@ static void mod_adsr(uint32_t t)
             lx = x; ly = y - (w << 4); rx = x; ry = y + (w << 4);
         }
     }
+    /* Four marginal stage marks keep the envelope legible as four distinct events, not one falling contour.
+     * They are manuscript glyphs rather than a modern ADSR bar/label row; each sits below its own segment. */
+    {
+        static const uint8_t mark[4] = {2u, 7u, 4u, 12u};
+        int32_t mx[4] = {(x0 + xa) / 2, (xa + xd) / 2, (xd + xs) / 2, (xs + xr) / 2};
+        for (k = 0; k < 4; k++) {
+            uint16_t ink = (k == 0 ? T_ACCENT : T_MID);
+            fu_glyph(mx[k] - 3, 220, mark[k], ink);
+            fu_dot(mx[k], 229, 1, ink);
+        }
+    }
     fu_ellipse(xa << 4, ytop << 4, 16 << 4, 7 << 4, 24, T_THEME);   /* the top pool (the peak) */
     fu_ellipse(((xd + xs) / 2) << 4, ys << 4, ((xs - xd) / 2 + 10) << 4, 9 << 4, 28, T_THEME);   /* the sustain pool */
     fu_ellipse(xr << 4, (ybot + 6) << 4, 18 << 4, 6 << 4, 24, T_MID);   /* where it drains */
