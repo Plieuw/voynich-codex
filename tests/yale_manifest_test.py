@@ -12,6 +12,9 @@ SPEC.loader.exec_module(IMPORTER)
 
 
 class YaleManifestTests(unittest.TestCase):
+    def test_uses_canonical_yale_manifest_endpoint(self):
+        self.assertEqual(IMPORTER.MANIFEST, "https://collections.library.yale.edu/manifests/2002046")
+
     def test_presentation_v2_canvas(self):
         manifest = {
             "sequences": [{"canvases": [{
