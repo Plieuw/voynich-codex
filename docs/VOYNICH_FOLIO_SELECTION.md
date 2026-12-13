@@ -54,7 +54,7 @@ based on the dominant illustrations.
 | FILTER — OINTMENTS | f99r | Container and root imagery becomes a dense resonant layer with a slow, memory-bearing smear and a soft knee. |
 | FILTER — SMOKE | f89r | Pharmaceutical plant fragments are reimagined as three diffuse, drifting spectral bands; this is a visual metaphor, not a claim that the page depicts smoke. |
 | ORGAN | f94v | Herbal root system: partials and organ voices grow from a shared source. |
-| FX atlas | f85v–86r | Nine-rosette foldout as the map of effect worlds; each effect replaces the central dynamic illustration with its own motif. |
+| FX atlas | f85v–86r | Nine connected rosettes form a visual index of effect families; each selected effect replaces the central dynamic illustration with its own motif. This is a page composition, not a nine-node DSP topology. |
 
 ## FX world folios
 
