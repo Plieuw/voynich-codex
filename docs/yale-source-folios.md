@@ -60,3 +60,12 @@ The contact sheet and individual 1024-pixel review images were inspected after t
 The first crop contact sheet is generated as `yale-folio-crop-contact-sheet.jpg`; individual source and crop images are included in the Yale workflow artifact. The crop rectangles live in `tools/yale_folio_crops.json` as normalized source-image coordinates. They are reviewable configuration, not inferred semantic boundaries.
 
 At 120×120 pixels and two bits per pixel, each candidate bitmap occupies 3,600 bytes; all nine occupy 32,400 bytes (31.64 KiB) of packed pixel data. The generated C header is larger because each byte is written as textual hexadecimal. This is a flash estimate only: no bitmap has been linked into firmware, and the actual firmware flash/RAM impact must be measured from the linker map after integration. The intended implementation is immutable flash-resident bitmap data drawn into the existing framebuffer, with no second full-size runtime image buffer.
+
+
+### f82v crop refinement (2026-12-13)
+
+The first crop began too low and clipped the upper portions of the bathing figures. The crop now begins at 60% of the source height and retains the figures, paired arches, pool and connecting forms as one composition. The revised crop was checked in the generated Yale review artifact for commit `8abba9cd1d601ef2ce6fd1786bebb510ea024796`.
+
+### Renderer geometry note
+
+The FM1 folio renderer does not use a single 240×124 canvas for the whole page. It renders two strips into the existing 240-pixel-wide canvas: an upper 124-row strip and a lower 116-row strip, positioned at y=0 and y=124. The existing canvas storage is reused for each strip. Any future Yale bitmap compositor must respect this two-pass geometry and must not allocate a second full-screen framebuffer.
