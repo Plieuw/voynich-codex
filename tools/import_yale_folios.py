@@ -163,7 +163,8 @@ def main():
     ]
     crop_config = json.loads(args.crop_config.read_text(encoding="utf-8")) if args.crop_config.is_file() else {}
     records = []
-    review_tiles = []\n    crop_tiles = []
+    review_tiles = []
+    crop_tiles = []
     if args.preview_dir:
         args.preview_dir.mkdir(parents=True, exist_ok=True)
     for index, folio in enumerate(args.folios):
