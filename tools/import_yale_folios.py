@@ -131,11 +131,15 @@ def c_string(value):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--size", type=int, default=120)
+    ap.add_argument("--size", type=int, default=120, help="packed FM1 bitmap width")
+    ap.add_argument("--source-size", type=int, default=1024, help="Yale IIIF source width for review images")
+    ap.add_argument("--preview-dir", type=Path, help="also save source JPEGs and a contact sheet here")
     ap.add_argument("--folios", nargs="+", default=DEFAULT_FOLIOS)
     args = ap.parse_args()
     if not 32 <= args.size <= 160:
         ap.error("--size must be between 32 and 160")
+    if not 240 <= args.source_size <= 2048:
+        ap.error("--source-size must be between 240 and 2048")
     try:
         from PIL import Image
     except ImportError:
@@ -156,14 +160,28 @@ def main():
         "typedef struct { const char *folio; const char *source; const char *sha256; const uint8_t *pixels; } yale_folio_t;",
     ]
     records = []
+    review_tiles = []
+    if args.preview_dir:
+        args.preview_dir.mkdir(parents=True, exist_ok=True)
     for index, folio in enumerate(args.folios):
         label, service = resolve(pages, folio)
         if not yale_url(service):
             raise ValueError("Manifest contains a non-Yale image service: " + service)
-        url = service + f"/full/{args.size},{args.size}/0/default.jpg"
+        url = service + f"/full/{args.source_size},/0/default.jpg"
         data = get(url)
         digest = hashlib.sha256(data).hexdigest()
-        im = Image.open(BytesIO(data)).convert("L")
+        source_image = Image.open(BytesIO(data)).convert("RGB")
+        if args.preview_dir:
+            slug = re.sub(r"[^a-z0-9]+", "-", folio.lower()).strip("-")
+            (args.preview_dir / f"{slug}-yale-source.jpg").write_bytes(data)
+            thumb = source_image.copy()
+            thumb.thumbnail((240, 240), getattr(Image, "Resampling", Image).LANCZOS)
+            tile = Image.new("RGB", (260, 278), (245, 239, 222))
+            tile.paste(thumb, ((260 - thumb.width) // 2, 26 + (240 - thumb.height) // 2))
+            from PIL import ImageDraw
+            ImageDraw.Draw(tile).text((10, 7), folio, fill=(35, 29, 22))
+            review_tiles.append(tile)
+        im = source_image.convert("L")
         resampling = getattr(Image, "Resampling", Image).LANCZOS
         im.thumbnail((args.size, args.size), resampling)
         canvas = Image.new("L", (args.size, args.size), 255)
@@ -189,6 +207,13 @@ def main():
     out.extend(["};", "#endif"])
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("\n".join(out) + "\n", encoding="utf-8")
+    if args.preview_dir and review_tiles:
+        columns = 3
+        rows = (len(review_tiles) + columns - 1) // columns
+        sheet = Image.new("RGB", (columns * 260, rows * 278), (232, 224, 204))
+        for i, tile in enumerate(review_tiles):
+            sheet.paste(tile, ((i % columns) * 260, (i // columns) * 278))
+        sheet.save(args.preview_dir / "yale-folio-contact-sheet.jpg", quality=92)
     print(f"Wrote {args.out} from {len(records)} Yale folios; original image hashes recorded.")
 
 
