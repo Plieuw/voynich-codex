@@ -5,7 +5,7 @@ This guide describes the reproducible path from Yale's catalog record for Beinec
 ## 1. Authoritative source
 
 - Catalog record: <https://collections.library.yale.edu/catalog/2002046>
-- IIIF Presentation manifest: <https://collections.library.yale.edu/manifests/oid/2002046>
+- IIIF Presentation manifest: <https://collections.library.yale.edu/manifests/2002046>
 - Yale permissions and copyright guidance: <https://beinecke.library.yale.edu/about/permissions-and-copyright>
 
 The importer is intentionally restricted to HTTPS URLs on `collections.library.yale.edu`. It resolves folio labels from the manifest rather than guessing from page order or using third-party image mirrors.
