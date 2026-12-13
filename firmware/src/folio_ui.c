@@ -2109,16 +2109,35 @@ static void folio_matrix(uint32_t t)
     static const int16_t nx[6] = {24, 62, 101, 140, 179, 216};
     static const int16_t ny[6] = {112, 82, 112, 82, 112, 82};
     static const char *const node[6] = {"OSC", "FOLD", "X-MOD", "FILTER", "FX", "OUT"};
-    uint32_t i, lane;
+    uint32_t i, lane, petal;
     cv_text(8, 6, &AF_S, matrix_view ? "THE VOYNICH LOGIC" : "THE VOYNICH MATRIX", T_THEME);
     cv_text_r(232, 6, &AF_S, "HOME", T_MID, T_BG);
-    for (i = 0; i < 5u; i++) {
+    /* The signal path is written as six small manuscript roundels, not modern
+       control nodes. Their eight petals echo the folio rosettes; the true route
+       and all four live modulation strands remain driven by sys.matrix below. */
+    for (i = 0; i < 5u; i++)
         fu_line(nx[i] << 4, ny[i] << 4, nx[i + 1u] << 4, ny[i + 1u] << 4, T_TINT);
-        fu_ellipse(nx[i] << 4, ny[i] << 4, 17 << 4, 17 << 4, 24, T_MID);
-        cv_text(nx[i] - text_w(&AF_S, node[i]) / 2, ny[i] + 21, &AF_S, node[i], T_TEXT);
+    for (i = 0; i < 6u; i++) {
+        int32_t cx = nx[i], cy = ny[i];
+        uint16_t ink = i == 5u ? T_THEME : T_MID;
+        fu_ellipse(cx << 4, cy << 4, 17 << 4, 17 << 4, 28, ink);
+        fu_ellipse(cx << 4, cy << 4, 11 << 4, 11 << 4, 24, T_TINT);
+        for (petal = 0; petal < 8u; petal++) {
+            uint32_t a = petal * 0x20000000u;
+            int32_t px = cx + fu_cos(a, 8 << 4) / 16;
+            int32_t py = cy + fu_sin(a, 8 << 4) / 16;
+            fu_ellipse(px << 4, py << 4, 3 << 4, 2 << 4, 8, ink);
+        }
+        fu_dot(cx, cy, i == 5u ? 3 : 2, i == 5u ? T_ACCENT : T_THEME);
+        cv_text(cx - text_w(&AF_S, node[i]) / 2, cy + 21, &AF_S, node[i], T_TEXT);
     }
-    fu_ellipse(nx[5] << 4, ny[5] << 4, 17 << 4, 17 << 4, 24, T_THEME);
-    cv_text(nx[5] - text_w(&AF_S, node[5]) / 2, ny[5] + 21, &AF_S, node[5], T_TEXT);
+    /* A restrained marginal hand: three source-page marks on each side. */
+    fu_glyph(5, 36, 2u, T_DIM);
+    fu_glyph(5, 52, 7u, T_DIM);
+    fu_glyph(5, 68, 4u, T_DIM);
+    fu_glyph(228, 36, 8u, T_DIM);
+    fu_glyph(228, 52, 1u, T_DIM);
+    fu_glyph(228, 68, 12u, T_DIM);
     /* Four independent modulation strands; destinations span the whole signal chain. */
     for (lane = 0; lane < 4u; lane++) {
         uint32_t base = lane * 3u, src = sys.matrix[base] % 11u, dst = sys.matrix[base + 1u] % 13u;
