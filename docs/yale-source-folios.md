@@ -28,3 +28,28 @@ For the full operator procedure—including offline parser tests, exact commands
 The import step does **not** by itself place the generated bitmaps on the FM1 display. Firmware integration must first account for the FM1's constrained memory and render budget, then composite live controls as a separate layer over the scan. Until that integration is completed and screenshot-tested, existing procedural drawings remain the displayed UI and must not be described as direct Yale scans.
 
 The Voynich script remains undeciphered. Folio-to-sound associations in LIMINAL are contemporary design interpretations, not claims about the manuscript's original meaning. Yale's own description identifies the manuscript's botanical, astronomical/astrological, balneological, cosmological, pharmaceutical and recipe sections.
+
+
+## Visual audit of the nine imported Yale canvases
+
+The contact sheet and individual 1024-pixel review images were inspected after the live import. These are visual observations, not interpretations of the undeciphered text.
+
+| Imported canvas | What is actually visible | Useful UI relationship to test |
+|---|---|---|
+| f68r | Two smaller star diagrams and a large circular star chart on a wide opening | LFO, modulation orbit, slow celestial movement; crop the large right-hand chart rather than shrinking the entire opening |
+| f70r | Three distinct circular diagrams across a wide opening | Three-stage oscillator/fold comparison; use one roundel or a deliberate three-part composition |
+| f71r | A large zodiacal circular arrangement with figures around the ring | ARP cycle and circular note order |
+| f79v | A vertical chain of figures, vessels and flowing connections beside text | Filter/conduit path; isolate the illustrated left margin |
+| f82v | Several bathing figures, vessels and a broad green pool with curved connections | Resonant/filter flow and connected pools |
+| f84r | Horizontal green bathing pools with figures and a visible water feed | Filter movement, flow and layered states |
+| f85v–86r | Large foldout with multiple connected rosettes, bridges and circular structures | Matrix routing, multi-tap FX, feedback paths and spatial effects |
+| f88r | Pharmaceutical vessels, leaves and exposed roots in rows | FX texture, resonant vessels, material/tonal transformations |
+| f89r | Wide multi-panel pharmaceutical/herbal spread with repeated vessels, roots and leaves | Compound FX chains and evolving timbral layers |
+
+### Selection corrections and constraints
+
+- f70v is not a single complete canvas in Yale's manifest; it resolves to two partial canvases. The importer therefore uses the complete f70r canvas. The three roundels are visibly present on f70r.
+- f79v is not merely a text page: its left margin contains a continuous illustrated vessel/figure sequence. It is a better direct source for a vertical conduit than a generic geometric drawing.
+- f82v and f84r are distinct balneological illustrations. They should not be collapsed into one generic pool motif.
+- f85v–86r is a foldout, not a single ordinary page. Its connected rosettes are the strongest direct visual anchor for the matrix and spatial FX.
+- The current 120×120 packed bitmaps still represent whole canvases. Their margins and text make the actual illustrations too small for a convincing full-screen FM1 page. Crop definitions and visual review must precede firmware integration.
