@@ -2188,7 +2188,7 @@ static void folio_scene(uint32_t t)
  * The text is decorative script (fu_glyph), fixed while the page stays open; in four of its lines a short run of
  * gilded ligatures is the live value of KNOB 1..4 (no numbers). The illustration is drawn through one transform
  * (fu_X / fu_Y), so it keeps its own coordinates and everything joined stays joined. */
-enum { LAY_HERBAL_L, LAY_HERBAL_R, LAY_BATH, LAY_ROUND };
+enum { LAY_HERBAL_L, LAY_HERBAL_R, LAY_BATH, LAY_ROUND, LAY_PHARMA_L, LAY_PHARMA_R, LAY_RECIPE, LAY_ZODIAC };
 typedef struct {
     int16_t s, ox, oy;                           /* the illustration: scale (Q8) and shift (px) */
     int16_t seal_x, seal_y;
@@ -2196,40 +2196,49 @@ typedef struct {
     int16_t live[4][2];                          /* KNOB 1..4: the line (x, y) its ligatures sit in */
     int16_t clip[4];                             /* the illustration's place (px): x0 y0 x1 y1 */
 } fu_layout_t;
-static const fu_layout_t FU_LAYOUT[4] = {
-    /* HERBAL_L: the plant left, the column right */
+static const fu_layout_t FU_LAYOUT[] = {
+    /* HERBAL_L: one large plant, marginal writing on the right */
     {196, 0, 46, 218, 22, {{10, 10, 186, 4}, {194, 50, 40, 10}, {194, 138, 40, 6}, {194, 196, 40, 5}, {0}},
      {{194, 66}, {194, 90}, {194, 146}, {194, 204}}, {0, 44, 189, 239}},
-    /* HERBAL_R: the plant right, the column left */
+    /* HERBAL_R: recto/verso reversal */
     {196, 52, 46, 22, 22, {{44, 10, 186, 4}, {6, 50, 40, 10}, {6, 138, 40, 6}, {6, 196, 40, 5}, {0}},
      {{6, 66}, {6, 90}, {6, 146}, {6, 204}}, {51, 44, 239, 239}},
-    /* BATH: a paragraph above, the illustration below */
+    /* BATH: a paragraph above; the pools and figures occupy the lower leaf */
     {190, 25, 52, 220, 22, {{10, 10, 186, 5}, {0}, {0}, {0}, {0}},
      {{20, 10}, {104, 18}, {20, 26}, {104, 34}}, {0, 48, 239, 239}},
-    /* ROUND: the diagram in the middle, smaller; the notes in the corners */
+    /* ROUND: astronomical/cosmological diagram with notes in the corners */
     {212, 14, 14, 22, 20, {{186, 8, 48, 4}, {6, 48, 40, 2}, {6, 198, 50, 4}, {186, 198, 48, 4}, {0}},
      {{186, 16}, {186, 24}, {6, 206}, {186, 206}}, {0, 0, 239, 239}},
+    /* PHARMA_L: vessel and plant fragments on the left, short labels to the right */
+    {150, -8, 66, 218, 22, {{10, 8, 186, 4}, {158, 48, 76, 8}, {158, 122, 76, 7}, {158, 190, 76, 5}, {0}},
+     {{158, 64}, {158, 88}, {158, 138}, {158, 204}}, {0, 38, 151, 239}},
+    /* PHARMA_R: same manuscript grammar, reversed */
+    {150, 98, 66, 22, 22, {{44, 8, 186, 4}, {6, 48, 76, 8}, {6, 122, 76, 7}, {6, 190, 76, 5}, {0}},
+     {{6, 64}, {6, 88}, {6, 138}, {6, 204}}, {89, 38, 239, 239}},
+    /* RECIPE: dense paragraph entries with a recurring star/flower margin */
+    {86, -38, 94, 20, 20, {{10, 8, 220, 6}, {10, 60, 220, 6}, {10, 112, 220, 6}, {10, 164, 220, 6}, {10, 216, 220, 3}},
+     {{18, 24}, {18, 76}, {18, 128}, {18, 180}}, {0, 0, 239, 239}},
+    /* ZODIAC: a distinct ring of stations, with the text following the circumference */
+    {174, 33, 38, 218, 18, {{10, 8, 220, 3}, {6, 48, 42, 4}, {192, 48, 42, 4}, {10, 204, 220, 4}, {0}},
+     {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {18, 34, 222, 202}},
 };
 static uint32_t fu_page_layout(void)
 {
-    uint32_t side = ((uint32_t)sys.character + (uint32_t)ui_mod) & 1u;   /* (recto, verso) */
-    switch (ui_mod) {
-    case MOD_ADSR: case MOD_VCA: case MOD_FOLD: case MOD_ORGAN: return LAY_HERBAL_L + side;
-    case MOD_SEQ: return sys.seq_algo != SEQ_CODEX ? LAY_ROUND : LAY_BATH;   /* (the walkers: roundels) */
-    case MOD_SLOPE: return LAY_BATH;
-    case MOD_FILTER: return LAY_BATH;
-    case MOD_OSC: break;
-    default: return LAY_ROUND;                   /* ARP LFO FX REVERB */
+    uint32_t f = fu_source_folio(), side = (f + (uint32_t)sys.character) & 1u;
+    if (f >= 103u) return LAY_RECIPE;
+    if (f >= 88u && f <= 102u) return side ? LAY_PHARMA_R : LAY_PHARMA_L;
+    if (f >= 67u && f <= 74u) return LAY_ZODIAC;
+    if (f >= 75u && f <= 84u) return LAY_BATH;
+    if (f >= 85u && f <= 86u) return LAY_ROUND;
+    if (f >= 1u && f <= 66u) {
+        if (ui_mod == MOD_OSC && (CHARACTERS[sys.character % NCHAR].osc == OSC_BALNEA ||
+            CHARACTERS[sys.character % NCHAR].osc == OSC_HYDRO ||
+            CHARACTERS[sys.character % NCHAR].osc == OSC_TUBE ||
+            CHARACTERS[sys.character % NCHAR].osc == OSC_MPULSE))
+            return LAY_BATH;
+        return side ? LAY_HERBAL_R : LAY_HERBAL_L;
     }
-    switch (CHARACTERS[sys.character % NCHAR].osc) {
-    case OSC_HERBARIUM: case OSC_PHYLLO: case OSC_ROOTD: case OSC_BLOOM: case OSC_CHEBY: case OSC_RCHAOS:
-    case OSC_ANIMISTIC: case OSC_CASCADE: case OSC_MEDICINE:
-        return LAY_HERBAL_L + side;
-    case OSC_BALNEA: case OSC_HYDRO: case OSC_TUBE: case OSC_MPULSE:
-        return LAY_BATH;
-    default:
-        return LAY_ROUND;
-    }
+    return LAY_ROUND;
 }
 
 /* the live ligatures of KNOB j: three or four glyphs whose shapes follow its value, gilded a moment after a turn */
