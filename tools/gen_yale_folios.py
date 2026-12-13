@@ -5,9 +5,9 @@ import base64
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSET = ROOT / "firmware/assets/yale/82v-96x96-2bpp.b64"
+ASSET = ROOT / "firmware/assets/yale/82v-120x120-2bpp.b64"
 OUT = ROOT / "build/gen/yale_folios.h"
-EXPECTED = 96 * 96 // 4
+EXPECTED = 120 * 120 // 4
 
 
 def main():
@@ -21,8 +21,8 @@ def main():
         "#ifndef YALE_FOLIOS_H",
         "#define YALE_FOLIOS_H",
         "#include <stdint.h>",
-        "#define YALE_82V_WIDTH 96u",
-        "#define YALE_82V_HEIGHT 96u",
+        "#define YALE_82V_WIDTH 120u",
+        "#define YALE_82V_HEIGHT 120u",
         f"static const uint8_t YALE_82V_BITMAP[{len(raw)}] = {{",
     ]
     for start in range(0, len(raw), 16):
