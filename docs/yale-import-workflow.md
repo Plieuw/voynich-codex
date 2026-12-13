@@ -112,3 +112,21 @@ For each reviewed asset batch, record:
 - whether the FM1 hardware render test has been completed.
 
 This keeps source provenance distinct from visual interpretation and hardware validation.
+
+
+## Review the original source images
+
+The live workflow also writes a review bundle beside the firmware header:
+
+```sh
+python tools/import_yale_folios.py \
+  --out build/yale_folios.h \
+  --preview-dir build/yale-review \
+  --source-size 1024
+```
+
+- `*-yale-source.jpg`: Yale-hosted IIIF review images at the requested source width.
+- `yale-folio-contact-sheet.jpg`: a labeled contact sheet made from those source images.
+- `yale_folios.h`: the compact 120-pixel-wide, four-level bitmap candidate for the FM1 renderer.
+
+The source review images are for visual inspection only. They are not compiled into firmware. The current workflow uploads them as part of the `yale-folio-preview-header` artifact so page selection can be checked before any embedded asset or render-path change.
