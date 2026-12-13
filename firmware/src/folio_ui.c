@@ -1923,7 +1923,8 @@ static void fx_scene(uint32_t t)
     }
 }
 
-#include "folio_models_ui.c"                     /* (the seventeen models of v0.1.4, the FOLD module) */
+#include "folio_models_ui.c"
+#include "yale_folios.h"                    /* generated offline from the checked-in Yale f82v crop */                     /* (the seventeen models of v0.1.4, the FOLD module) */
 
 /* SOURCE FOLIO SEAL: each DSP page carries a small, animated marginal emblem from its own
  * manuscript section. The large illustration remains the main event; this seal is a visual index,
@@ -1997,6 +1998,26 @@ static uint32_t fu_source_folio(void)
     default: return 3u;
     }
 }
+/* A source-backed folio is decoded straight into the existing strip canvas.
+ * The 2-bit scan stays in flash; no second framebuffer or runtime allocation. */
+static void fu_yale_draw_82v(void)
+{
+    static const uint16_t sepia[4] = {
+        RGB(48, 39, 31), RGB(103, 83, 61), RGB(177, 154, 119), RGB(235, 225, 203)
+    };
+    uint32_t x, y;
+    for (y = 0; y < 240u; y++) {
+        uint32_t sy = y * YALE_82V_HEIGHT / 240u;
+        for (x = 0; x < 240u; x++) {
+            uint32_t sx = x * YALE_82V_WIDTH / 240u;
+            uint32_t p = sy * YALE_82V_WIDTH + sx;
+            uint8_t packed = YALE_82V_BITMAP[p >> 2];
+            uint8_t level = (uint8_t)((packed >> (6u - ((p & 3u) * 2u))) & 3u);
+            cv_pset((int32_t)x, (int32_t)y, sepia[level]);
+        }
+    }
+}
+
 static void fu_folio_seal(uint32_t t)
 {
     uint32_t f = fu_source_folio(), i, pulse = (t / 700u) & 3u;
@@ -2588,6 +2609,7 @@ static void draw_folio(const char *say)
                     (uint32_t)sys.fx_algo * 7u + (uint32_t)sys.rev_algo * 11u + (uint32_t)sys.filt_world * 3u +
                     (uint32_t)sys.seq_algo * 17u + (uint32_t)sys.arp_algo * 19u;
     const fu_layout_t *L = &FU_LAYOUT[fu_page_layout()];
+    uint8_t scan_backed = (uint8_t)(!ui_matrix && fu_source_folio() == 82u);
     fu_vis_settle();
     fu_seal_x = L->seal_x;
     fu_seal_y = L->seal_y;
@@ -2596,6 +2618,8 @@ static void draw_folio(const char *say)
         cv_begin(240, half ? 116u : 124u, T_BG);
         cv_oy = half ? -124 : 0;
         fu_vellum();
+        if (scan_backed)
+            fu_yale_draw_82v();
         fu_tx_s = L->s;                          /* the illustration, in its place on the page */
         fu_tx_ox = L->ox;
         fu_tx_oy = L->oy;
@@ -2605,16 +2629,19 @@ static void draw_folio(const char *say)
             folio_matrix(t);
         } else {
             fu_tx_on = 1;
-            folio_scene(t);
-            fu_input_ink(t);
+            if (!scan_backed)
+                folio_scene(t);
+            fu_input_ink(t);                    /* live controls remain inked over a source-backed scan */
 #if FU_INTERLINEAR
-            fu_interlinear_language(t, half);    /* the interlinear language: entangled with the sounding folio */
+            if (!scan_backed)
+                fu_interlinear_language(t, half);
 #endif
             fu_tx_on = 0;
             fu_folio_seal(t);
-            for (b = 0; b < 5u; b++)             /* the text: the same on both strips (each draws its own part) */
-                if (L->blk[b][3] && L->blk[b][1] < (half ? 240 : 124) && L->blk[b][1] + L->blk[b][3] * 8 > (half ? 116 : 0))
-                    fu_text_block(L->blk[b], L, seed ^ (b * 0x51ED27u), fm1_ms, b == 0u ? fu_module_rubric() : 0);
+            if (!scan_backed)
+                for (b = 0; b < 5u; b++)         /* procedural folios retain their composed text blocks */
+                    if (L->blk[b][3] && L->blk[b][1] < (half ? 240 : 124) && L->blk[b][1] + L->blk[b][3] * 8 > (half ? 116 : 0))
+                        fu_text_block(L->blk[b], L, seed ^ (b * 0x51ED27u), fm1_ms, b == 0u ? fu_module_rubric() : 0);
         }
         cv_oy = 0;
         if (half && say) {                       /* a brief rubric in the lower margin: SAVED, preset name, etc. */
