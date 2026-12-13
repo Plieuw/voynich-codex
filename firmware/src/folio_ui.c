@@ -1943,7 +1943,15 @@ static uint32_t fu_source_folio(void)
         return FW_FOLIO[sys.filt_world % NFW];
     }
     if (ui_mod == MOD_ORGAN) return 94u;
-    if (ui_mod == MOD_REVERB) return sys.rev_algo == REV_ASCENSION || sys.rev_algo == REV_CATHEDRAL ? 85u : 88u;
+    if (ui_mod == MOD_REVERB) {
+        /* Four distinct visual families: vessel, architectural space, reflective pool, rising orbit. */
+        switch (sys.rev_algo % NREV) {
+        case REV_CATHEDRAL: return 85u;
+        case REV_SILVER: return 84u;
+        case REV_ASCENSION: return 68u;
+        default: return 88u;
+        }
+    }
     if (ui_mod == MOD_SLOPE) return 80u;
     if (ui_mod == MOD_FX) {
         /* Source-folio families for every FX model, in FX enum order. These are visual
