@@ -1946,8 +1946,12 @@ static uint32_t fu_source_folio(void)
     if (ui_mod == MOD_REVERB) return sys.rev_algo == REV_ASCENSION || sys.rev_algo == REV_CATHEDRAL ? 85u : 88u;
     if (ui_mod == MOD_SLOPE) return 80u;
     if (ui_mod == MOD_FX) {
+        /* Source-folio families for every FX model, in FX enum order. These are visual
+           references only: the manuscript's undeciphered text is not assigned DSP meanings. */
         static const uint8_t FX_FOLIO[NFX] = {
-            71,68,85,84,86,84,107,86,79,57,68,68,85,79,84,49,85,69,84
+            71, 68, 85, 84, 86, 84, 107, 86, 79,
+            57, 68, 68, 85, 79, 84, 49, 85, 69,
+            84, 49, 69, 84, 86, 85, 85, 84, 68
         };
         return FX_FOLIO[sys.fx_algo % NFX];
     }
@@ -2188,7 +2192,7 @@ static void folio_scene(uint32_t t)
  * The text is decorative script (fu_glyph), fixed while the page stays open; in four of its lines a short run of
  * gilded ligatures is the live value of KNOB 1..4 (no numbers). The illustration is drawn through one transform
  * (fu_X / fu_Y), so it keeps its own coordinates and everything joined stays joined. */
-enum { LAY_HERBAL_L, LAY_HERBAL_R, LAY_BATH, LAY_ROUND, LAY_PHARMA_L, LAY_PHARMA_R, LAY_RECIPE, LAY_ZODIAC, LAY_ADSR, LAY_LFO, LAY_SEQ, LAY_ARP, LAY_FX };
+enum { LAY_HERBAL_L, LAY_HERBAL_R, LAY_BATH, LAY_ROUND, LAY_PHARMA_L, LAY_PHARMA_R, LAY_RECIPE, LAY_ZODIAC, LAY_ADSR, LAY_LFO, LAY_SEQ, LAY_ARP };
 typedef struct {
     int16_t s, ox, oy;                           /* the illustration: scale (Q8) and shift (px) */
     int16_t seal_x, seal_y;
@@ -2233,9 +2237,6 @@ static const fu_layout_t FU_LAYOUT[] = {
     /* ARP / zodiac folio: a central wheel with twelve stations and marginal star groups. */
     {184, 28, 30, 218, 18, {{10, 8, 220, 3}, {6, 48, 44, 4}, {190, 48, 44, 4}, {10, 204, 220, 4}, {0}},
      {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {20, 22, 220, 224}},
-    /* FX / rosette folio: nine connected chambers, with a wide margin for modulation and feedback traces. */
-    {170, 35, 38, 22, 20, {{10, 8, 220, 3}, {6, 48, 46, 4}, {188, 48, 46, 4}, {10, 204, 220, 4}, {0}},
-     {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {8, 24, 232, 224}},
 };
 static uint32_t fu_page_layout(void)
 {
@@ -2246,7 +2247,6 @@ static uint32_t fu_page_layout(void)
     if (ui_mod == MOD_LFO) return LAY_LFO;
     if (ui_mod == MOD_SEQ) return LAY_SEQ;
     if (ui_mod == MOD_ARP) return LAY_ARP;
-    if (ui_mod == MOD_FX || ui_mod == MOD_REVERB) return LAY_FX;
     if (f >= 103u) return LAY_RECIPE;
     if (f >= 88u && f <= 102u) return side ? LAY_PHARMA_R : LAY_PHARMA_L;
     if (f >= 67u && f <= 74u) return LAY_ZODIAC;
@@ -2525,19 +2525,9 @@ static void fu_input_ink(uint32_t t)
         }
         break;
     }
-    case MOD_FX: case MOD_REVERB: {
-        /* Rosette patchbay: nine chambers linked by ink channels; the hand marks the active chamber. */
-        int32_t chamber = p * 8 / 127, n;
-        for (n = 0; n < 9; n++) {
-            int32_t cx = 60 + (n % 3) * 60, cy = 60 + (n / 3) * 60;
-            if (n % 3) fu_line((cx - 60) << 4, cy << 4, cx << 4, cy << 4, T_DIM);
-            if (n >= 3) fu_line(cx << 4, (cy - 60) << 4, cx << 4, cy << 4, T_DIM);
-            fu_ellipse(cx << 4, cy << 4, (n == chamber ? 10 : 5) << 4, (n == chamber ? 10 : 5) << 4, 12, n == chamber ? T_ACCENT : T_TINT);
-        }
-        x = 60 + (chamber % 3) * 60; y = 60 + (chamber / 3) * 60;
-        fu_dot(x, y, 2, T_TEXT);
-        break;
-    }
+    /* FX and REVERB deliberately have no generic overlay here. Their own scenes
+       already draw the selected DSP structure; the live parameter ligatures and
+       those algorithm-specific drawings follow the real knob/hand values. */
     case MOD_LFO: {
         uint32_t a = (uint32_t)p * 0x01000000u + t * 9000u;
         x = 120 + (fu_cos(a, 76 << 4) >> 4); y = 120 + (fu_sin(a, 76 << 4) >> 4);
