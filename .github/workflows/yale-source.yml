@@ -60,10 +60,12 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           images = list(Path("build/yale-review").glob("*-yale-source.jpg"))
+          crops = list(Path("build/yale-review").glob("*-crop.jpg"))
           sheet = Path("build/yale-review/yale-folio-contact-sheet.jpg")
-          if len(images) != 9 or not sheet.is_file():
-              raise SystemExit(f"Expected nine Yale source review images and a contact sheet; found {len(images)}")
-          print(f"Verified {len(images)} Yale review images and contact sheet.")
+          crop_sheet = Path("build/yale-review/yale-folio-crop-contact-sheet.jpg")
+          if len(images) != 9 or len(crops) != 9 or not sheet.is_file() or not crop_sheet.is_file():
+              raise SystemExit(f"Expected nine Yale source images, nine crop images and two contact sheets; found {len(images)} source and {len(crops)} crops")
+          print(f"Verified {len(images)} Yale source images, {len(crops)} crop previews and both contact sheets.")
           PY
 
       - name: Upload generated Yale preview header and review images
