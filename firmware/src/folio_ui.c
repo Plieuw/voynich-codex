@@ -2188,7 +2188,7 @@ static void folio_scene(uint32_t t)
  * The text is decorative script (fu_glyph), fixed while the page stays open; in four of its lines a short run of
  * gilded ligatures is the live value of KNOB 1..4 (no numbers). The illustration is drawn through one transform
  * (fu_X / fu_Y), so it keeps its own coordinates and everything joined stays joined. */
-enum { LAY_HERBAL_L, LAY_HERBAL_R, LAY_BATH, LAY_ROUND, LAY_PHARMA_L, LAY_PHARMA_R, LAY_RECIPE, LAY_ZODIAC };
+enum { LAY_HERBAL_L, LAY_HERBAL_R, LAY_BATH, LAY_ROUND, LAY_PHARMA_L, LAY_PHARMA_R, LAY_RECIPE, LAY_ZODIAC, LAY_ADSR, LAY_LFO };
 typedef struct {
     int16_t s, ox, oy;                           /* the illustration: scale (Q8) and shift (px) */
     int16_t seal_x, seal_y;
@@ -2221,10 +2221,20 @@ static const fu_layout_t FU_LAYOUT[] = {
     /* ZODIAC: a distinct ring of stations, with the text following the circumference */
     {174, 33, 38, 218, 18, {{10, 8, 220, 3}, {6, 48, 42, 4}, {192, 48, 42, 4}, {10, 204, 220, 4}, {0}},
      {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {18, 34, 222, 202}},
+    /* ADSR / herbal folio: a single specimen held to the left, with a long ruled margin for the four stages. */
+    {164, 4, 56, 218, 22, {{10, 8, 220, 4}, {174, 54, 60, 8}, {174, 126, 60, 7}, {174, 190, 60, 5}, {0}},
+     {{174, 70}, {174, 94}, {174, 142}, {174, 204}}, {0, 40, 166, 239}},
+    /* LFO / astronomical folio: the rotating figure has a clear central field and separate marginal annotations. */
+    {166, 37, 34, 22, 20, {{10, 8, 220, 3}, {6, 48, 44, 5}, {190, 48, 44, 5}, {10, 204, 220, 4}, {0}},
+     {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {10, 24, 230, 226}},
 };
 static uint32_t fu_page_layout(void)
 {
     uint32_t f = fu_source_folio(), side = (f + (uint32_t)sys.character) & 1u;
+    /* These two control families get dedicated page compositions, not merely a folio number
+       borrowed from a larger section: ADSR is a botanical specimen; LFO is a star/orbit plate. */
+    if (ui_mod == MOD_ADSR) return LAY_ADSR;
+    if (ui_mod == MOD_LFO) return LAY_LFO;
     if (f >= 103u) return LAY_RECIPE;
     if (f >= 88u && f <= 102u) return side ? LAY_PHARMA_R : LAY_PHARMA_L;
     if (f >= 67u && f <= 74u) return LAY_ZODIAC;
