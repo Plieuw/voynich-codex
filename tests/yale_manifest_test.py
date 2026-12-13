@@ -18,7 +18,7 @@ class YaleManifestTests(unittest.TestCase):
     def test_default_crop_config_covers_every_default_folio(self):
         import json
         crops = json.loads(IMPORTER.DEFAULT_CROPS.read_text(encoding="utf-8"))
-        self.assertEqual(set(crops), set(IMPORTER.DEFAULT_FOLIOS))
+        self.assertEqual(set(crops) - {"_comment"}, set(IMPORTER.DEFAULT_FOLIOS))
         for folio, rect in crops.items():
             self.assertEqual(len(rect), 4, folio)
             left, top, right, bottom = rect
