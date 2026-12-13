@@ -1,0 +1,59 @@
+name: Yale folio source validation
+
+on:
+  push:
+    branches: ["feature/**"]
+    paths:
+      - "tools/import_yale_folios.py"
+      - "tests/yale_manifest_test.py"
+      - "docs/yale-*.md"
+      - ".github/workflows/yale-source.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yale-source-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  import-yale-folios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install image conversion dependency
+        run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Test IIIF parser offline
+        run: python tests/yale_manifest_test.py
+
+      - name: Import selected folios from Yale
+        run: python tools/import_yale_folios.py --out build/yale_folios.h
+
+      - name: Verify generated provenance records
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          header = Path("build/yale_folios.h").read_text(encoding="utf-8")
+          count = re.search(r"#define YALE_FOLIO_COUNT (\\d+)u", header)
+          records = re.findall(r'\\{"(.*?)", "https://collections\\.library\\.yale\\.edu/[^"]+", "[0-9a-f]{64}", yale_folio_\\d+\\}', header)
+          if not count or int(count.group(1)) != 9 or len(records) != 9:
+              raise SystemExit("Expected nine Yale-only folio records with SHA-256 provenance")
+          print("Verified nine Yale folio records and SHA-256 fields.")
+          PY
+
+      - name: Upload generated Yale preview header
+        uses: actions/upload-artifact@v4
+        with:
+          name: yale-folio-preview-header
+          path: build/yale_folios.h
+          if-no-files-found: error
+          retention-days: 14
