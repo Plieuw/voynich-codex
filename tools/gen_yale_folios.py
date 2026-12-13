@@ -11,7 +11,8 @@ EXPECTED = 96 * 96 // 4
 
 
 def main():
-    raw = base64.b64decode(ASSET.read_text(encoding="ascii"), validate=True)
+    encoded = "".join(ASSET.read_text(encoding="ascii").split())
+    raw = base64.b64decode(encoded, validate=True)
     if len(raw) != EXPECTED:
         raise SystemExit(f"f82v bitmap: expected {EXPECTED} bytes, got {len(raw)}")
     OUT.parent.mkdir(parents=True, exist_ok=True)
