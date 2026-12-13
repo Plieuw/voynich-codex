@@ -113,6 +113,9 @@ lines) gets them back. Before anything goes onto an FM-1:
   reporting (likely an overflowed stack: guard1 is write-limited). stacks_paint (main.c, first) / stack_used_u/_s: the
   CHIP page's U.. S.. % (deepest use since power-on). BLE IRQs are prio 2: the audio ISR (3) and TIMER5 (4) nest into
   them on the 7.9 KB interrupt stack. Cause not found yet; untested on hardware.
+  v0.4.1 (the user's photo, 13 Dec): the crash came at the HAND's radio start right after power-on with core 2 running;
+  the restart after it (bootguard.failed: one core) ran HOST + HAND fine. main.c: FELUCCA_BLE_RUNTIME builds clear
+  sys.cpu2 at power-on (one core, always: the HAND is on from every power-on). Untested on hardware beyond that photo.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod
