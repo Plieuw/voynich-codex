@@ -387,6 +387,7 @@ static uint8_t net_meter_idx = 0xFFu;
  * one is turned round. With no report for a second it holds. */
 static int32_t hand_lo_q8, hand_hi_q8, hand_sm_q8;
 static uint32_t hand_t_seen, hand_sent_ms;
+static uint8_t ui_boot_crashed, ui_boot_clean = 1;   /* main.c: this boot followed a crash; a clean one */
 static uint8_t hand_have, hand_pos, hand_last[2] = {0xFFu, 0xFFu};
 static const char *hand_cc_name(uint32_t cc)
 {
@@ -505,9 +506,39 @@ static int hand_signal(int32_t *sv)
     hand_air_n = n;
     return 0;
 }
+/* on by itself (v0.4.0, the user, 13 Dec: "on by default, no menu"): every power-on the HAND turns on and the radio
+ * listens (HOST), 1.5 s after the splash, as PLAY on the NETWORK page does; PLAY there still turns it off. Not after a
+ * crash, a watchdog restart or a failed boot (ui_boot_clean, main.c): then it waits for PLAY, and the NETWORK page
+ * shows the crash's numbers, so a fault in the Bluetooth cannot restart the FM-1 over and over */
+static uint8_t hand_auto = 1;
+static uint32_t hand_auto_t0;
+static void hand_autostart(void)
+{
+    if (!hand_auto)
+        return;
+    if (!hand_auto_t0) {
+        hand_auto_t0 = fm1_ms | 1u;
+        return;
+    }
+    if (fm1_ms - hand_auto_t0 < 1500u)
+        return;
+    hand_auto = 0;
+    sys.hand_on = ui_boot_clean ? 1u : 0u;
+    hand_have = 0;
+    hand_last[0] = hand_last[1] = 0xFFu;
+    ble_app_hand(sys.hand_on);
+    if (!sys.hand_on)
+        return;
+    if (ble_app_mode() != BLE_APP_HOST && ble_app_set_mode(BLE_APP_HOST) != 0) {
+        sys.hand_on = 0;                         /* (a build without HOST: nothing to listen with) */
+        return;
+    }
+    ui_say("HAND ON: THE AIR");
+}
 static void hand_service(void)
 {
     int32_t sv, span, pos;
+    hand_autostart();
     if (sys.page == PAGE_MORPHIC && !ui_matrix && hand_page != ui_mod) {   /* (another page: its knobs, at once) */
         hand_page = ui_mod;
         hand_last[0] = hand_last[1] = 0xFFu;
@@ -549,6 +580,82 @@ static void hand_service(void)
 }
 static const char *const BA_STEP_NAME[11] = {"", "RADIO STARTING", "RADIO UP", "CHANGING ROLE", "ROLE SET",
     "SCAN STARTING", "READING THE SCAN", "AGEING THE LIST", "CONNECTING", "RUNNING", "TURNING OFF"};
+/* the last CRASH, after the restart (v0.4.0, the user, 13 Dec: "a red screen without text" with the Bluetooth on):
+ * the red screen can fail to write its numbers (a second fault while drawing, most likely an overflowed stack: the
+ * reporter then resets at once), but hal/fm1_irq.h has kept the first fault's record in .noinit. Shown on the NETWORK
+ * page until HOST runs again; tools/crash_where.py (the CI's crash_addrs) turns PC / RETS into the function.
+ * The stacks' deepest use since power-on (painted at boot, main.c): U the main loop's, S the interrupts' (the BLE
+ * interrupt, the audio nested in it, TIMER5 in that). ui_boot_crashed: main.c, this boot followed a crash */
+#define STK_PAINT 0x5AC3A55Cu
+#ifdef FM1_CRASH_MAGIC
+extern char _ustack_top[];                       /* (app.ld; the others: hal/fm1_guard.h) */
+#define STK_W(a) ((uint32_t *)(uintptr_t)(a))
+static void stacks_paint(void)                   /* power-on, interrupts still off: the interrupt stack whole, the
+                                                  * main stack below this frame (512 bytes kept for the calls) */
+{
+    uint32_t *p, here = (uint32_t)(uintptr_t)&p;
+    for (p = STK_W(_sstack_lo); p < STK_W(_sstack_top); p++)
+        *p = STK_PAINT;
+    for (p = STK_W(_ustack_lo); (uint32_t)(uintptr_t)p + 512u < here; p++)
+        *p = STK_PAINT;
+}
+static uint32_t stack_used(const char *lo, const char *top)   /* bytes, from the top to the deepest word */
+{
+    const uint32_t *p = STK_W(lo);
+    while (p < STK_W(top) && *p == STK_PAINT)
+        p++;
+    return (uint32_t)((uintptr_t)top - (uintptr_t)p);
+}
+static uint32_t stack_used_u(void) { return stack_used(_ustack_lo, _ustack_top); }
+static uint32_t stack_used_s(void) { return stack_used(_sstack_lo, _sstack_top); }
+static uint32_t stack_size_s(void) { return (uint32_t)((uintptr_t)_sstack_top - (uintptr_t)_sstack_lo); }
+static int crash_record(uint32_t r[6])           /* PC RETS SP VEC seconds which-stack (0 main, 1 interrupts, 2 other) */
+{
+    uint32_t sp = fm1_crash.sp;
+    if (!ui_boot_crashed || fm1_crash.magic != FM1_CRASH_MAGIC)
+        return 0;
+    r[0] = fm1_crash.pc; r[1] = fm1_crash.rets; r[2] = sp; r[3] = fm1_crash.vec; r[4] = fm1_crash.uptime_ms / 1000u;
+    r[5] = sp >= (uint32_t)(uintptr_t)_sstack_lo - 256u && sp <= (uint32_t)(uintptr_t)_sstack_top ? 1u :
+           sp >= (uint32_t)(uintptr_t)_ustack_lo - 256u && sp <= (uint32_t)(uintptr_t)_ustack_top ? 0u : 2u;
+    return 1;
+}
+#else
+static uint32_t stack_used_u(void) { return 0u; }
+static uint32_t stack_used_s(void) { return 0u; }
+static uint32_t stack_size_s(void) { return 1u; }
+static int crash_record(uint32_t r[6]) { (void)r; return 0; }
+#endif
+static void ui_hex(char *b, uint32_t v)
+{
+    uint32_t i;
+    for (i = 0; i < 8u; i++)
+        b[i] = "0123456789ABCDEF"[(v >> (28u - 4u * i)) & 15u];
+    b[8] = 0;
+}
+static int draw_last_crash(void)                 /* rows 0 .. 76 of the NETWORK page's bottom strip */
+{
+    uint32_t r[6];
+    char b[48], v[12];
+    if (!crash_record(r))
+        return 0;
+    cv_text(6, 4, &AF_S, "LAST RUN CRASHED (HAND: PLAY)", T_ACCENT);
+    str_cpy(b, "PC ", sizeof b); ui_hex(v, r[0]); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, "  RETS "); ui_hex(v, r[1]); ui_cat(b, sizeof b, v);
+    cv_text(6, 22, &AF_S, b, T_TEXT);
+    str_cpy(b, "SP ", sizeof b); ui_hex(v, r[2]); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, r[5] == 1u ? " IRQ" : r[5] == 0u ? " MAIN" : " ?");
+    ui_cat(b, sizeof b, "  V"); fmt_int(v, (int32_t)r[3]); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, "  "); fmt_int(v, (int32_t)r[4]); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, " S");
+    cv_text(6, 40, &AF_S, b, T_TEXT);
+    {
+        uint32_t ms, mode, stop, st = ble_app_last_hang(&ms, &mode, &stop);
+        str_cpy(b, "BT ", sizeof b);
+        ui_cat(b, sizeof b, st && st < 11u ? BA_STEP_NAME[st] : "OFF");
+        cv_text(6, 58, &AF_S, b, T_MID);
+    }
+    return 1;
+}
 static int draw_last_hang(void)                  /* after a restart by the watchdog: where the Bluetooth was */
 {
     uint32_t ms, mode, stop, st = ble_app_last_hang(&ms, &mode, &stop);
@@ -578,7 +685,8 @@ static void draw_meter(void)                     /* rows 0 .. 76 of the bottom s
     uint32_t age, n = ble_app_meter(w, 96u, &age), k, lo = 255, hi = 0, sv[96];
     char b[48], v[12];
     if (ble_app_mode() != BLE_APP_HOST) {
-        (void)draw_last_hang();                  /* (shown until HOST is chosen) */
+        if (!draw_last_crash())                  /* (shown until HOST is chosen) */
+            (void)draw_last_hang();
         return;
     }
     {
@@ -731,11 +839,16 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
         fmt_int(c, (int32_t)synth_limit()); ui_cat(d, sizeof d, c);
         cv_text_r(232, 82, &AF_S, d, T_THEME, T_BG);
         cv_text(8, 102, &AF_S, CHARACTERS[sys.character % NCHAR].name, T_TEXT);
-#if defined(FELUCCA_AUDIO_RAM) && FELUCCA_AUDIO_RAM
-        cv_text_r(232, 102, &AF_S, "DSP IN SRAM", T_THEME, T_BG);
-#else
-        cv_text_r(232, 102, &AF_S, "DSP IN FLASH", T_DIM, T_BG);
-#endif
+        {   /* (v0.4.0) the stacks' deepest use since power-on: the main loop's, the interrupts' (of its size, %) */
+            str_cpy(d, "U", sizeof d);
+            fmt_int(c, (int32_t)stack_used_u()); ui_cat(d, sizeof d, c);
+            ui_cat(d, sizeof d, " S");
+            fmt_int(c, (int32_t)stack_used_s()); ui_cat(d, sizeof d, c);
+            ui_cat(d, sizeof d, " ");
+            fmt_int(c, (int32_t)(stack_used_s() * 100u / stack_size_s())); ui_cat(d, sizeof d, c);
+            ui_cat(d, sizeof d, "%");
+            cv_text_r(232, 102, &AF_S, d, stack_used_s() * 8u > stack_size_s() * 7u ? T_ACCENT : T_TEXT, T_BG);
+        }
     }
     cv_blit(0, half ? 116u : 0u);
 }

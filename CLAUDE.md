@@ -106,6 +106,13 @@ lines) gets them back. Before anything goes onto an FM-1:
   fx_gl (every tap's delay glided per sample, slots 0..33, reset in fx_layout) and fxfdn_t.size_q16 (the FDN size
   glided; rev_reset clears it); the wet through fx_soft (no hard clamp); the master a soft knee over 24576. Presets
   re-levelled; osc test bounds 600..1700.
+- v0.4.0 (the user, 13 Dec: "a red screen without text" with the HAND; "on by default, no menu"): ui.c hand_autostart:
+  every power-on the HAND turns on and HOST starts 1.5 s into the main loop, only after a clean boot (ui_boot_clean from
+  main.c: no crash, WDT or failed boot), else it waits for PLAY. The crash record (hal fm1_crash, .noinit) is shown after
+  the restart on the NETWORK page (draw_last_crash; ui_boot_crashed): a red screen without text = a second fault while
+  reporting (likely an overflowed stack: guard1 is write-limited). stacks_paint (main.c, first) / stack_used_u/_s: the
+  CHIP page's U.. S.. % (deepest use since power-on). BLE IRQs are prio 2: the audio ISR (3) and TIMER5 (4) nest into
+  them on the 7.9 KB interrupt stack. Cause not found yet; untested on hardware.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod

@@ -438,6 +438,19 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.4.0**: de HAND staat vanzelf aan, en een crash laat zijn cijfers achter.
+  - **Vanzelf aan:** bij elke start gaat de HAND 1,5 s na het openingsbeeld aan en luistert de radio (HOST), zonder
+    menu. PLAY op de NETWORK-pagina zet hem uit (tot de volgende start). Na een crash, een herstart door de waakhond
+    of een mislukte start gebeurt dat niet: dan wacht hij op PLAY, zodat een fout in de Bluetooth de FM-1 niet steeds
+    opnieuw laat herstarten. Uit- en weer aanzetten (stroom) start hem weer vanzelf.
+  - **Het rode scherm zonder tekst** was het CRASH-scherm dat zijn cijfers niet meer kon schrijven: waarschijnlijk is
+    een stack overgelopen, en dan faalt ook het schrijven. De cijfers van de eerste fout blijven bewaard: na de
+    herstart staan ze op de NETWORK-pagina ("LAST RUN CRASHED": PC, RETS, SP met IRQ of MAIN, V, seconden, en de
+    Bluetooth-stap). Maak daar een foto van.
+  - **CHIP-pagina:** rechtsonder "U... S... %": hoe diep de twee stacks sinds het aanzetten gebruikt zijn, in bytes
+    (U de hoofdlus, S de interrupts: Bluetooth, audio, toetsen). Boven 87 % kleurt het op. Kijk hier tijdens het spelen
+    met de HAND aan.
+  - Niet op een FM-1 getest. De oorzaak van de crash zelf is nog niet gevonden; dit is om hem te vinden.
 - **v0.3.9**: alle modellen even luid, en geen klikjes meer in de FX.
   - **Volume:** elk model heeft een eigen niveau gekregen (gemeten bij zijn eigen knopstanden en vijf andere, op vier
     tonen). Eerst lag het verschil tot 7 x (ROSETTA en BALNEA heel zacht, TUBE NETWORK en HYDROPHONE heel hard); nu

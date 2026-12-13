@@ -247,6 +247,7 @@ static void fm1_main(void)
 #if FELUCCA_CPU2
     uint8_t c1_told = 0;                                /* 2ND CORE STOPPED shown (and the setting cleared) */
 #endif
+    stacks_paint();                                     /* (v0.4.0) the stacks marked: the CHIP page reads their depth */
     settings_boot();                                    /* flash check, the saved settings */
     synth_init();                                       /* reset DSP state from the settings, before audio starts */
 #if FELUCCA_OTA
@@ -290,6 +291,8 @@ static void fm1_main(void)
         uint32_t crashed = fm1_crash.magic == FM1_CRASH_MAGIC && fm1_crash.count != crash_seen;
         crash_seen = fm1_crash.count;
         boot_clean = !crashed && !bootguard.failed && !(fm1_boot.p3_rst & 4u);
+        ui_boot_crashed = (uint8_t)(crashed != 0u);   /* (ui.c: the NETWORK page shows its record; v0.4.0) */
+        ui_boot_clean = (uint8_t)(boot_clean != 0u);  /* (ui.c: the HAND starts by itself only after a clean boot) */
         ui_leds_init();
         fm1_led_dim_level(0);
         if (boot_clean)
