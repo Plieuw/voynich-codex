@@ -798,7 +798,7 @@ static void mod_adsr(uint32_t t)
         }
     }
     /* Four marginal stage marks keep the envelope legible as four distinct events, not one falling contour.
-     * They are manuscript glyphs rather than a modern ADSR bar/label row; each sits below its own segment. */
+     * They are static manuscript glyphs rather than a modern ADSR bar/label row; live voice figures show the current stage. */
     {
         static const uint8_t mark[4] = {2u, 7u, 4u, 12u};
         int32_t mx[4] = {(x0 + xa) / 2, (xa + xd) / 2, (xd + xs) / 2, (xs + xr) / 2};
