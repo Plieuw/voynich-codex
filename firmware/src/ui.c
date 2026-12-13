@@ -828,8 +828,10 @@ static void draw_meter(void)                     /* rows 0 .. 76 of the bottom s
         fmt_int(v, ble_app_scan_count()); ui_cat(b, sizeof b, v);
         ui_cat(b, sizeof b, " DEVICES AROUND");
         cv_text(6, 22, &AF_S, b, ag < 1000u ? T_TEXT : T_DIM);
-        cv_frame(6, 42, 228, 12, T_DIM);         /* the hand, left (none) to right (near) */
-        cv_rect(7, 43, 1 + hand_pos * 225 / 127, 10, sys.hand_on ? T_ACCENT : T_DIM);
+        cv_line(8, 48, 232, 48, T_TINT);          /* the hand's place along the page, not a meter bar */
+        fu_ellipse((8 + hand_pos * 224 / 127) << 4, 48 << 4, 5 << 4, 4 << 4, 12,
+                   sys.hand_on ? T_ACCENT : T_DIM);
+        fu_dot(8 + hand_pos * 224 / 127, 48, 2, sys.hand_on ? T_THEME : T_DIM);
         return;
     }
     for (k = 0; k < n; k++) {
@@ -849,7 +851,9 @@ static void draw_meter(void)                     /* rows 0 .. 76 of the bottom s
         int32_t y0 = 56 - (int32_t)(sv[k - 1u] - lo) * 34 / span, y1 = 56 - (int32_t)(sv[k] - lo) * 34 / span;
         cv_line(x0, y0, x1, y1, T_THEME);
     }
-    cv_rect(7, 56 - hand_pos * 34 / 127, 4, 2, T_ACCENT);   /* HAND, at the left edge */
+    fu_ellipse((7 + (int32_t)(n - 1u) * 226 / 95) << 4, (56 - hand_pos * 34 / 127) << 4,
+               4 << 4, 4 << 4, 12, T_ACCENT);
+    fu_dot(7 + (int32_t)(n - 1u) * 226 / 95, 56 - hand_pos * 34 / 127, 2, T_THEME); /* newest hand reading */
 }
 
 /* the CHIP page (v0.3.3, the user's wish 12 Dec: see how the chipset does DSP): GLO a third time. On the FM-1 itself it
@@ -931,7 +935,9 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
     }
     for (k = k0; k < k1; k++) {
         int32_t y = (half ? 8 : 24) + (int32_t)(k - k0) * 18;
-        cv_text(8, y, &AF_S, CB_NAME[k], k == 5u || k == 6u ? T_TEXT : T_MID);
+        fu_ellipse(9 << 4, (y + 5) << 4, 3 << 4, 3 << 4, 8, k == 5u || k == 6u ? T_ACCENT : T_TINT);
+        fu_dot(9, y + 5, 1, T_THEME);
+        cv_text(18, y, &AF_S, CB_NAME[k], k == 5u || k == 6u ? T_TEXT : T_MID);
         cb_fmt(b, cb_ns10[k]);
         if (k && cb_ns10[1]) {                   /* (and against an add) */
             ui_cat(b, sizeof b, "  x");
