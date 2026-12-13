@@ -3,7 +3,7 @@
 The manuscript reference for this project is **Beinecke MS 408**, held by the Beinecke Rare Book & Manuscript Library at Yale University.
 
 - Canonical Yale digital collection: https://collections.library.yale.edu/catalog/2002046
-- Yale IIIF manifest: https://collections.library.yale.edu/manifests/oid/2002046
+- Yale IIIF manifest: https://collections.library.yale.edu/manifests/2002046
 - Yale access and reuse guidance: https://beinecke.library.yale.edu/about/permissions-and-copyright
 
 ## Importing source scans
