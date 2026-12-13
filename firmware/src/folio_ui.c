@@ -2382,6 +2382,103 @@ static void fu_interlinear_language(uint32_t t, uint32_t half)
 }
 #endif
 
+/* INPUT INK: the physical encoders and the BLE hand leave different marks on the page.
+ * The encoder's active parameter is a short-lived marginal seal; the BLE hand is a moving
+ * stroke whose geometry belongs to the folio being played. These marks are drawn in the
+ * illustration's own coordinates, under its page transform, never as a screen overlay. */
+static void fu_input_ink(uint32_t t)
+{
+    uint32_t osc = (uint32_t)CHARACTERS[sys.character % NCHAR].osc;
+    int32_t p = folio_hand_pos, x, y, k;
+    if (ui_mod == MOD_OSC && ui_active_knob < 4u && fm1_ms - ui_knob_flash_ms < 2200u) {
+        uint32_t a = (uint32_t)ui_active_knob * 0x40000000u - 0x40000000u;
+        if (osc == OSC_HERBARIUM) {
+            static const int16_t hx[4] = {120, 84, 120, 156}, hy[4] = {198, 112, 34, 112};
+            x = hx[ui_active_knob]; y = hy[ui_active_knob];
+        } else if (osc == OSC_ASTRA) {
+            x = 120 + (fu_cos(a, 86 << 4) >> 4);
+            y = 120 + (fu_sin(a, 86 << 4) >> 4);
+        } else if (osc == OSC_ROSETTA) {
+            x = 24 + (int32_t)ui_active_knob * 64;
+            y = 120 + (int32_t)(ui_active_knob & 1u ? 1 : -1) * 28;
+        } else {
+            static const int16_t bx[4] = {60, 120, 180, 120}, by[4] = {80, 80, 80, 176};
+            x = bx[ui_active_knob]; y = by[ui_active_knob];
+        }
+        /* A paired nib-mark, like a marginal reference to the part just touched. */
+        fu_ellipse(x << 4, y << 4, 6 << 4, 4 << 4, 12, T_THEME);
+        fu_dot(x, y, 2, T_ACCENT);
+    }
+    if (!folio_hand_live)
+        return;
+    if (ui_mod == MOD_OSC) {
+        if (osc == OSC_HERBARIUM) {              /* f1v family: a living root/leaf follows the hand */
+            y = 198 - p * 154 / 127;
+            x = 120 + fu_sin(t * 170000u + (uint32_t)p * 0x01000000u, 5);
+            fu_line(120 << 4, 198 << 4, x << 4, y << 4, T_ACCENT);
+            fu_leaf(x << 4, y << 4, 0xC0000000u + (uint32_t)p * 0x01000000u, (7 + p / 12) << 4, 9000 + p * 90, T_ACCENT);
+        } else if (osc == OSC_ASTRA) {           /* f68r family: a star travels an unequal orbit */
+            uint32_t a = (uint32_t)p * 0x02040810u + t * 17000u;
+            x = 120 + (fu_cos(a, (62 + p / 5) << 4) >> 4);
+            y = 120 + (fu_sin(a, (62 + p / 5) << 4) >> 4);
+            fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_TINT);
+            fu_ellipse(x << 4, y << 4, 7 << 4, 7 << 4, 16, T_ACCENT);
+            fu_dot(x, y, 2, T_TEXT);
+        } else if (osc == OSC_ROSETTA) {         /* f85v-f86r: the hand moves the string's strike point */
+            x = 24 + p * 192 / 127;
+            fu_line(24 << 4, 120 << 4, 216 << 4, 120 << 4, T_TINT);
+            fu_line(x << 4, 78 << 4, x << 4, 162 << 4, T_ACCENT);
+            fu_ellipse(x << 4, 120 << 4, 7 << 4, 7 << 4, 16, T_ACCENT);
+            fu_dot(240 - x, 120, 2, T_THEME);
+        } else {                                 /* f75r-f84v: a current enters one of the connected pools */
+            k = p * 3 / 128;
+            x = 60 + k * 60;
+            y = 112 + (p & 15);
+            fu_ellipse(x << 4, y << 4, (8 + p / 16) << 4, 5 << 4, 18, T_ACCENT);
+            fu_ellipse(x << 4, y << 4, (13 + p / 12) << 4, 8 << 4, 22, T_TINT);
+            fu_dot(x, y, 2, T_TEXT);
+        }
+        return;
+    }
+    /* Module pages keep their own manuscript grammar: droplets, recipe stars and orbit marks. */
+    switch (ui_mod) {
+    case MOD_ADSR: {
+        int32_t A = sys.adsr[0], D = sys.adsr[1], S = sys.adsr[2];
+        int32_t x0 = 14, xa = x0 + 14 + A * 42 / 127, xd = xa + 10 + D * 42 / 127, xs = xd + 46;
+        int32_t ys = 206 - S * 166 / 127, q = p * 4 / 128;
+        if (q == 0) { x = x0 + (xa - x0) * p / 32; y = 206 - 166 * p / 32; }
+        else if (q == 1) { int32_t r = (p - 32) * 4; x = xa + (xd - xa) * r / 127; y = 40 + (ys - 40) * r / 127; }
+        else if (q == 2) { x = xd + (xs - xd) * (p - 64) / 64; y = ys; }
+        else { x = xs + 2; y = ys + 10; }
+        fu_ellipse(x << 4, y << 4, 6 << 4, 8 << 4, 14, T_ACCENT);
+        fu_dot(x, y, 2, T_TEXT);
+        break;
+    }
+    case MOD_SEQ: {
+        int32_t step = p * 15 / 127;
+        x = 10 + (step / 8) * 118; y = 22 + (step % 8) * 27;
+        fu_ellipse(x << 4, y << 4, 7 << 4, 7 << 4, 12, T_ACCENT);
+        fu_dot(x, y, 2, T_TEXT);
+        break;
+    }
+    case MOD_ARP: case MOD_LFO: case MOD_FX: case MOD_REVERB: {
+        uint32_t a = (uint32_t)p * 0x02040810u + t * 9000u;
+        int32_t r = ui_mod == MOD_LFO ? 76 : ui_mod == MOD_FX || ui_mod == MOD_REVERB ? 88 : 96;
+        x = 120 + (fu_cos(a, r << 4) >> 4); y = 120 + (fu_sin(a, r << 4) >> 4);
+        fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_TINT);
+        fu_ellipse(x << 4, y << 4, 6 << 4, 6 << 4, 14, T_ACCENT);
+        fu_dot(x, y, 2, T_TEXT);
+        break;
+    }
+    case MOD_SLOPE:
+        x = 14 + p * 158 / 127; y = 150 - (p * p * 90 / (127 * 127));
+        fu_ellipse(x << 4, y << 4, 6 << 4, 8 << 4, 14, T_ACCENT);
+        break;
+    default:
+        break;
+    }
+}
+
 static void draw_folio(const char *say)
 {
     uint32_t half, t = fm1_ms / 2u;              /* (calm: the drawings move at half the speed they were written at) */
@@ -2408,6 +2505,7 @@ static void draw_folio(const char *say)
         } else {
             fu_tx_on = 1;
             folio_scene(t);
+            fu_input_ink(t);
 #if FU_INTERLINEAR
             fu_interlinear_language(t, half);    /* the interlinear language: entangled with the sounding folio */
 #endif
