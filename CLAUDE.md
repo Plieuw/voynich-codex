@@ -118,6 +118,9 @@ lines) gets them back. Before anything goes onto an FM-1:
   one core is not an answer. synth.c synth_c1_hold / C1_USE(): core 1 gets no work; ui.c ble_mode_safe sets it 8 ms
   before every radio start (autostart, PLAY, knob 1) and c1_hold_service lets go 4 s after. Stacks measured fine (S 23 %).
   The crash's numbers also on the CHIP page (ui_crash_card). Untested on hardware.
+- v0.4.2 (the user, 13 Dec: clicks with PHYLLOTAXIS FOLD): synth.c Q_RAMP (q_ramp_mask per model): the new models'
+  continuous q[0..3] glide from the last block's to this one's a sample at a time (voice qprev / qprev_ok, cleared at
+  note start and model_clear); the HAND (always on, the AIR jitters) stepped them. Measured: max |2nd diff| 422 -> 21.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod

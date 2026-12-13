@@ -141,6 +141,7 @@ static void model_clear(voice_t *v)
     v->modal_return = 0;
     v->bloom = 0;
     v->fold_x0 = v->fold_fb = v->fold_dc = 0;
+    v->qprev_ok = 0;                            /* (Q_RAMP: another model's q mean other things) */
     for (k = 0; k < 3u; k++)
         v->tw[k] = 0;
     /* The three 1K-sample waveguides are the only large per-voice reset.

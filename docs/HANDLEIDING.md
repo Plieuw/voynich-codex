@@ -438,6 +438,14 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.4.2**: geen klikjes meer bij PHYLLOTAXIS FOLD (en negen andere modellen) als de HAND of een knop beweegt.
+  - De HAND staat nu altijd aan en de lucht trilt een beetje, dus hij verzet steeds twee knoppen van het model met een
+    stapje. Bij PHYLLOTAXIS FOLD is SYMMETRY een verschuiving binnen de fold: elk stapje was een sprong in het geluid,
+    een klik. Nu glijden zulke waarden per sample naar hun nieuwe stand in plaats van per blok te springen.
+  - Gemeten (SYMMETRY in stapjes zoals de HAND): de grootste sprong in het signaal van 422 naar 21 (stilstaand: 16).
+  - Ook bij ROOT DISTORTION, ROOT CHAOS, ASTRA DUAL PHASE, ORBITAL FM, ZODIAC RINGMOD, VECTOR PHASE TERRAIN, ROSETTA
+    HARMONIC FOLD, VOYNICH COMPLEX en ROSETTA CROSS-MOD.
+  - Niet op een FM-1 getest.
 - **v0.4.1**: twee cores terug; alleen terwijl de radio start, wacht de tweede core even.
   - Jouw foto's: de crash kwam toen de radio vlak na het opstarten startte terwijl de tweede core werkte. Na die
     herstart (één core) liep alles, maar op één core: AUDIO 45 % met één stem en een piek van 4,9 ms, terwijl een

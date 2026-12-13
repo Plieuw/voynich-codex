@@ -249,6 +249,8 @@ typedef struct {
     uint8_t model_id;                             /* OSC_* whose state currently occupies this voice */
     int32_t bloom;                               /* BLOOM / CHEBYSHEV: the bloom, opened at each note, Q15 */
     uint16_t tw[3];                              /* TUBE NETWORK: the three tubes' write places */
+    int32_t qprev[4];                            /* (v0.4.2) the new models' q[0..3] of the block before (Q_RAMP) */
+    uint8_t qprev_ok;                            /* (0 at a note's start, a model change: no glide then) */
     int32_t fold_x0, fold_fb, fold_dc;           /* the FOLD module: ADAA's last in, the last out, the rectifiers' DC */
     int32_t fl[16];                              /* filter.c: the filters' state ([12]: the last out, [13]: the FM) */
     uint32_t fph;                                /* filter.c: FORMANT's wandering */
@@ -743,6 +745,20 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
     }
 }
 
+/* Q_RAMP (v0.4.2, the user, 13 Dec: clicks with PHYLLOTAXIS FOLD; the HAND, on from power-on, moves two of the
+ * model's knobs a step at a time): the models whose q[0..3] are continuous amounts (a bias in a fold, a depth, a
+ * gain) get them glided from the last block's to this one's over the block, a sample at a time, not a jump at the
+ * block's edge. A bit per q; discrete ones (XMOD's mode, ...) are left out */
+static uint8_t q_ramp_mask(uint32_t osc)
+{
+    switch (osc) {
+    case OSC_PHYLLO: case OSC_RCHAOS: case OSC_DUAL: case OSC_VECTOR: case OSC_COMPLEX: return 7u;
+    case OSC_ROOTD: return 15u;
+    case OSC_ORBFM: case OSC_ZODIAC: case OSC_HFOLD: case OSC_XMOD: return 3u;
+    default: return 0u;
+    }
+}
+
 /* one voice, n frames, added into the buses l, r (Q15 x velocity / 128) */
 static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
 {
@@ -751,6 +767,8 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
                      * MODEL_TRIM_OF(sys.character % NCHAR) >> 3;   /* (Q12, the model's level, v0.3.9) */
     osc_t o;
     filt_t fi;
+    int32_t dq[4];
+    uint32_t qm;
     if (v->model_id != blk.ch->osc) {          /* a live voice may outlast a folio change */
         v->xfade_from = v->last_out;
         v->xfade_left = 32u;
@@ -760,6 +778,22 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
     }
     voice_block(v, &cinc, &pan, &steps);
     osc_setup(v, &o, &cinc, &pan, &steps);
+    {   /* (Q_RAMP: start where the last block ended, a step a sample towards this block's) */
+        uint32_t k, mk = q_ramp_mask(blk.ch->osc);
+        for (k = 0; k < 4u; k++) {
+            int32_t t = o.q[k];
+            dq[k] = 0;
+            if (!(mk >> k & 1u))
+                continue;
+            if (v->qprev_ok) {
+                o.q[k] = v->qprev[k];
+                dq[k] = pr_div2k(t - v->qprev[k], 5);
+            }
+            v->qprev[k] = t;
+        }
+        qm = mk;
+        v->qprev_ok = mk ? 1u : 0u;
+    }
     filter_setup(v, &fi);
     for (i = 0; i < n; i++) {
         int32_t c, a, gt;
@@ -788,6 +822,9 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         }
         c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i, vid);   /* (ORGANISM's
                                                   * feedback in the frequency) */
+        if (qm) {                                /* (Q_RAMP) */
+            o.q[0] += dq[0]; o.q[1] += dq[1]; o.q[2] += dq[2]; o.q[3] += dq[3];
+        }
         if (blk.ch->osc == OSC_XMOD)              /* (only CROSS-MOD reads the voices' history: one model at a time) */
             xmod_capture(vid, i, c);
         if (blk.fold_mix) {                       /* ten living fold types; DRY at 0 skips the work (v0.2.7) */
@@ -1057,6 +1094,7 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
             v->level = 0;
             v->ya = v->yb = 0;
             v->bl_y = v->bl_c = v->bl_last = 0;
+            v->qprev_ok = 0;
             v->fold_x0 = v->fold_fb = v->fold_dc = 0;  /* each new note gets its own clean fold orbit */
             for (j = 0; j < BODY_AP; j++)
                 v->apx[j] = v->apy[j] = 0;
