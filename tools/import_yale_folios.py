@@ -162,7 +162,7 @@ def main():
         "typedef struct { const char *folio; const char *source; const char *sha256; const uint8_t *pixels; } yale_folio_t;",
     ]
     records = []
-    review_tiles = []
+    review_tiles = []\n    crop_tiles = []
     if args.preview_dir:
         args.preview_dir.mkdir(parents=True, exist_ok=True)
     for index, folio in enumerate(args.folios):
@@ -173,16 +173,36 @@ def main():
         data = get(url)
         digest = hashlib.sha256(data).hexdigest()
         source_image = Image.open(BytesIO(data)).convert("RGB")
+        crop = crop_config.get(folio)
+        if crop is not None:
+            if not (isinstance(crop, list) and len(crop) == 4 and all(isinstance(v, (int, float)) for v in crop)):
+                raise ValueError(f"Invalid crop rectangle for {folio}: {crop!r}")
+            left, top, right, bottom = crop
+            if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+                raise ValueError(f"Crop for {folio} must be normalized [left, top, right, bottom] within 0..1")
+            w, h = source_image.size
+            crop_box = (round(left * w), round(top * h), round(right * w), round(bottom * h))
+            crop_image = source_image.crop(crop_box)
+        else:
+            crop_image = source_image.copy()
         if args.preview_dir:
             slug = re.sub(r"[^a-z0-9]+", "-", folio.lower()).strip("-")
             (args.preview_dir / f"{slug}-yale-source.jpg").write_bytes(data)
+            crop_image.save(args.preview_dir / f"{slug}-crop.jpg", quality=94)
+            from PIL import ImageDraw
+            resampling = getattr(Image, "Resampling", Image).LANCZOS
             thumb = source_image.copy()
-            thumb.thumbnail((240, 240), getattr(Image, "Resampling", Image).LANCZOS)
+            thumb.thumbnail((240, 240), resampling)
             tile = Image.new("RGB", (260, 278), (245, 239, 222))
             tile.paste(thumb, ((260 - thumb.width) // 2, 26 + (240 - thumb.height) // 2))
-            from PIL import ImageDraw
             ImageDraw.Draw(tile).text((10, 7), folio, fill=(35, 29, 22))
             review_tiles.append(tile)
+            crop_thumb = crop_image.copy()
+            crop_thumb.thumbnail((240, 240), resampling)
+            crop_tile = Image.new("RGB", (260, 278), (245, 239, 222))
+            crop_tile.paste(crop_thumb, ((260 - crop_thumb.width) // 2, 26 + (240 - crop_thumb.height) // 2))
+            ImageDraw.Draw(crop_tile).text((10, 7), folio + " crop", fill=(35, 29, 22))
+            crop_tiles.append(crop_tile)
         im = crop_image.convert("L")
         resampling = getattr(Image, "Resampling", Image).LANCZOS
         im.thumbnail((args.size, args.size), resampling)
