@@ -2495,16 +2495,52 @@ static void fu_input_ink(uint32_t t)
         break;
     }
     case MOD_SEQ: {
-        int32_t step = p * 15 / 127;
-        x = 10 + (step / 8) * 118; y = 22 + (step % 8) * 27;
-        fu_ellipse(x << 4, y << 4, 7 << 4, 7 << 4, 12, T_ACCENT);
+        /* Recipe-chain notation: sixteen entries in a serpentine reading path. */
+        static const int16_t sx[16] = {28, 52, 76, 100, 124, 148, 172, 196, 196, 172, 148, 124, 100, 76, 52, 28};
+        static const int16_t sy[16] = {42, 42, 42, 42, 42, 42, 42, 42, 178, 178, 178, 178, 178, 178, 178, 178};
+        int32_t step = p * 15 / 127, n;
+        for (n = 0; n < 15; n++)
+            fu_line(sx[n] << 4, sy[n] << 4, sx[n + 1] << 4, sy[n + 1] << 4, T_DIM);
+        for (n = 0; n < 16; n++)
+            fu_ellipse(sx[n] << 4, sy[n] << 4, (n == step ? 7 : 3) << 4, (n == step ? 7 : 3) << 4, 12, n == step ? T_ACCENT : T_TINT);
+        fu_dot(sx[step], sy[step], 2, T_TEXT);
+        break;
+    }
+    case MOD_ARP: {
+        /* Zodiacal arp: twelve stations around a turning wheel, one station illuminated. */
+        uint32_t n;
+        int32_t step = p * 11 / 127;
+        for (n = 0; n < 12u; n++) {
+            uint32_t a = n * 0x15555555u;
+            x = 120 + (fu_cos(a, 78 << 4) >> 4);
+            y = 120 + (fu_sin(a, 78 << 4) >> 4);
+            fu_ellipse(x << 4, y << 4, (n == (uint32_t)step ? 8 : 3) << 4, (n == (uint32_t)step ? 8 : 3) << 4, 12, n == (uint32_t)step ? T_ACCENT : T_TINT);
+        }
+        {
+            uint32_t a = (uint32_t)step * 0x15555555u;
+            x = 120 + (fu_cos(a, 78 << 4) >> 4);
+            y = 120 + (fu_sin(a, 78 << 4) >> 4);
+            fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_ACCENT);
+            fu_dot(x, y, 2, T_TEXT);
+        }
+        break;
+    }
+    case MOD_FX: case MOD_REVERB: {
+        /* Rosette patchbay: nine chambers linked by ink channels; the hand marks the active chamber. */
+        int32_t chamber = p * 8 / 127, n;
+        for (n = 0; n < 9; n++) {
+            int32_t cx = 60 + (n % 3) * 60, cy = 60 + (n / 3) * 60;
+            if (n % 3) fu_line((cx - 60) << 4, cy << 4, cx << 4, cy << 4, T_DIM);
+            if (n >= 3) fu_line(cx << 4, (cy - 60) << 4, cx << 4, cy << 4, T_DIM);
+            fu_ellipse(cx << 4, cy << 4, (n == chamber ? 10 : 5) << 4, (n == chamber ? 10 : 5) << 4, 12, n == chamber ? T_ACCENT : T_TINT);
+        }
+        x = 60 + (chamber % 3) * 60; y = 60 + (chamber / 3) * 60;
         fu_dot(x, y, 2, T_TEXT);
         break;
     }
-    case MOD_ARP: case MOD_LFO: case MOD_FX: case MOD_REVERB: {
+    case MOD_LFO: {
         uint32_t a = (uint32_t)p * 0x01000000u + t * 9000u;
-        int32_t r = ui_mod == MOD_LFO ? 76 : ui_mod == MOD_FX || ui_mod == MOD_REVERB ? 88 : 96;
-        x = 120 + (fu_cos(a, r << 4) >> 4); y = 120 + (fu_sin(a, r << 4) >> 4);
+        x = 120 + (fu_cos(a, 76 << 4) >> 4); y = 120 + (fu_sin(a, 76 << 4) >> 4);
         fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_TINT);
         fu_ellipse(x << 4, y << 4, 6 << 4, 6 << 4, 14, T_ACCENT);
         fu_dot(x, y, 2, T_TEXT);
