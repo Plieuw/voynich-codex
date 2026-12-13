@@ -35,7 +35,7 @@ jobs:
         run: python tests/yale_manifest_test.py
 
       - name: Import selected folios from Yale
-        run: python tools/import_yale_folios.py --out build/yale_folios.h
+        run: python tools/import_yale_folios.py --out build/yale_folios.h --preview-dir build/yale-review
 
       - name: Verify generated provenance records
         run: |
@@ -55,10 +55,23 @@ jobs:
           print("Verified nine Yale folio records and SHA-256 fields.")
           PY
 
-      - name: Upload generated Yale preview header
+      - name: Verify review images
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          images = list(Path("build/yale-review").glob("*-yale-source.jpg"))
+          sheet = Path("build/yale-review/yale-folio-contact-sheet.jpg")
+          if len(images) != 9 or not sheet.is_file():
+              raise SystemExit(f"Expected nine Yale source review images and a contact sheet; found {len(images)}")
+          print(f"Verified {len(images)} Yale review images and contact sheet.")
+          PY
+
+      - name: Upload generated Yale preview header and review images
         uses: actions/upload-artifact@v4
         with:
           name: yale-folio-preview-header
-          path: build/yale_folios.h
+          path: |
+            build/yale_folios.h
+            build/yale-review/
           if-no-files-found: error
           retention-days: 14
