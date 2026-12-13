@@ -47,7 +47,7 @@ The current default set is:
 | Folio key | Intended UI reference |
 |---|---|
 | 68r | Astronomical / modulation family |
-| 70v | Zodiacal / oscillator family |
+| 70r | Zodiacal / oscillator family (complete canvas; 70v is split into two partial canvases) |
 | 71r | Zodiacal / rhythmic family |
 | 82v | Balneological conduits / branching family |
 | 85v-86r | Rosettes / spatial routing and feedback |
