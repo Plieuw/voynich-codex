@@ -161,6 +161,7 @@ def main():
         f"#define YALE_FOLIO_COUNT {len(args.folios)}u",
         "typedef struct { const char *folio; const char *source; const char *sha256; const uint8_t *pixels; } yale_folio_t;",
     ]
+    crop_config = json.loads(args.crop_config.read_text(encoding="utf-8")) if args.crop_config.is_file() else {}
     records = []
     review_tiles = []\n    crop_tiles = []
     if args.preview_dir:
