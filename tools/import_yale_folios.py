@@ -50,29 +50,50 @@ def label_text(value):
     return ""
 
 
-def canvases(manifest):
-    # Yale currently publishes IIIF Presentation; accept both v2 and v3.
-    if "sequences" in manifest:
-        seq = manifest["sequences"][0]
-        for c in seq.get("canvases", []):
-            label = label_text(c.get("label", ""))
-            images = c.get("images", [])
-            if images:
-                resource = images[0].get("resource", {})
-                service = resource.get("service", {})
-                sid = service.get("@id") or service.get("id")
-                if sid:
-                    yield label, sid.rstrip("/")
-    else:
-        for c in manifest.get("items", []):
-            label = label_text(c.get("label", ""))
-            for ann in c.get("items", []):
-                for body in ann.get("items", []):
-                    for service in body.get("service", []):
-                        sid = service.get("id") or service.get("@id")
-                        if sid:
-                            yield label, sid.rstrip("/")
+def service_id(value):
+    """Return a IIIF Image API service id from v2 or v3 service shapes."""
+    if isinstance(value, list):
+        for item in value:
+            found = service_id(item)
+            if found:
+                return found
+        return None
+    if isinstance(value, dict):
+        sid = value.get("@id") or value.get("id")
+        if sid:
+            return sid.rstrip("/")
+        # Some Presentation 3 manifests wrap the service under an array or
+        # provide only a typed service object with nested metadata.
+        return service_id(value.get("service"))
+    return None
 
+
+def canvases(manifest):
+    # Yale may expose Presentation 2 or 3. In both, the canvas label is the
+    # authority for the folio identity; never infer recto/verso from position.
+    if "sequences" in manifest:
+        sequences = manifest.get("sequences", [])
+        if not sequences:
+            return
+        for canvas in sequences[0].get("canvases", []):
+            label = label_text(canvas.get("label", ""))
+            images = canvas.get("images", [])
+            for annotation in images:
+                resource = annotation.get("resource", {})
+                sid = service_id(resource.get("service"))
+                if sid:
+                    yield label, sid
+    else:
+        for canvas in manifest.get("items", []):
+            label = label_text(canvas.get("label", ""))
+            for annotation_page in canvas.get("items", []):
+                for annotation in annotation_page.get("items", []):
+                    body = annotation.get("body", {})
+                    bodies = body if isinstance(body, list) else [body]
+                    for item in bodies:
+                        sid = service_id(item.get("service"))
+                        if sid:
+                            yield label, sid
 
 def norm(s):
     return re.sub(r"[^a-z0-9]+", "", s.lower())
