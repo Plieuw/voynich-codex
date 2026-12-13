@@ -803,7 +803,7 @@ static void mod_adsr(uint32_t t)
         static const uint8_t mark[4] = {2u, 7u, 4u, 12u};
         int32_t mx[4] = {(x0 + xa) / 2, (xa + xd) / 2, (xd + xs) / 2, (xs + xr) / 2};
         for (k = 0; k < 4; k++) {
-            uint16_t ink = (k == 0 ? T_ACCENT : T_MID);
+            uint16_t ink = T_MID;
             fu_glyph(mx[k] - 3, 220, mark[k], ink);
             fu_dot(mx[k], 229, 1, ink);
         }
