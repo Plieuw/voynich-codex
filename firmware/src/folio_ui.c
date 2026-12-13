@@ -1936,7 +1936,7 @@ static uint32_t fu_source_folio(void)
     if (ui_mod == MOD_VCA) return 88u;
     if (ui_mod == MOD_SEQ) return 107u;
     if (ui_mod == MOD_ARP) return 71u;
-    if (ui_mod == MOD_LFO) return 85u;
+    if (ui_mod == MOD_LFO) return 68u;
     if (ui_mod == MOD_FOLD) return 49u;
     if (ui_mod == MOD_FILTER) {
         static const uint8_t FW_FOLIO[NFW] = {79, 75, 79, 76, 76, 84, 88, 99, 89};
