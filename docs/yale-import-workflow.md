@@ -152,13 +152,13 @@ These rectangles are deliberately first-pass composition crops, not final approv
 
 The first source-backed proof of concept is now checked into the firmware branch:
 
-- Source: the cropped Yale IIIF image for f82v, retained as `firmware/assets/yale/82v-120x120-2bpp.b64`.
-- Encoding: 120 × 120 pixels, two bits per pixel; 3,600 decoded bytes in flash.
+- Source: the cropped Yale IIIF image for f82v, retained as `firmware/assets/yale/82v-96x96-2bpp.b64`.
+- Encoding: 96 × 96 pixels, two bits per pixel; 2,304 decoded bytes in flash.
 - Build: `tools/gen_yale_folios.py` creates `build/gen/yale_folios.h` locally. Normal firmware builds do not contact Yale.
 - Renderer: `firmware/src/folio_ui.c` draws the bitmap into the existing two-strip canvas and then adds live input ink and the folio seal. It does not allocate a second framebuffer.
 - Scope: only the f82v source folio is embedded at this stage. Other Yale crops remain review assets, not firmware artwork.
 
-The CI screenshot gallery for commit `7d10f3c205e8aacadfa5538ce714af0601755879` includes the SERGE TRIPLE page, where the source scan is visibly rendered with the live marginal seal. The screenshot confirms the host renderer path, not physical FM1 display quality. The 120-pixel image is enlarged to the 240-pixel display, so some pixelation is visible; assess whether that trade-off is acceptable before expanding the asset set.
+The CI screenshot gallery for commit `7d10f3c205e8aacadfa5538ce714af0601755879` includes the SERGE TRIPLE page, where the source scan is visibly rendered with the live marginal seal. The screenshot confirms the host renderer path, not physical FM1 display quality. The 96-pixel image is enlarged to the 240-pixel display, so some pixelation is visible; assess whether that trade-off is acceptable before expanding the asset set.
 
 The BLE firmware artifact from that run contains a 610,070-byte `.fwsc` package. This is the total package size, not the bitmap's incremental flash cost: no same-configuration pre-integration package was measured, and the linker map delta has not yet been established. Do not treat 2,304 bytes as the complete package growth.
 
