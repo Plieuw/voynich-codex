@@ -134,7 +134,8 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--size", type=int, default=120, help="packed FM1 bitmap width")
     ap.add_argument("--source-size", type=int, default=1024, help="Yale IIIF source width for review images")
-    ap.add_argument("--preview-dir", type=Path, help="also save source JPEGs, crop previews and contact sheets here")\n    ap.add_argument("--crop-config", type=Path, default=DEFAULT_CROPS, help="JSON file with normalized [left, top, right, bottom] crop rectangles")
+    ap.add_argument("--preview-dir", type=Path, help="also save source JPEGs, crop previews and contact sheets here")
+    ap.add_argument("--crop-config", type=Path, default=DEFAULT_CROPS, help="JSON file with normalized [left, top, right, bottom] crop rectangles")
     ap.add_argument("--folios", nargs="+", default=DEFAULT_FOLIOS)
     args = ap.parse_args()
     if not 32 <= args.size <= 160:
