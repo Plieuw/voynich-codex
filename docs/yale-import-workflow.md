@@ -163,3 +163,10 @@ The CI screenshot gallery for commit `7d10f3c205e8aacadfa5538ce714af0601755879` 
 The BLE firmware artifact from that run contains a 610,070-byte `.fwsc` package. This is the total package size, not the bitmap's incremental flash cost: no same-configuration pre-integration package was measured, and the linker map delta has not yet been established. Do not treat 2,304 bytes as the complete package growth.
 
 CI result for run `49146735401`: firmware build, automatic tests, UI screenshot rendering/gallery, and BLE installer site all completed successfully. No FM1 hardware test or flash was performed.
+
+
+## f85v–86r foldout integration decision (2026-12-13)
+
+The current Yale preview artifact includes the complete source image and its first-pass crop for the f85v–86r foldout. The composition is wide and contains multiple connected rosettes, bridges and circular structures. Do not downsample the entire foldout into the 96×96 firmware bitmap slot: the fine connections become too dense to read at FM1 display scale.
+
+For now, retain the current six-node DSP routing topology and the existing procedural matrix view. Treat the Yale foldout as the source for a future focused rosette detail or bounded sequential tiles, rendered through the existing two-strip canvas. No second framebuffer, nine-node firmware topology, or hardware validation is implied. f82v remains the only embedded Yale scan; its 96×96 screenshot is visibly pixelated when enlarged to the 240px display, so any additional scan must pass the same screenshot legibility review before integration.
