@@ -270,6 +270,8 @@ static int settings_save(void)           /* 0 = saved */
 }
 
 /* ------------------------------------------------------------ screen --- */
+/* Input state shared with the manuscript renderer; main-loop owned, never read by the audio ISR. */
+static uint8_t folio_hand_pos, folio_hand_live;
 #include "folio_ui.c"                            /* (the folios drawn) */
 
 static void note_name(char *b, uint32_t n)
@@ -559,6 +561,7 @@ static void hand_autostart(void)
 static void hand_service(void)
 {
     int32_t sv, span, pos;
+    folio_hand_live = (uint8_t)(sys.hand_on && hand_have && (fm1_ms - hand_t_seen < 250u));
     c1_hold_service();
     hand_autostart();
     if (sys.page == PAGE_MORPHIC && !ui_matrix && hand_page != ui_mod) {   /* (another page: its knobs, at once) */
@@ -581,6 +584,8 @@ static void hand_service(void)
     pos = clamp((hand_sm_q8 - hand_lo_q8) * 127 / span, 0, 127);
     pos = pos <= 3 ? 0 : pos >= 124 ? 127 : pos;
     hand_pos = (uint8_t)pos;
+    folio_hand_pos = hand_pos;
+    folio_hand_live = 1u;
     if (hand_model != sys.character) {          /* (another model: its knobs get the hand at once) */
         hand_model = sys.character;
         hand_last[0] = hand_last[1] = 0xFFu;
