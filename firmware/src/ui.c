@@ -385,7 +385,7 @@ static uint8_t net_meter_idx = 0xFFu;
  * be turned round): through keys.c as if they came in (the XG map: CC 74 FILTER A, CC 71 FILTER B ...) and out on USB
  * and BLE MIDI when MIDI out is on. Main loop. NETWORK page: PLAY on / off, SELECT CC A, PRESETS CC B, REC which
  * one is turned round. With no report for a second it holds. */
-static int32_t hand_lo_q8, hand_hi_q8, hand_sm_q8;
+static int32_t hand_lo_q8, hand_hi_q8, hand_sm_q8, hand_tgt_q8, hand_out_q8;   /* (v0.4.2: the target, the slewed out) */
 static uint32_t hand_t_seen, hand_sent_ms;
 static uint8_t ui_boot_crashed, ui_boot_clean = 1;   /* main.c: this boot followed a crash; a clean one */
 static uint8_t hand_have, hand_pos, hand_last[2] = {0xFFu, 0xFFu};
@@ -566,21 +566,37 @@ static void hand_service(void)
         hand_last[0] = hand_last[1] = 0xFFu;
     }
     ble_app_hand(sys.hand_on);                   /* (HOST connects to nothing while the HAND is on) */
-    if (!sys.hand_on || hand_signal(&sv) < 0)
+    if (!sys.hand_on)
         return;
-    if (!hand_have) {
-        hand_lo_q8 = hand_hi_q8 = hand_sm_q8 = sv;
-        hand_have = 1;
+    /* (v0.4.2, the user, 13 Dec: "the baseline is rather high; slew it a little; a bit less modulation"): the AIR at
+     * rest jitters over the lower part of the learnt range, so the first 3/8 of it is a dead floor (rest = 0) and the
+     * range is at least 10 dB-steps wide; the signal is smoothed more (1/16 a report), the result slews (at most
+     * 1.5 positions a frame, ~90 a second) and the hand moves the knobs over 3/4 of their range */
+    if (hand_signal(&sv) == 0) {
+        if (!hand_have) {
+            hand_lo_q8 = hand_hi_q8 = hand_sm_q8 = sv;
+            hand_tgt_q8 = hand_out_q8 = 0;
+            hand_have = 1;
+        }
+        hand_lo_q8 = sv < hand_lo_q8 ? sv : hand_lo_q8 + ((sv - hand_lo_q8) >> 9);
+        hand_hi_q8 = sv > hand_hi_q8 ? sv : hand_hi_q8 - ((hand_hi_q8 - sv) >> 9);
+        hand_sm_q8 += (sv - hand_sm_q8) >> 4;
+        span = hand_hi_q8 - hand_lo_q8;
+        if (span < (10 << 8))
+            span = 10 << 8;
+        pos = clamp(((hand_sm_q8 - hand_lo_q8) - span * 3 / 8) * 127 / (span - span * 3 / 8), 0, 127);
+        hand_tgt_q8 = pos << 8;
     }
-    hand_lo_q8 = sv < hand_lo_q8 ? sv : hand_lo_q8 + ((sv - hand_lo_q8) >> 9);
-    hand_hi_q8 = sv > hand_hi_q8 ? sv : hand_hi_q8 - ((hand_hi_q8 - sv) >> 9);
-    hand_sm_q8 += (sv - hand_sm_q8) >> 2;
-    span = hand_hi_q8 - hand_lo_q8;
-    if (span < (6 << 8))
-        span = 6 << 8;
-    pos = clamp((hand_sm_q8 - hand_lo_q8) * 127 / span, 0, 127);
-    pos = pos <= 3 ? 0 : pos >= 124 ? 127 : pos;
+    if (!hand_have)
+        return;
+    {
+        int32_t d = hand_tgt_q8 - hand_out_q8;
+        hand_out_q8 += clamp(d, -384, 384);
+    }
+    pos = (hand_out_q8 + 128) >> 8;
+    pos = pos <= 2 ? 0 : pos;
     hand_pos = (uint8_t)pos;
+    pos = pos * 96 / 127;                        /* (3/4 of the knobs' range) */
     if (hand_model != sys.character) {          /* (another model: its knobs get the hand at once) */
         hand_model = sys.character;
         hand_last[0] = hand_last[1] = 0xFFu;

@@ -391,6 +391,7 @@ int main(int argc, char **argv)
     {   /* the HAND controller (v0.3.7): a hand coming near and going, through two CCs into FILTER A and B */
         uint32_t k, lo_a = 127, hi_a = 0, lo_b = 127, hi_b = 0, n0;
         int ok;
+        hand_auto = 0;                           /* (the power-on start is not part of this test) */
         sys.hand_on = 1; sys.hand_cc[0] = 74; sys.hand_cc[1] = 71; sys.hand_inv = 2;   /* (B the other way) */
         hand_have = 0; hand_last[0] = hand_last[1] = 0xFFu;
         n0 = hand_out_n;
@@ -406,7 +407,7 @@ int main(int argc, char **argv)
                 lo_b = sys.filt[1] < lo_b ? sys.filt[1] : lo_b; hi_b = sys.filt[1] > hi_b ? sys.filt[1] : hi_b;
             }
         }
-        ok = hand_out_n - n0 > 10u && hand_out_n - n0 < 400u && lo_a <= 8u && hi_a >= 119u && lo_b <= 8u && hi_b >= 119u;
+        ok = hand_out_n - n0 > 10u && hand_out_n - n0 < 400u && lo_a <= 8u && hi_a >= 80u && hi_a <= 96u && lo_b >= 31u && lo_b <= 47u && hi_b >= 119u;   /* (v0.4.2: 3/4 depth) */
         k = sys.filt[0] + sys.filt[1];           /* (far again: A low, B high, always opposite) */
         ok &= k >= 120u && k <= 134u && sys.filt[0] < 20u;
         {   /* MODEL: the folio's own two knobs, each within its range (HAND_MAP) */
@@ -425,8 +426,11 @@ int main(int argc, char **argv)
                     b_lo = sys.lvl[mb[0]] < b_lo ? sys.lvl[mb[0]] : b_lo; b_hi = sys.lvl[mb[0]] > b_hi ? sys.lvl[mb[0]] : b_hi;
                 }
             }
-            ok &= a_lo <= ma[1] + 8u && a_lo >= ma[1] && a_hi + 8u >= ma[2] && a_hi <= ma[2] &&
-                  b_lo <= mb[1] + 8u && b_lo >= mb[1] && b_hi + 8u >= mb[2] && b_hi <= mb[2] && ma[0] != mb[0];
+            {   /* (v0.4.2: the hand reaches 3/4 of each range) */
+                uint32_t ea = ma[1] + ((ma[2] - ma[1]) * 96u + 63u) / 127u, eb = mb[1] + ((mb[2] - mb[1]) * 96u + 63u) / 127u;
+                ok &= a_lo <= ma[1] + 8u && a_lo >= ma[1] && a_hi + 8u >= ea && a_hi <= ea &&
+                      b_lo <= mb[1] + 8u && b_lo >= mb[1] && b_hi + 8u >= eb && b_hi <= eb && ma[0] != mb[0];
+            }
             ok &= sizeof HAND_MAP / sizeof HAND_MAP[0] == NCHAR;
         }
         {   /* the AIR and the page on the screen: no device, the FILTER page's two knobs within their ranges */
@@ -445,7 +449,7 @@ int main(int argc, char **argv)
                     f1lo = sys.filt[1] < f1lo ? sys.filt[1] : f1lo; f1hi = sys.filt[1] > f1hi ? sys.filt[1] : f1hi;
                 }
             }
-            ok &= f0lo >= 10u && f0lo <= 18u && f0hi >= 119u && f1hi <= 120u && f1hi >= 112u && f1lo <= 8u;
+            ok &= f0lo >= 10u && f0lo <= 18u && f0hi >= 65u && f0hi <= 99u && f1hi <= 91u && f1hi >= 55u && f1lo <= 8u;   /* (3/4, a floor) */
             ok &= hand_page == MOD_FILTER && sys.filt[0] <= 18u;   /* (no hand at the end: low) */
             fake_air_on = 0;
             ui_mod = MOD_OSC;

@@ -445,6 +445,10 @@ sequence van HERBARIUM.
   - Gemeten (SYMMETRY in stapjes zoals de HAND): de grootste sprong in het signaal van 422 naar 21 (stilstaand: 16).
   - Ook bij ROOT DISTORTION, ROOT CHAOS, ASTRA DUAL PHASE, ORBITAL FM, ZODIAC RINGMOD, VECTOR PHASE TERRAIN, ROSETTA
     HARMONIC FOLD, VOYNICH COMPLEX en ROSETTA CROSS-MOD.
+  - **De HAND rustiger** (jouw vraag): het onderste 3/8 van het geleerde bereik is nu een dode zone, dus zonder hand
+    staat hij op 0 in plaats van halverwege; het bereik is minstens 10 stappen breed, zodat ruis niet de hele weg
+    beslaat. Het signaal is sterker afgevlakt en schuift (slew) hooguit ~90 posities per seconde. En de hand beweegt de
+    knoppen nog maar over 3/4 van hun bereik.
   - Niet op een FM-1 getest.
 - **v0.4.1**: twee cores terug; alleen terwijl de radio start, wacht de tweede core even.
   - Jouw foto's: de crash kwam toen de radio vlak na het opstarten startte terwijl de tweede core werkte. Na die

@@ -121,6 +121,9 @@ lines) gets them back. Before anything goes onto an FM-1:
 - v0.4.2 (the user, 13 Dec: clicks with PHYLLOTAXIS FOLD): synth.c Q_RAMP (q_ramp_mask per model): the new models'
   continuous q[0..3] glide from the last block's to this one's a sample at a time (voice qprev / qprev_ok, cleared at
   note start and model_clear); the HAND (always on, the AIR jitters) stepped them. Measured: max |2nd diff| 422 -> 21.
+  The HAND calmer (the user: baseline high, slew it, less modulation): ui.c hand_service: a dead floor of 3/8 of the
+  learnt range, span >= 10 << 8, smoothing >> 4, hand_tgt_q8 -> hand_out_q8 slewed 1.5 positions a frame, depth 96/127.
+  ui_shot's HAND test sets hand_auto = 0 and expects 3/4 ranges.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod
