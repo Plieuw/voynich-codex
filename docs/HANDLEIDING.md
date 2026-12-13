@@ -450,6 +450,18 @@ sequence van HERBARIUM.
   - Zwaarste oscillatoren (8 stemmen, gemeten op de host): FRACTAL PHASE, PHYLLOTAXIS FOLD, ROSETTA HARMONIC FOLD,
     ROSETTA, MODAL ARCHITECTURE; zwaarste FX: SERGE RESONANT CLOUD, VOYNICH ORGANISM, LIQUID METAL. Daarmee gaan
     eerst stemmen af. Niet op een FM-1 getest.
+  - De **HAND-controller** (Bluetooth): stap 2 van de HAND METER. Je hand bij de FM-1 stuurt nu twee MIDI CC's.
+    - Zo werkt het: GLO → NETWORK, BLE MODE op HOST, SCAN, kies met knop 3 een apparaat in de buurt (een telefoon of
+      een BLE-MIDI-apparaat dat adverteert). Druk op PLAY: HAND ON.
+    - SELECT kiest CC A, PRESETS kiest CC B (standaard 74 = FILTER A en 71 = FILTER B, volgens XG). REC draait er één
+      (of beide) om: hand dichtbij = A omhoog, B omlaag.
+    - Het bereik leert zichzelf (hoogste en laagste signaal, langzaam bijgesteld), het signaal wordt afgevlakt, aan de
+      uiteinden zit een dode zone, en er gaat pas een nieuwe waarde uit als die minstens 2 verandert (hooguit elke
+      15 ms). Hoort hij een seconde niets, dan blijft de laatste waarde staan.
+    - De CC's werken binnen in de FM-1 zoals een binnenkomende CC (de XG-indeling), en gaan ook naar buiten over USB- en
+      BLE-MIDI als MIDI OUT aanstaat, op het TX-kanaal. Zo stuur je er ook iets anders mee.
+    - Instellingen worden bewaard met SAVE. Niet op een FM-1 getest; hoe goed het werkt hangt af van het apparaat en
+      de ruimte (de HAND METER laat het zien).
   - Nieuwe presets (128). Het achtste boek heet nu SERGE CODEX: de zes Serge-modellen, HALF/FULL RECTIFY, de vijf
     nieuwe FX (elk één eigen klank), de VOYNICH MATRIX op elke klank, SEQ + ARP als één frase met LOGIC, de nieuwe
     ARP-modes en SEQ FORM / EVOLVE. Ook in de andere boeken zitten nu de nieuwe modellen, FX, rectifiers en soms een

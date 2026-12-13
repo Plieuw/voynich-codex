@@ -74,7 +74,9 @@ typedef struct {
     uint8_t midi_mark, midi_trs, midi_usb, midi_rx, midi_tx;   /* the MIDI page (v0.3.1; mark: saved) */
     uint8_t matrix[12];                          /* four persistent modulation lanes */
     uint8_t matrix_logic[6];                     /* HOME logic profile, inversion flags and four input selections */
+    uint8_t hand_mark, hand_on, hand_cc[2], hand_inv;   /* the HAND controller (v0.3.7; mark: saved) */
 } settings_t;
+#define HAND_MARK 0x48u
 #define MIDI_MARK 0x5Au
 #define FOLD_LAYOUT_MARKER 0xA5u /* saved FOLD controls reordered */
 #define FX_LAYOUT_MARKER 0xA6u   /* saved FX controls: MIX first */
@@ -193,6 +195,12 @@ static void settings_boot(void)          /* power-on, before the audio */
             sys.matrix_logic[1] = s.matrix_logic[1] & 31u;
             for (j = 0; j < 4u; j++) sys.matrix_logic[2u + j] = s.matrix_logic[2u + j] & 7u;
         }
+        if (n >= (int)__builtin_offsetof(settings_t, hand_inv) + 1 && s.hand_mark == HAND_MARK) {   /* (v0.3.7) */
+            sys.hand_on = (uint8_t)(s.hand_on & 1u);
+            sys.hand_cc[0] = (uint8_t)(s.hand_cc[0] % 120u);
+            sys.hand_cc[1] = (uint8_t)(s.hand_cc[1] % 120u);
+            sys.hand_inv = (uint8_t)(s.hand_inv & 3u);
+        }
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
             sys.filt_world = (uint8_t)(s.filt_world % NFW);
             for (j = 0; j < 4u; j++) {
@@ -252,6 +260,11 @@ static int settings_save(void)           /* 0 = saved */
         s.matrix_logic[0] = sys.matrix_logic[0] % 46u;
         s.matrix_logic[1] = sys.matrix_logic[1] & 31u;
         for (j = 0; j < 4u; j++) s.matrix_logic[2u + j] = sys.matrix_logic[2u + j] & 7u;
+        s.hand_mark = HAND_MARK;
+        s.hand_on = sys.hand_on;
+        s.hand_cc[0] = sys.hand_cc[0];
+        s.hand_cc[1] = sys.hand_cc[1];
+        s.hand_inv = sys.hand_inv;
     }
     return st_save(OBJ_SETTINGS, &s, sizeof s);
 }
@@ -364,7 +377,76 @@ static void draw_midi(void)                      /* the MIDI page (v0.3.1), the 
  * between their lowest and highest; HAND the value a control would get from it (the newest against that range,
  * smoothed). Numbers are fine here: this is the GLO page */
 static uint8_t net_meter_idx = 0xFFu;
-static int32_t net_hand_q8;                      /* (smoothed 0 .. 100 << 8) */
+/* the HAND controller (v0.3.7, the user's wish 13 Dec: the Bluetooth hand controller, to two MIDI CCs). The chosen
+ * device's signal (the HAND meter, HOST mode) as a hand near the FM-1 moves it: S = 255 - (gain + fine) of each new
+ * report; the range learns itself (the lowest and highest seen, each creeping back towards the signal over ~half a
+ * minute, at least 6 apart so noise is not blown up), the value is smoothed, held near its ends (a dead zone of 3 at
+ * either end) and sent only when it moves by 2 or more, at most every 15 ms, as two MIDI CCs (CC A, CC B; either may
+ * be turned round): through keys.c as if they came in (the XG map: CC 74 FILTER A, CC 71 FILTER B ...) and out on USB
+ * and BLE MIDI when MIDI out is on. Main loop. NETWORK page: PLAY on / off, SELECT CC A, PRESETS CC B, REC which
+ * one is turned round. With no report for a second it holds. */
+static int32_t hand_lo_q8, hand_hi_q8, hand_sm_q8;
+static uint32_t hand_t_seen, hand_sent_ms;
+static uint8_t hand_have, hand_pos, hand_last[2] = {0xFFu, 0xFFu};
+static const char *hand_cc_name(uint32_t cc)
+{
+    switch (cc) {
+    case 1: return "LFO DEPTH";      case 7: return "LEVEL";        case 11: return "EXPRESSION";
+    case 16: return "KNOB 1";        case 17: return "KNOB 2";      case 18: return "KNOB 3";
+    case 19: return "KNOB 4";        case 20: return "FX MIX";      case 21: return "FX 1";
+    case 22: return "FX 2";          case 23: return "FX 3";        case 71: return "FILTER B";
+    case 72: return "RELEASE";       case 73: return "ATTACK";      case 74: return "FILTER A";
+    case 75: return "DECAY";         case 76: return "LFO RATE";    case 77: return "LFO DEPTH";
+    case 80: return "SLOPE RISE";    case 81: return "SLOPE FALL";  case 82: return "SLOPE DEPTH";
+    case 83: return "SLOPE DEST";    case 91: return "REVERB";      case 93: return "FX MIX";
+    case 94: return "FOLD DRY";      default: return "CC";
+    }
+}
+static void hand_send(uint32_t which, uint32_t v)
+{
+    uint32_t ch = sys.midi_tx & 15u, cc = sys.hand_cc[which] % 120u;
+    midi_enqueue_at(0x0Bu | (0xB0u | ch) << 8 | cc << 16 | (v & 127u) << 24, 4u, fm1_ms);   /* (source 4: HAND) */
+}
+static void hand_service(void)
+{
+    uint16_t w[1];
+    uint32_t age, t;
+    int32_t sv, span, pos;
+    if (!sys.hand_on || ble_app_meter(w, 1u, &age) == 0u || age > 1000u)
+        return;                                  /* (no device, or quiet for a second: it holds) */
+    t = fm1_ms - age;
+    if (hand_have && t == hand_t_seen)
+        return;                                  /* (no new report) */
+    hand_t_seen = t;
+    sv = (255 - (int32_t)((w[0] & 63u) + (w[0] >> 8 & 63u))) << 8;
+    if (!hand_have) {
+        hand_lo_q8 = hand_hi_q8 = hand_sm_q8 = sv;
+        hand_have = 1;
+    }
+    hand_lo_q8 = sv < hand_lo_q8 ? sv : hand_lo_q8 + ((sv - hand_lo_q8) >> 9);
+    hand_hi_q8 = sv > hand_hi_q8 ? sv : hand_hi_q8 - ((hand_hi_q8 - sv) >> 9);
+    hand_sm_q8 += (sv - hand_sm_q8) >> 2;
+    span = hand_hi_q8 - hand_lo_q8;
+    if (span < (6 << 8))
+        span = 6 << 8;
+    pos = clamp((hand_sm_q8 - hand_lo_q8) * 127 / span, 0, 127);
+    pos = pos <= 3 ? 0 : pos >= 124 ? 127 : pos;
+    hand_pos = (uint8_t)pos;
+    if (fm1_ms - hand_sent_ms < 15u)
+        return;
+    {
+        uint32_t k;
+        for (k = 0; k < 2u; k++) {
+            uint32_t v = (sys.hand_inv >> k & 1u) ? 127u - (uint32_t)pos : (uint32_t)pos;
+            if (hand_last[k] == 0xFFu || v + 2u <= hand_last[k] || v >= hand_last[k] + 2u ||
+                ((v == 0u || v == 127u) && v != hand_last[k])) {
+                hand_send(k, v);
+                hand_last[k] = (uint8_t)v;
+                hand_sent_ms = fm1_ms;
+            }
+        }
+    }
+}
 static void draw_meter(void)                     /* rows 0 .. 76 of the bottom strip */
 {
     uint16_t w[96];
@@ -372,7 +454,18 @@ static void draw_meter(void)                     /* rows 0 .. 76 of the bottom s
     char b[48], v[12];
     if (ble_app_mode() != BLE_APP_HOST)
         return;
-    cv_text(6, 4, &AF_S, "HAND METER", T_MID);
+    cv_text(6, 4, &AF_S, sys.hand_on ? "HAND ON" : "HAND OFF (PLAY)", sys.hand_on ? T_THEME : T_MID);
+    {   /* the two CCs it sends (PLAY on / off, SELECT A, PRESETS B, REC which turned round) */
+        str_cpy(b, "A ", sizeof b);
+        fmt_int(v, sys.hand_cc[0]); ui_cat(b, sizeof b, v);
+        ui_cat(b, sizeof b, (sys.hand_inv & 1u) ? "~ " : " ");
+        ui_cat(b, sizeof b, hand_cc_name(sys.hand_cc[0]));
+        ui_cat(b, sizeof b, "   B ");
+        fmt_int(v, sys.hand_cc[1]); ui_cat(b, sizeof b, v);
+        ui_cat(b, sizeof b, (sys.hand_inv & 2u) ? "~ " : " ");
+        ui_cat(b, sizeof b, hand_cc_name(sys.hand_cc[1]));
+        cv_text(6, 61, &AF_S, b, sys.hand_on ? T_TEXT : T_DIM);
+    }
     if (!n) {
         cv_text(6, 22, &AF_S, ble_app_scan_count() ? "WAITING FOR THE DEVICE" : "SCAN, THEN CHOOSE A DEVICE (3)", T_DIM);
         return;
@@ -382,28 +475,19 @@ static void draw_meter(void)                     /* rows 0 .. 76 of the bottom s
         lo = sv[k] < lo ? sv[k] : lo;
         hi = sv[k] > hi ? sv[k] : hi;
     }
-    {   /* HAND: the newest against the range seen, smoothed */
-        int32_t span = (int32_t)(hi - lo), now = span ? (int32_t)(sv[n - 1u] - lo) * (100 << 8) / span : 50 << 8;
-        net_hand_q8 += (now - net_hand_q8) / 4;
-    }
     str_cpy(b, "S ", sizeof b);
     fmt_int(v, (int32_t)sv[n - 1u]); ui_cat(b, sizeof b, v);
-    ui_cat(b, sizeof b, "  G ");
-    fmt_int(v, (int32_t)(w[n - 1u] >> 8 & 63u)); ui_cat(b, sizeof b, v);
-    ui_cat(b, sizeof b, " F ");
-    fmt_int(v, (int32_t)(w[n - 1u] & 63u)); ui_cat(b, sizeof b, v);
     ui_cat(b, sizeof b, "  HAND ");
-    fmt_int(v, net_hand_q8 >> 8); ui_cat(b, sizeof b, v);
-    ui_cat(b, sizeof b, "%");
+    fmt_int(v, hand_pos); ui_cat(b, sizeof b, v);
     cv_text_r(234, 4, &AF_S, b, age < 1000u ? T_TEXT : T_DIM, T_BG);
-    cv_frame(6, 20, 228, 52, T_DIM);             /* the last reports, a line, scaled lo .. hi */
+    cv_frame(6, 20, 228, 38, T_DIM);             /* the last reports, a line, scaled lo .. hi */
     for (k = 1; k < n; k++) {
         int32_t span = hi > lo ? (int32_t)(hi - lo) : 1;
         int32_t x0 = 7 + (int32_t)(k - 1u) * 226 / 95, x1 = 7 + (int32_t)k * 226 / 95;
-        int32_t y0 = 70 - (int32_t)(sv[k - 1u] - lo) * 48 / span, y1 = 70 - (int32_t)(sv[k] - lo) * 48 / span;
+        int32_t y0 = 56 - (int32_t)(sv[k - 1u] - lo) * 34 / span, y1 = 56 - (int32_t)(sv[k] - lo) * 34 / span;
         cv_line(x0, y0, x1, y1, T_THEME);
     }
-    cv_rect(7, 70 - (net_hand_q8 >> 8) * 48 / 100, 4, 2, T_ACCENT);   /* HAND, at the left edge */
+    cv_rect(7, 56 - hand_pos * 34 / 127, 4, 2, T_ACCENT);   /* HAND, at the left edge */
 }
 
 /* the CHIP page (v0.3.3, the user's wish 12 Dec: see how the chipset does DSP): GLO a third time. On the FM-1 itself it
@@ -989,6 +1073,29 @@ static void ui_input(void)
                 ui_say("BLE DEVICE SELECTED");
             } else
                 ui_say("BLE: SCAN FIRST");
+        }
+        if (pressed & btn_bit(B_PLAY)) {         /* the HAND controller (v0.3.7): on / off */
+            sys.hand_on ^= 1u;
+            hand_have = 0;
+            hand_last[0] = hand_last[1] = 0xFFu;
+            ui_say(sys.hand_on ? "HAND ON" : "HAND OFF");
+        }
+        if ((d = ui_enc(EN_SELECT)) != 0) {      /* its CC A, CC B (0 .. 119) */
+            sys.hand_cc[0] = (uint8_t)(((int32_t)sys.hand_cc[0] + d + 120 * 8) % 120);
+            hand_last[0] = 0xFFu;
+            ui_say(hand_cc_name(sys.hand_cc[0]));
+        }
+        if ((d = ui_enc(EN_PRESET)) != 0) {
+            sys.hand_cc[1] = (uint8_t)(((int32_t)sys.hand_cc[1] + d + 120 * 8) % 120);
+            hand_last[1] = 0xFFu;
+            ui_say(hand_cc_name(sys.hand_cc[1]));
+        }
+        if (pressed & btn_bit(B_REC)) {          /* which one goes the other way: none, A, B, both */
+            static const char *const INV[4] = {"HAND: BOTH WITH THE HAND", "HAND: A TURNED ROUND", "HAND: B TURNED ROUND",
+                                               "HAND: BOTH TURNED ROUND"};
+            sys.hand_inv = (uint8_t)((sys.hand_inv + 1u) & 3u);
+            hand_last[0] = hand_last[1] = 0xFFu;
+            ui_say(INV[sys.hand_inv]);
         }
         if ((d = ui_enc(EN_K4)) != 0) {
             uint8_t st = ble_app_status();

@@ -86,9 +86,15 @@ int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
 { str_cpy(name, index ? "WIDI MASTER" : "LIMINAL FM-1", 24); *rssi = -60; return 0; }
 int ble_app_connect(uint8_t index) { (void)index; return 0; }
 int ble_app_meter_select(uint8_t index) { (void)index; return 0; }
+static uint16_t fake_hand_word;                  /* (the HAND test: one report, new every call) */
 uint32_t ble_app_meter(uint16_t *w, uint32_t max, uint32_t *age_ms)   /* (a hand coming near and going: made up) */
 {
     uint32_t k;
+    if (fake_hand_word && max == 1u) {
+        w[0] = fake_hand_word;
+        *age_ms = 0u;
+        return 1u;
+    }
     for (k = 0; k < max && k < 96u; k++) {
         uint32_t dip = k > 30u && k < 60u ? (k < 45u ? (k - 30u) / 2u : (60u - k) / 2u) : 0u;
         w[k] = (uint16_t)((6u + (k * 7u % 3u)) << 8 | (20u + dip + (k * 13u % 4u)));
@@ -125,6 +131,18 @@ static uint8_t midi_in_source[MQ];
 static volatile uint32_t mi_w, mi_r;
 static volatile uint8_t midi_in_overflow;
 #include "../firmware/src/keys.c"
+static uint32_t hand_out_n;                      /* (the HAND test: CCs queued) */
+static int midi_enqueue_at(uint32_t pkt, uint32_t source, uint32_t when_ms)   /* (as usb.c's: into the in ring) */
+{
+    (void)when_ms;
+    if (mi_w - mi_r >= MQ)
+        return 0;
+    midi_in_q[mi_w % MQ] = pkt;
+    midi_in_source[mi_w % MQ] = (uint8_t)source;
+    mi_w++;
+    hand_out_n++;
+    return 1;
+}
 static struct { uint32_t max_us; } felucca_dbg = {312u};   /* (audio.c's diagnostics: the CHIP page reads the peak) */
 #include "../firmware/src/ui.c"
 
@@ -348,6 +366,35 @@ int main(int argc, char **argv)
                  sys.matrix[0] == 7u && sys.matrix[1] == 12u && sys.matrix[2] == 0u);
         printf("settings round trip %s\n", bad ? "FAIL" : "ok");
     }
+#ifdef SHOT_BLE
+    {   /* the HAND controller (v0.3.7): a hand coming near and going, through two CCs into FILTER A and B */
+        uint32_t k, lo_a = 127, hi_a = 0, lo_b = 127, hi_b = 0, n0;
+        int ok;
+        sys.hand_on = 1; sys.hand_cc[0] = 74; sys.hand_cc[1] = 71; sys.hand_inv = 2;   /* (B the other way) */
+        hand_have = 0; hand_last[0] = hand_last[1] = 0xFFu;
+        n0 = hand_out_n;
+        for (k = 0; k < 300u; k++) {
+            uint32_t s_far = 40u, s_near = 18u;  /* (the fine part: smaller, stronger) */
+            uint32_t f = k < 60u ? s_far : k < 160u ? s_near : s_far;
+            fake_hand_word = (uint16_t)(6u << 8 | (f + (k * 7u % 3u)));
+            fm1_ms += 20u;
+            hand_service();
+            midi_in_block();
+            if (k > 40u) {
+                lo_a = sys.filt[0] < lo_a ? sys.filt[0] : lo_a; hi_a = sys.filt[0] > hi_a ? sys.filt[0] : hi_a;
+                lo_b = sys.filt[1] < lo_b ? sys.filt[1] : lo_b; hi_b = sys.filt[1] > hi_b ? sys.filt[1] : hi_b;
+            }
+        }
+        ok = hand_out_n - n0 > 10u && hand_out_n - n0 < 400u && lo_a <= 8u && hi_a >= 119u && lo_b <= 8u && hi_b >= 119u;
+        k = sys.filt[0] + sys.filt[1];           /* (far again: A low, B high, always opposite) */
+        ok &= k >= 120u && k <= 134u && sys.filt[0] < 20u;
+        fake_hand_word = 0;
+        sys.hand_on = 0;
+        printf("HAND: a hand near and away moves two CCs (FILTER A, B the other way), full range, few messages %s\n",
+               ok ? "ok" : "FAIL");
+        bad += !ok;
+    }
+#endif
     printf("nothing off the screen %s\n", off_screen ? "FAIL" : "ok");
     bad += off_screen != 0;
     printf(bad ? "%d FAILED\n" : "all ok\n", bad);

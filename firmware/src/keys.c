@@ -842,6 +842,15 @@ static void midi_in_block(void)
         uint32_t d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu, rx = sys.midi_rx;
         uint32_t s = src == 2u ? SRC_TRS : src == 3u ? SRC_BLE : SRC_USB;
         mi_r++;
+        if (src == 4u) {                         /* the HAND controller (ui.c, v0.3.7): its CCs here, as if they came
+                                                  * in, and out on USB / BLE MIDI when MIDI out is on */
+            if (st == 0xB0u) {
+                midi_cc(d1, d2, SRC_USB);
+                if (sys.midi_usb & 2u)
+                    midi_out_event(pkt);
+            }
+            continue;
+        }
         if ((src == 2u && !sys.midi_trs) || (src == 1u && !(sys.midi_usb & 1u)))
             continue;                            /* (that input off) */
         if (((pkt >> 8) & 0xF0u) == 0xF0u) {     /* real time: the clock (v0.3.1) */

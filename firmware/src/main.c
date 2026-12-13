@@ -357,6 +357,7 @@ static void fm1_main(void)
         felucca_dbg.ui_frames++;
         felucca_dbg.stage = 1;
         ui_input();
+        hand_service();                          /* (the HAND controller: two MIDI CCs, v0.3.7) */
         felucca_dbg.stage = 2;
         ui_leds();
         if (!(fm1_in.buttons & btn_bit(B_OCTDN) && fm1_in.buttons & btn_bit(B_OCTUP)))

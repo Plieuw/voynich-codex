@@ -72,6 +72,11 @@ lines) gets them back. Before anything goes onto an FM-1:
   ble_app_meter (ble_app.c, read only: the chosen scanned device's RSSI words while HOST scans), drawn on the NETWORK
   page (ui.c draw_meter). Next, once measured on hardware: a HAND source (auto range, smoothing, dead zone) to two
   destinations like the SLOPE's; connection-event RSSI needs a BLE stack change and a hardware test first.
+  Step 2 (the user, 13 Dec; v0.3.7): the HAND controller to two MIDI CCs: ui.c hand_service (main loop; auto range,
+  smoothing, dead zone, sent on a change of 2, at most every 15 ms) queues CCs as MIDI source 4; keys.c midi_in_block
+  applies them (midi_cc, the XG map) and sends them out (USB / BLE when MIDI out is on). sys.hand_on, hand_cc[2]
+  (default 74, 71), hand_inv; saved (HAND_MARK). NETWORK page: PLAY on / off, SELECT CC A, PRESETS CC B, REC
+  inversions. Test: ui_shot (SHOT_BLE) "HAND".
 - The chipset (the user, 12 Dec; v0.3.3): docs/CHIPSET_DSP.md. The PI32v2 backend takes the hardware divider for
   every division, constants and powers of two included: in sample paths use dsp_prim.h pr_div3/5/6/27/32767/2k (exact,
   from the 64-bit multiply; div_tests()). tools/chipset_probe.py (workflow chipset-probe, log only: artifacts are not
