@@ -17,7 +17,7 @@ python3 tools/import_yale_folios.py --out build/yale_folios.h
 
 The importer resolves folio labels from Yale's own IIIF manifest, requests the image from Yale's IIIF image service, and writes a compact two-bit monochrome C header. It preserves the complete folio composition (fit-to-square with white padding); it does not invent or redraw manuscript imagery. Every imported image has its original Yale IIIF URL and SHA-256 recorded in the generated header.
 
-The default set covers the current OSC, FILTER and FX visual reference families. Add exact folio labels with `--folios` when needed. The importer deliberately fails if a folio label cannot be resolved uniquely; do not silently substitute a third-party scan.
+The default set covers the current OSC, FILTER and FX visual reference families. Yale labels 70v as two separate partial canvases, so the importer deliberately uses the complete 70r canvas instead of silently choosing one half. Add exact folio labels with `--folios` when needed. The importer deliberately fails if a folio label cannot be resolved uniquely; do not silently substitute a third-party scan.
 
 For the full operator procedure—including offline parser tests, exact commands, generated-header review, troubleshooting, and the firmware integration gate—see [Yale folio import workflow](yale-import-workflow.md).
 
