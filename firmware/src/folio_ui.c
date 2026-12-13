@@ -1890,18 +1890,36 @@ static void fx_root(uint32_t t) { int32_t k; for(k=0;k<3;k++){ int32_t e=fx_e((u
 static void fx_mercury(uint32_t t) { static const int16_t X[3]={58,120,182}; int32_t k; for(k=0;k<3;k++){int32_t e=fx_e((uint32_t)k),rx=18+e/2,ry=10+e/3; fu_ellipse(X[k]<<4,120<<4,rx<<4,ry<<4,28,k==1?T_ACCENT:T_THEME); fu_ellipse(X[k]<<4,120<<4,(rx+8)<<4,(ry+5)<<4,28,T_TINT); fu_line(X[k]<<4,120<<4,(X[(k+1)%3])<<4,(120+fu_sin(t*90000u+(uint32_t)k*0x55555555u,30))<<4,T_MID); } }
 static void fx_gravity(uint32_t t) { int32_t k; fu_ellipse(120<<4,120<<4,(18+fx_e(0))<<4,(18+fx_e(0))<<4,36,T_ACCENT); for(k=0;k<5;k++){int32_t r=28+k*18,i,px=0,py=0; for(i=0;i<=48;i++){uint32_t a=(uint32_t)i*(0xFFFFFFFFu/48u)+t*(22000u+(uint32_t)k*9000u); int32_t rr=(r<<4)-fu_cos(a*2u,(fx_e((uint32_t)k)<<4)); int32_t x=(120<<4)+fu_cos(a,rr),y=(120<<4)+fu_sin(a,rr); if(i)fu_line(px,py,x,y,k&1?T_MID:T_THEME);px=x;py=y;} } fu_dot(120+fu_cos(t*20000u,72),120+fu_sin(t*20000u,72),4,T_ACCENT); }
 static void fx_organism(uint32_t t) { int32_t k; for(k=0;k<4;k++){int32_t i,px=0,py=0; for(i=0;i<=40;i++){uint32_t a=(uint32_t)i*(0xFFFFFFFFu/40u)+t*(17000u+(uint32_t)k*11000u); int32_t r=(18+k*18)<<4; int32_t x=(120<<4)+fu_cos(a,r+fu_sin(a*(2u+k),(fx_e((uint32_t)k)+5)<<4)),y=(120<<4)+fu_sin(a,r/2+fu_cos(a*(3u+k),(fx_e((uint32_t)k)+4)<<4)); if(i)fu_line(px,py,x,y,k==0?T_ACCENT:T_THEME);px=x;py=y;} } fu_ellipse(120<<4,120<<4,(8+fx_e(4)/3)<<4,(8+fx_e(4)/3)<<4,20,T_ACCENT); }
-static void fx_atlas(uint32_t t)                 /* FX OFF: the atlas: the hybrids as roundels round the rosette */
+static void fx_atlas(uint32_t t)                 /* FX OFF: nine connected rosettes, after f85v-86r */
 {
-    int32_t k, n = (int32_t)NFX - 1;             /* (no names: a roundel each, evenly round; calm, nothing overlaps) */
+    /* This is an effect-family index, not a DSP routing diagram: the live matrix remains six nodes. */
+    static const int16_t P[9][2] = {
+        {48, 48}, {120, 42}, {192, 48},
+        {48, 120}, {120, 120}, {192, 120},
+        {48, 192}, {120, 198}, {192, 192}
+    };
+    int32_t k;
     (void)t;
-    fu_ellipse(120 << 4, 120 << 4, 24 << 4, 24 << 4, 28, T_ACCENT);
-    for (k = 0; k < n; k++) {
-        uint32_t a = (uint32_t)k * (0xFFFFFFFFu / (uint32_t)n) - 0x40000000u;
-        int32_t x = 120 + (fu_cos(a, 92 << 4) >> 4), y = 120 + (fu_sin(a, 92 << 4) >> 4);
-        fu_line((120 << 4) + fu_cos(a, 24 << 4), (120 << 4) + fu_sin(a, 24 << 4), (x << 4) - fu_cos(a, 12 << 4),
-                (y << 4) - fu_sin(a, 12 << 4), T_TINT);
-        fu_ellipse(x << 4, y << 4, 12 << 4, 12 << 4, 18, T_THEME);
-        fu_glyph(x - 3, y, (uint32_t)k, T_MID);
+    /* Causeways first, so every rosette sits visibly within one connected manuscript network. */
+    for (k = 0; k < 9; k++) {
+        int32_t x = P[k][0], y = P[k][1];
+        if ((k % 3) != 2)
+            fu_line((x + 15) << 4, y << 4, (P[k + 1][0] - 15) << 4, P[k + 1][1] << 4, T_TINT);
+        if (k < 6)
+            fu_line(x << 4, (y + 15) << 4, P[k + 3][0] << 4, (P[k + 3][1] - 15) << 4, T_TINT);
+    }
+    for (k = 0; k < 9; k++) {
+        int32_t x = P[k][0], y = P[k][1], petal;
+        int32_t r = 11 + fx_e((uint32_t)k) / 5;
+        fu_ellipse(x << 4, y << 4, (r + 5) << 4, (r + 5) << 4, 24, k == 4 ? T_ACCENT : T_THEME);
+        for (petal = 0; petal < 8; petal++) {
+            uint32_t a = (uint32_t)petal * 0x20000000u + (uint32_t)k * 0x071C71C7u;
+            int32_t px = x + fu_cos(a, r << 4) / 16;
+            int32_t py = y + fu_sin(a, r << 4) / 16;
+            fu_ellipse(px << 4, py << 4, 5 << 4, 4 << 4, 12,
+                       (petal == 0 && k == 4) ? T_ACCENT : T_MID);
+        }
+        fu_dot(x, y, k == 4 ? 3 : 2, k == 4 ? T_ACCENT : T_THEME);
     }
 }
 
