@@ -442,34 +442,79 @@ static const uint8_t HAND_MAP[NCHAR][2][3] = {
     {{1, 10, 127}, {2, 20, 127}},    /* SERGE WAVE MULT: MULTIPLY, FOLD */
 };
 static uint8_t hand_model = 0xFFu;               /* (the model the last values were for) */
-static const char *hand_dest_name(uint32_t which)   /* what CC A / B moves now, in words */
+/* the page's own (v0.3.8, the user: the hand changes the parameters of the page on the screen): two knobs of each
+ * module page and their ranges (knob, low, high); the folio: HAND_MAP. Written as the page's knobs are (main loop) */
+static const uint8_t HAND_PAGE[NMOD][2][3] = {
+    {{0, 0, 0}, {0, 0, 0}},          /* FOLIO: HAND_MAP */
+    {{0, 0, 100}, {3, 0, 127}},      /* ADSR: ATTACK, RELEASE */
+    {{3, 0, 127}, {1, 0, 127}},      /* VCA: DRIVE, CURVE */
+    {{2, 0, 127}, {1, 20, 110}},     /* SEQ: ACCENT, RATE */
+    {{2, 0, 127}, {3, 10, 127}},     /* ARP: RANGE, GATE */
+    {{0, 0, 127}, {1, 0, 127}},      /* LFO: RATE, DEPTH */
+    {{1, 0, 127}, {2, 0, 127}},      /* FX: its first two (MIX stays) */
+    {{1, 0, 127}, {2, 0, 127}},      /* FOLD: DRIVE, BIAS */
+    {{0, 10, 127}, {1, 0, 120}},     /* FILTER: its first two (cutoff, resonance or its world's pair) */
+    {{0, 0, 110}, {2, 0, 127}},      /* ORGANISM: FEEDBACK, CROSS */
+    {{1, 0, 127}, {2, 0, 127}},      /* REVERB: its second and third (MIX stays) */
+    {{0, 0, 127}, {1, 0, 127}},      /* SLOPE: RISE, FALL */
+};
+static uint8_t hand_page;                        /* the module page the hand plays (the last one on the screen) */
+static uint32_t hand_air_n;
+static void hand_target(uint32_t which, uint32_t *knob, uint32_t *lo, uint32_t *hi)
 {
-    if (sys.hand_cc[which] >= HAND_MODEL)
-        return CHARACTERS[sys.character % NCHAR].kn[HAND_MAP[sys.character % NCHAR][which][0]];
-    return hand_cc_name(sys.hand_cc[which]);
+    const uint8_t *m = hand_page == MOD_OSC ? HAND_MAP[sys.character % NCHAR][which] : HAND_PAGE[hand_page % NMOD][which];
+    *knob = m[0]; *lo = m[1]; *hi = m[2];
+}
+static const char *hand_dest_name(uint32_t which)   /* what A / B moves now, in words */
+{
+    uint32_t kn, lo, hi;
+    if (sys.hand_cc[which] < HAND_MODEL)
+        return hand_cc_name(sys.hand_cc[which]);
+    hand_target(which, &kn, &lo, &hi);
+    return knob_name(hand_page, kn);
 }
 static void hand_send(uint32_t which, uint32_t v)
 {
     uint32_t ch = sys.midi_tx & 15u, cc = sys.hand_cc[which] % 121u;
-    if (cc >= HAND_MODEL) {                      /* MODEL: the folio's own knob, over its range */
-        const uint8_t *m = HAND_MAP[sys.character % NCHAR][which];
-        cc = 16u + m[0];
-        v = m[1] + (v * (uint32_t)(m[2] - m[1]) + 63u) / 127u;
+    if (cc >= HAND_MODEL) {                      /* the page's own knob, over its range, as the knob would */
+        uint32_t kn, lo, hi;
+        volatile uint8_t *a = hand_page == MOD_OSC ? sys.lvl : mod_knobs(hand_page);
+        hand_target(which, &kn, &lo, &hi);
+        a[kn & 3u] = (uint8_t)(lo + (v * (hi - lo) + 63u) / 127u);
+        return;
     }
-    midi_enqueue_at(0x0Bu | (0xB0u | ch) << 8 | cc << 16 | (v & 127u) << 24, 4u, fm1_ms);   /* (source 4: HAND) */
+    midi_enqueue_at(0x0Bu | (0xB0u | ch) << 8 | cc << 16 | (v & 127u) << 24, 4u, fm1_ms);   /* (a fixed CC: source 4) */
+}
+/* the hand's signal: the one device chosen on the NETWORK page when there is one, else the AIR (every device
+ * around, ble_app_air): a hand near the FM-1 makes it larger. -1: nothing new */
+static int hand_signal(int32_t *sv)
+{
+    uint16_t w[1];
+    uint32_t age, t, n;
+    if (ble_app_meter(w, 1u, &age) != 0u && age < 1000u) {
+        t = fm1_ms - age;
+        if (hand_have && t == hand_t_seen)
+            return -1;
+        hand_t_seen = t;
+        *sv = -((255 - (int32_t)((w[0] & 63u) + (w[0] >> 8 & 63u))) << 8);   /* (lower signal: more hand) */
+        return 0;
+    }
+    *sv = ble_app_air(&age, &n);
+    if (age > 1000u || n == hand_air_n)
+        return -1;                               /* (quiet for a second, or nothing new: it holds) */
+    hand_air_n = n;
+    return 0;
 }
 static void hand_service(void)
 {
-    uint16_t w[1];
-    uint32_t age, t;
     int32_t sv, span, pos;
-    if (!sys.hand_on || ble_app_meter(w, 1u, &age) == 0u || age > 1000u)
-        return;                                  /* (no device, or quiet for a second: it holds) */
-    t = fm1_ms - age;
-    if (hand_have && t == hand_t_seen)
-        return;                                  /* (no new report) */
-    hand_t_seen = t;
-    sv = (255 - (int32_t)((w[0] & 63u) + (w[0] >> 8 & 63u))) << 8;
+    if (sys.page == PAGE_MORPHIC && !ui_matrix && hand_page != ui_mod) {   /* (another page: its knobs, at once) */
+        hand_page = ui_mod;
+        hand_last[0] = hand_last[1] = 0xFFu;
+    }
+    ble_app_hand(sys.hand_on);                   /* (HOST connects to nothing while the HAND is on) */
+    if (!sys.hand_on || hand_signal(&sv) < 0)
+        return;
     if (!hand_have) {
         hand_lo_q8 = hand_hi_q8 = hand_sm_q8 = sv;
         hand_have = 1;
@@ -502,19 +547,52 @@ static void hand_service(void)
         }
     }
 }
+static const char *const BA_STEP_NAME[11] = {"", "RADIO STARTING", "RADIO UP", "CHANGING ROLE", "ROLE SET",
+    "SCAN STARTING", "READING THE SCAN", "AGEING THE LIST", "CONNECTING", "RUNNING", "TURNING OFF"};
+static int draw_last_hang(void)                  /* after a restart by the watchdog: where the Bluetooth was */
+{
+    uint32_t ms, mode, stop, st = ble_app_last_hang(&ms, &mode, &stop);
+    char b[48], v[12];
+    if (!st)
+        return 0;
+    cv_text(6, 4, &AF_S, "LAST RUN STOPPED IN THE BLUETOOTH:", T_ACCENT);
+    str_cpy(b, st < 11u ? BA_STEP_NAME[st] : "?", sizeof b);
+    ui_cat(b, sizeof b, mode == BLE_APP_HOST ? "  (HOST)" : mode == BLE_APP_DEVICE ? "  (DEVICE)" : "");
+    cv_text(6, 22, &AF_S, b, T_TEXT);
+    str_cpy(b, "AT ", sizeof b);
+    fmt_int(v, (int32_t)(ms / 1000u)); ui_cat(b, sizeof b, v);
+    ui_cat(b, sizeof b, " S   LINK ");
+    {
+        static const char HX[] = "0123456789ABCDEF";
+        uint32_t k, n = (uint32_t)str_len(b);
+        for (k = 0; k < 8u && n + 1u < sizeof b; k++)
+            b[n++] = HX[stop >> (28u - 4u * k) & 15u];
+        b[n] = 0;
+    }
+    cv_text(6, 40, &AF_S, b, T_MID);
+    return 1;
+}
 static void draw_meter(void)                     /* rows 0 .. 76 of the bottom strip */
 {
     uint16_t w[96];
     uint32_t age, n = ble_app_meter(w, 96u, &age), k, lo = 255, hi = 0, sv[96];
     char b[48], v[12];
-    if (ble_app_mode() != BLE_APP_HOST)
+    if (ble_app_mode() != BLE_APP_HOST) {
+        (void)draw_last_hang();                  /* (shown until HOST is chosen) */
         return;
-    cv_text(6, 4, &AF_S, sys.hand_on ? "HAND ON" : "HAND OFF (PLAY)", sys.hand_on ? T_THEME : T_MID);
+    }
+    {
+        uint32_t ag, nr;
+        (void)ble_app_air(&ag, &nr);
+        cv_text(6, 4, &AF_S, !sys.hand_on ? "HAND OFF (PLAY)" : n ? "HAND ON: ONE DEVICE" : ag < 1000u ? "HAND ON: THE AIR" :
+                "HAND ON: LISTENING", sys.hand_on ? T_THEME : T_MID);
+    }
     {   /* the two CCs it sends (PLAY on / off, SELECT A, PRESETS B, REC which turned round) */
         uint32_t k;
-        b[0] = 0;
-        for (k = 0; k < 2u; k++) {               /* A 74 FILTER A, or A WIND (MODEL: the folio's knob) */
-            ui_cat(b, sizeof b, k ? "   B " : "A ");
+        str_cpy(b, MOD_NAME[hand_page % NMOD], sizeof b);   /* the page it plays, and its two knobs */
+        ui_cat(b, sizeof b, ": ");
+        for (k = 0; k < 2u; k++) {               /* A 74 FILTER A, or A WIND (the page's own knob) */
+            ui_cat(b, sizeof b, k ? "  B " : "A ");
             if (sys.hand_cc[k] < HAND_MODEL) {
                 fmt_int(v, sys.hand_cc[k]); ui_cat(b, sizeof b, v);
                 ui_cat(b, sizeof b, " ");
@@ -525,8 +603,15 @@ static void draw_meter(void)                     /* rows 0 .. 76 of the bottom s
         }
         cv_text(6, 61, &AF_S, b, sys.hand_on ? T_TEXT : T_DIM);
     }
-    if (!n) {
-        cv_text(6, 22, &AF_S, ble_app_scan_count() ? "WAITING FOR THE DEVICE" : "SCAN, THEN CHOOSE A DEVICE (3)", T_DIM);
+    if (!n) {                                    /* no device chosen: the AIR, every device around */
+        uint32_t ag, nr;
+        (void)ble_app_air(&ag, &nr);
+        str_cpy(b, "THE AIR: ", sizeof b);
+        fmt_int(v, ble_app_scan_count()); ui_cat(b, sizeof b, v);
+        ui_cat(b, sizeof b, " DEVICES AROUND");
+        cv_text(6, 22, &AF_S, b, ag < 1000u ? T_TEXT : T_DIM);
+        cv_frame(6, 42, 228, 12, T_DIM);         /* the hand, left (none) to right (near) */
+        cv_rect(7, 43, 1 + hand_pos * 225 / 127, 10, sys.hand_on ? T_ACCENT : T_DIM);
         return;
     }
     for (k = 0; k < n; k++) {
@@ -1133,11 +1218,14 @@ static void ui_input(void)
             } else
                 ui_say("BLE: SCAN FIRST");
         }
-        if (pressed & btn_bit(B_PLAY)) {         /* the HAND controller (v0.3.7): on / off */
+        if (pressed & btn_bit(B_PLAY)) {         /* the HAND controller (v0.3.7): on / off; it listens in HOST */
             sys.hand_on ^= 1u;
             hand_have = 0;
             hand_last[0] = hand_last[1] = 0xFFu;
-            ui_say(sys.hand_on ? "HAND ON" : "HAND OFF");
+            ble_app_hand(sys.hand_on);
+            if (sys.hand_on && ble_app_mode() != BLE_APP_HOST)
+                ble_app_set_mode(BLE_APP_HOST);  /* (HOST: the radio listens; with the HAND it connects to nothing) */
+            ui_say(sys.hand_on ? "HAND ON: THE AIR" : "HAND OFF");
         }
         if ((d = ui_enc(EN_SELECT)) != 0) {      /* its CC A, CC B (0 .. 119) */
             sys.hand_cc[0] = (uint8_t)(((int32_t)sys.hand_cc[0] + d + 121 * 8) % 121);

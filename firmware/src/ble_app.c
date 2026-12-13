@@ -54,6 +54,36 @@ static uint8_t ba_sx_buf[BA_SXLEN], ba_sx_len, ba_sx_on;   /* (TIMER5) the frame
 static struct ble_rf_trims ba_trims = {{0x0B, 0x0B}, {1, 7, 4, 7, 11, 1, 7}, {0}, {0}};
 static uint8_t ba_addr[6];
 static uint8_t ba_up, ba_on, ba_mode, ba_scan_pending;
+/* where the Bluetooth was (v0.3.8, the user: "it hangs the whole FM-1"): a step and the time, in .noinit, so the
+ * watchdog's restart (up to ~32 s while the radio starts) keeps them; ba_crumb_boot moves them to last_* and the
+ * NETWORK page shows them. Steps: BA_ST_* below */
+enum { BA_ST_IDLE, BA_ST_RADIO, BA_ST_RADIO_UP, BA_ST_ROLE, BA_ST_ROLE_DONE, BA_ST_SCAN, BA_ST_DRAIN, BA_ST_AGE,
+       BA_ST_CONNECT, BA_ST_LOOP, BA_ST_OFF, BA_NST };
+static volatile struct { uint32_t magic, step, ms, mode, last_step, last_ms, last_mode, last_stop, reps; } ba_crumb
+    __attribute__((section(".noinit")));
+#define BA_CRUMB_MAGIC 0xB1E5CA4Bu
+#define BA_STEP(x) (ba_crumb.step = (x), ba_crumb.ms = fm1_ms)
+static void ba_crumb_boot(void)                  /* at boot: what the last run left (a power cycle: nothing) */
+{
+    if (ba_crumb.magic == BA_CRUMB_MAGIC && ba_crumb.step && ba_crumb.step < BA_NST) {
+        ba_crumb.last_step = ba_crumb.step;
+        ba_crumb.last_ms = ba_crumb.ms;
+        ba_crumb.last_mode = ba_crumb.mode;
+#if FELUCCA_BLE_RUNTIME
+        ba_crumb.last_stop = fm1_ble_bc.stop;
+#endif
+    } else
+        ba_crumb.last_step = ba_crumb.last_ms = ba_crumb.last_mode = ba_crumb.last_stop = 0u;
+    ba_crumb.magic = BA_CRUMB_MAGIC;
+    ba_crumb.step = ba_crumb.ms = ba_crumb.mode = ba_crumb.reps = 0u;
+}
+uint32_t ble_app_last_hang(uint32_t *ms, uint32_t *mode, uint32_t *stop)   /* the step the last run stopped in (0: none) */
+{
+    if (ms) *ms = ba_crumb.last_ms;
+    if (mode) *mode = ba_crumb.last_mode;
+    if (stop) *stop = ba_crumb.last_stop;
+    return ba_crumb.last_step;
+}
 static uint32_t ba_adv_at, ba_aged;
 #if BLE_CENTRAL
 static struct ble_scan_tab ba_scan BLE_POOL;
@@ -68,11 +98,50 @@ static uint32_t ba_reconnect_at;
 static uint16_t ba_meter_w[BA_METER_N];
 static uint32_t ba_meter_n, ba_meter_ms;
 static uint8_t ba_meter_addr[6], ba_meter_on;
+/* the AIR (v0.3.8, the user, 13 Dec: no device to choose, the hand in the air in the FM-1's radio): every advertising
+ * report from whatever is around (phones, headphones, TVs ...), each against its own slowly learnt level, so near and
+ * far devices count alike; a hand on or over the FM-1 lowers them all together. ba_air_q8: the mean drop, smoothed
+ * (larger: more hand). Main loop (ble_app_service), as the meter */
+#define BA_AIR_N 16u
+static struct { uint32_t key, ms; int32_t base_q8; } ba_air_dev[BA_AIR_N];
+static int32_t ba_air_q8;
+static uint32_t ba_air_ms, ba_air_n;
+static uint8_t ba_hand;                          /* the HAND is on: HOST only listens, it never connects */
+static void ba_air_report(const uint8_t *adv, uint16_t rssi)
+{
+    uint32_t key = 2166136261u, k, slot = 0, oldest = 0xFFFFFFFFu;
+    int32_t sv = (255 - (int32_t)((rssi & 63u) + (rssi >> 8 & 63u))) << 8, drop;
+    for (k = 0; k < 6u; k++)
+        key = (key ^ adv[k]) * 16777619u;
+    key |= 1u;
+    for (k = 0; k < BA_AIR_N; k++) {
+        if (ba_air_dev[k].key == key)
+            break;
+        if (fm1_ms - ba_air_dev[k].ms > oldest || !ba_air_dev[k].key) {
+            oldest = ba_air_dev[k].key ? fm1_ms - ba_air_dev[k].ms : 0xFFFFFFFFu;
+            slot = k;
+        }
+    }
+    if (k == BA_AIR_N) {                         /* a new one: its level is where it is now */
+        k = slot;
+        ba_air_dev[k].key = key;
+        ba_air_dev[k].base_q8 = sv;
+    }
+    ba_air_dev[k].ms = fm1_ms;
+    drop = ba_air_dev[k].base_q8 - sv;           /* (a hand: the signal lower than it was) */
+    ba_air_dev[k].base_q8 += (sv - ba_air_dev[k].base_q8) >> 8;   /* (its level learns over ~250 reports) */
+    ba_air_q8 += (drop - ba_air_q8) >> 3;
+    ba_air_ms = fm1_ms;
+    ba_air_n++;
+}
 #endif
 #endif
 
 void ble_app_init(void)
 {
+#if FELUCCA_BLE_RUNTIME
+    ba_crumb_boot();
+#endif
     bai_w = bai_r = bao_w = bao_r = 0u;
     ba_live = 0u;
     ba_rx_drop = ba_tx_drop = 0u;
@@ -340,6 +409,7 @@ static int ble_app_radio_start(void)
     fm1_wdt_arm(0x0Fu);               /* 32 s while the radio's timed startup runs */
     /* This is the proven HAWK CHUA/FOMA sequence. RF bring-up temporarily
        stops ALNK0; clear both DMA halves before resuming to avoid a bad phase. */
+    BA_STEP(BA_ST_RADIO);
     ble_app_audio_hold(1);
     if (ble_hw_wl82_start(&ba_trims)) {
         ble_app_audio_hold(0);
@@ -348,6 +418,7 @@ static int ble_app_radio_start(void)
     }
     ble_app_audio_hold(0);
     fm1_wdt_arm(0x0Du);               /* restore the normal Felucca watchdog */
+    BA_STEP(BA_ST_RADIO_UP);
     ba_up = 1u;
     return 0;
 }
@@ -359,6 +430,8 @@ static int ble_app_set_role(uint8_t mode)
     if (!ba_up)
         return -1;
 
+    BA_STEP(BA_ST_ROLE);
+    ba_crumb.mode = mode;
     fm1_ble_irqs_hold(1);
 #if BLE_CENTRAL
     /* Stop the previous role first. Set scan_want BEFORE re-enabling:
@@ -378,6 +451,7 @@ static int ble_app_set_role(uint8_t mode)
     ba_mode = mode;
     ba_on = 1u;
     ba_adv_at = fm1_ms;
+    BA_STEP(BA_ST_ROLE_DONE);
     /* Host scanning is started synchronously by ll_idle() above. */
     ba_scan_pending = 0u;
 #if BLE_CENTRAL
@@ -396,6 +470,7 @@ int ble_app_set_mode(uint8_t mode)
         ba_reconnect = 0u;
 #endif
         if (ba_up) {
+            BA_STEP(BA_ST_OFF);
             fm1_ble_irqs_hold(1);
 #if BLE_CENTRAL
             ble_central_cancel();
@@ -451,6 +526,7 @@ int ble_app_scan_start(void)
     if (ble_connected())
         return -3;
     ble_scan_clear(&ba_scan);
+    BA_STEP(BA_ST_SCAN);
     fm1_ble_irqs_hold(1);
     ble_ll_scan(1);
     fm1_ble_irqs_hold(0);
@@ -531,6 +607,30 @@ uint32_t ble_app_meter(uint16_t *w, uint32_t max, uint32_t *age_ms)   /* the new
 #endif
 }
 
+int32_t ble_app_air(uint32_t *age_ms, uint32_t *reports)   /* the AIR, Q8 (larger: more hand); its age, reports */
+{
+#if BLE_CENTRAL
+    if (age_ms)
+        *age_ms = ba_air_n ? fm1_ms - ba_air_ms : 0xFFFFFFFFu;
+    if (reports)
+        *reports = ba_air_n;
+    return ba_air_q8;
+#else
+    if (age_ms) *age_ms = 0xFFFFFFFFu;
+    if (reports) *reports = 0u;
+    return 0;
+#endif
+}
+
+void ble_app_hand(int on)                        /* the HAND on: HOST listens to the air and connects to nothing */
+{
+#if BLE_CENTRAL
+    ba_hand = on ? 1u : 0u;
+#else
+    (void)on;
+#endif
+}
+
 int ble_app_connect(uint8_t index)
 {
 #if BLE_CENTRAL
@@ -592,7 +692,7 @@ static void ble_app_reconnect_task(void)
 {
     uint8_t idx[BLE_SCAN_N];
     uint32_t n, i;
-    if (!ba_peer_valid || !ba_reconnect || !ba_on ||
+    if (!ba_peer_valid || !ba_reconnect || !ba_on || ba_hand ||
         ba_mode != BLE_APP_HOST || ble_connected() ||
         ble_central_state() != BLE_CS_IDLE || !ble_ll_scanning() ||
         fm1_ms - ba_reconnect_at < 1000u)
@@ -604,6 +704,7 @@ static void ble_app_reconnect_task(void)
             fm1_ms - e->seen_ms > 2000u ||
             !ble_eq(e->addr, ba_peer.addr, 6u))
             continue;
+        BA_STEP(BA_ST_CONNECT);
         fm1_ble_irqs_hold(1);
         if (ble_central_connect(&ba_peer))
             ba_reconnect_at = fm1_ms;
@@ -621,8 +722,12 @@ static void ble_app_service(void)
     uint8_t n;
     if (!ba_up)
         return;
+    BA_STEP(BA_ST_DRAIN);
     while ((n = ble_ll_scan_take(pdu, &rssi)) != 0u) {
         ble_scan_add(&ba_scan, pdu, n, rssi, fm1_ms);
+        ba_crumb.reps++;
+        if (rssi && n >= 8u)
+            ba_air_report(pdu + 2, rssi);        /* the AIR: every device around */
         if (ba_meter_on && rssi && n >= 8u) {    /* the HAND meter: the chosen device's reports (AdvA after the header) */
             uint32_t k, same = 1;
             for (k = 0; k < 6u; k++)
@@ -636,6 +741,7 @@ static void ble_app_service(void)
     }
     if (fm1_ms - ba_aged > 1000u) {
         ba_aged = fm1_ms;
+        BA_STEP(BA_ST_AGE);
         ble_scan_age(&ba_scan, fm1_ms);
     }
     if (ba_scan_pending && ba_mode == BLE_APP_HOST && ba_on) {
@@ -653,6 +759,7 @@ static void ble_app_service(void)
         ble_central_state() == BLE_CS_IDLE && fm1_ms - ba_adv_at >= 250u)
         ba_scan_pending = 1u;
     ble_app_reconnect_task();
+    BA_STEP(BA_ST_LOOP);
 #endif
 }
 
@@ -674,4 +781,6 @@ int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
 { (void)index; if (name) name[0] = 0; if (rssi) *rssi = 0; return -1; }
 int ble_app_connect(uint8_t index) { (void)index; return -1; }
 void ble_app_disconnect(void) {}
+uint32_t ble_app_last_hang(uint32_t *ms, uint32_t *mode, uint32_t *stop)
+{ if (ms) *ms = 0u; if (mode) *mode = 0u; if (stop) *stop = 0u; return 0u; }
 #endif

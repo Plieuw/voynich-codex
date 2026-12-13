@@ -78,6 +78,12 @@ lines) gets them back. Before anything goes onto an FM-1:
   (default 120 = MODEL: ui.c HAND_MAP, per model two of its knobs and their ranges, as CC 16..19; 0..119 a fixed CC),
   hand_inv; saved (HAND_MARK). NETWORK page: PLAY on / off, SELECT CC A, PRESETS CC B, REC
   inversions. Test: ui_shot (SHOT_BLE) "HAND".
+  v0.3.8 (the user, 13 Dec: no device, the hand in the air; the page on the screen; HOST hangs the whole FM-1):
+  ble_app.c AIR (ba_air_report: every advertiser against its own learnt level; ble_app_air) unless a device is chosen;
+  ble_app_hand: HOST never connects while the HAND is on; ui.c HAND_PAGE (two knobs per module page, the folio
+  HAND_MAP) written directly as the knobs are; hand_page = the last module page shown. ba_crumb (.noinit): the BLE
+  step (BA_ST_*) and fm1_ble_bc.stop kept over the watchdog's restart, shown on NETWORK ("LAST RUN STOPPED ...").
+  HOST / scanning has never run on an FM-1; the hang is unexplained until the user reads the step.
 - The chipset (the user, 12 Dec; v0.3.3): docs/CHIPSET_DSP.md. The PI32v2 backend takes the hardware divider for
   every division, constants and powers of two included: in sample paths use dsp_prim.h pr_div3/5/6/27/32767/2k (exact,
   from the 64-bit multiply; div_tests()). tools/chipset_probe.py (workflow chipset-probe, log only: artifacts are not

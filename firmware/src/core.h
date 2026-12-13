@@ -22,6 +22,9 @@ int ble_app_scan_device(uint8_t index, char name[24], int *rssi);
 int ble_app_connect(uint8_t index);
 int ble_app_meter_select(uint8_t index);   /* the HAND meter (v0.3.2): a scanned device's RSSI words */
 uint32_t ble_app_meter(uint16_t *w, uint32_t max, uint32_t *age_ms);
+int32_t ble_app_air(uint32_t *age_ms, uint32_t *reports);   /* the AIR (v0.3.8): every device around, Q8 */
+void ble_app_hand(int on);
+uint32_t ble_app_last_hang(uint32_t *ms, uint32_t *mode, uint32_t *stop);   /* (v0.3.8) where the last run stopped */
 void ble_app_disconnect(void);
 void ble_app_task(void);
 int ble_app_sysex_send(const uint8_t *b, uint32_t n);   /* SYNAPTIC frames (synnet.c) */

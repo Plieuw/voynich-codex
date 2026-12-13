@@ -438,6 +438,22 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.3.8**: de HAND zonder ander apparaat, op de pagina die je ziet.
+  - **De lucht:** je hoeft geen apparaat te kiezen. De FM-1 luistert (HOST) naar alles wat er in de buurt via
+    Bluetooth uitzendt (telefoons, koptelefoons, tv's ...), elk tegen zijn eigen, langzaam geleerde niveau. Een hand
+    op of boven de FM-1 dempt ze allemaal tegelijk: dat wordt de HAND. Kies je toch een apparaat (knop 3), dan telt
+    alleen dat. Zonder iets in de buurt dat uitzendt, is er niets om te dempen.
+  - **De pagina op het scherm:** de hand speelt twee knoppen van de pagina die je het laatst zag: het folio (de twee
+    van het model), ADSR (ATTACK, RELEASE), VCA (DRIVE, CURVE), SEQ (ACCENT, RATE), ARP (RANGE, GATE), LFO (RATE,
+    DEPTH), FX (zijn eerste twee), FOLD (DRIVE, BIAS), FILTER (de eerste twee), ORGANISM (FEEDBACK, CROSS), REVERB
+    (de tweede en derde), SLOPE (RISE, FALL). Wissel je van pagina, dan volgt de hand meteen.
+  - **Zo:** GLO -> NETWORK, PLAY: HAND ON (de FM-1 gaat zelf naar HOST en verbindt met niets). Dan terug naar de
+    pagina die je wilt bespelen. Op NETWORK zie je "THE AIR", hoeveel apparaten hij hoort, en een balk voor je hand.
+  - **Vastlopen:** HOST (luisteren) heeft nog nooit op een FM-1 gedraaid; dat deel van de Bluetooth loopt bij jou vast.
+    Nieuw: de FM-1 onthoudt in welke stap de Bluetooth was. Loopt hij vast, laat hem dan aan staan: de watchdog
+    herstart hem na hooguit ~30 s. Op de NETWORK-pagina staat daarna "LAST RUN STOPPED IN THE BLUETOOTH" met de stap
+    (bv. RADIO STARTING, CHANGING ROLE, SCAN STARTING, READING THE SCAN) en een code. Geef me die door; dan weet ik
+    waar het misgaat. (Na uit- en aanzetten is het weg.)
 - **v0.3.7**: tegen haperingen bij zware combinaties van oscillator en FX.
   - De synth meet zichzelf elk blok (ca. 0,7 ms): hoe lang één stem duurt en hoe lang FX, galm en master erna
     duren. Daarmee verdeelt hij de stemmen over de twee kernen zo dat ze tegelijk klaar zijn (de FX draaien op kern

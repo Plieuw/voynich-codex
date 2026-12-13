@@ -214,6 +214,11 @@ int ble_app_connect(uint8_t index) { (void)index; return -1; }
 int ble_app_meter_select(uint8_t index) { (void)index; return -1; }
 uint32_t ble_app_meter(uint16_t *w, uint32_t max, uint32_t *age_ms)
 { (void)w; (void)max; if (age_ms) *age_ms = 0xFFFFFFFFu; return 0u; }
+int32_t ble_app_air(uint32_t *age_ms, uint32_t *reports)
+{ if (age_ms) *age_ms = 0xFFFFFFFFu; if (reports) *reports = 0u; return 0; }
+void ble_app_hand(int on) { (void)on; }
+uint32_t ble_app_last_hang(uint32_t *ms, uint32_t *mode, uint32_t *stop)
+{ if (ms) *ms = 0u; if (mode) *mode = 0u; if (stop) *stop = 0u; return 0u; }
 void ble_app_disconnect(void) {}
 void ble_app_task(void) {}
 int ble_app_sysex_send(const uint8_t *b, uint32_t n) { (void)b; (void)n; return -1; }

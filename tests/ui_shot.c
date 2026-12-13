@@ -87,9 +87,25 @@ int ble_app_scan_device(uint8_t index, char name[24], int *rssi)
 int ble_app_connect(uint8_t index) { (void)index; return 0; }
 int ble_app_meter_select(uint8_t index) { (void)index; return 0; }
 static uint16_t fake_hand_word;                  /* (the HAND test: one report, new every call) */
+static int fake_air_on;                          /* (the AIR test: no device chosen, the air moves) */
+static int32_t fake_air_q8;
+static uint32_t fake_air_n;
+int32_t ble_app_air(uint32_t *age_ms, uint32_t *reports)
+{
+    if (age_ms) *age_ms = fake_air_on ? 0u : 0xFFFFFFFFu;
+    if (reports) *reports = fake_air_n;
+    return fake_air_q8;
+}
+void ble_app_hand(int on) { (void)on; }
+uint32_t ble_app_last_hang(uint32_t *ms, uint32_t *mode, uint32_t *stop)
+{ if (ms) *ms = 0u; if (mode) *mode = 0u; if (stop) *stop = 0u; return 0u; }
 uint32_t ble_app_meter(uint16_t *w, uint32_t max, uint32_t *age_ms)   /* (a hand coming near and going: made up) */
 {
     uint32_t k;
+    if (fake_air_on) {
+        *age_ms = 0xFFFFFFFFu;
+        return 0u;
+    }
     if (fake_hand_word && max == 1u) {
         w[0] = fake_hand_word;
         *age_ms = 0u;
@@ -115,6 +131,10 @@ int ble_app_scan_device(uint8_t index, char name[24], int *rssi) { (void)index; 
 int ble_app_connect(uint8_t index) { (void)index; return -1; }
 int ble_app_meter_select(uint8_t index) { (void)index; return -1; }
 uint32_t ble_app_meter(uint16_t *w, uint32_t max, uint32_t *age_ms) { (void)w; (void)max; *age_ms = 0xFFFFFFFFu; return 0u; }
+int32_t ble_app_air(uint32_t *age_ms, uint32_t *reports) { *age_ms = 0xFFFFFFFFu; if (reports) *reports = 0u; return 0; }
+void ble_app_hand(int on) { (void)on; }
+uint32_t ble_app_last_hang(uint32_t *ms, uint32_t *mode, uint32_t *stop)
+{ if (ms) *ms = 0u; if (mode) *mode = 0u; if (stop) *stop = 0u; return 0u; }
 void ble_app_disconnect(void) {}
 void ble_app_task(void) {}
 #endif
@@ -374,7 +394,7 @@ int main(int argc, char **argv)
         hand_have = 0; hand_last[0] = hand_last[1] = 0xFFu;
         n0 = hand_out_n;
         for (k = 0; k < 300u; k++) {
-            uint32_t s_far = 40u, s_near = 18u;  /* (the fine part: smaller, stronger) */
+            uint32_t s_far = 18u, s_near = 40u;  /* (the fine part: larger, weaker: a hand in between) */
             uint32_t f = k < 60u ? s_far : k < 160u ? s_near : s_far;
             fake_hand_word = (uint16_t)(6u << 8 | (f + (k * 7u % 3u)));
             fm1_ms += 20u;
@@ -394,7 +414,7 @@ int main(int argc, char **argv)
             sys.hand_cc[0] = sys.hand_cc[1] = HAND_MODEL; sys.hand_inv = 0;
             hand_last[0] = hand_last[1] = 0xFFu;
             for (k = 0; k < 300u; k++) {
-                uint32_t f = k < 60u ? 40u : k < 160u ? 18u : 40u;
+                uint32_t f = k < 60u ? 18u : k < 160u ? 40u : 18u;
                 fake_hand_word = (uint16_t)(6u << 8 | (f + (k * 7u % 3u)));
                 fm1_ms += 20u;
                 hand_service();
@@ -407,6 +427,27 @@ int main(int argc, char **argv)
             ok &= a_lo <= ma[1] + 8u && a_lo >= ma[1] && a_hi + 8u >= ma[2] && a_hi <= ma[2] &&
                   b_lo <= mb[1] + 8u && b_lo >= mb[1] && b_hi + 8u >= mb[2] && b_hi <= mb[2] && ma[0] != mb[0];
             ok &= sizeof HAND_MAP / sizeof HAND_MAP[0] == NCHAR;
+        }
+        {   /* the AIR and the page on the screen: no device, the FILTER page's two knobs within their ranges */
+            uint32_t f0lo = 127, f0hi = 0, f1lo = 127, f1hi = 0;
+            fake_hand_word = 0;
+            fake_air_on = 1;
+            sys.page = PAGE_MORPHIC; ui_matrix = 0; ui_mod = MOD_FILTER;
+            hand_have = 0; hand_last[0] = hand_last[1] = 0xFFu; sys.hand_inv = 0;
+            for (k = 0; k < 300u; k++) {
+                fake_air_q8 = (k < 60u ? 0 : k < 160u ? 2400 : 0) + (int32_t)(k * 37u % 200u);
+                fake_air_n++;
+                fm1_ms += 20u;
+                hand_service();
+                if (k > 40u) {
+                    f0lo = sys.filt[0] < f0lo ? sys.filt[0] : f0lo; f0hi = sys.filt[0] > f0hi ? sys.filt[0] : f0hi;
+                    f1lo = sys.filt[1] < f1lo ? sys.filt[1] : f1lo; f1hi = sys.filt[1] > f1hi ? sys.filt[1] : f1hi;
+                }
+            }
+            ok &= f0lo >= 10u && f0lo <= 18u && f0hi >= 119u && f1hi <= 120u && f1hi >= 112u && f1lo <= 8u;
+            ok &= hand_page == MOD_FILTER && sys.filt[0] <= 18u;   /* (no hand at the end: low) */
+            fake_air_on = 0;
+            ui_mod = MOD_OSC;
         }
         fake_hand_word = 0;
         sys.hand_on = 0;
