@@ -355,13 +355,14 @@ static void draw_network(void)                   /* the top, in the NETWORK view
     {   /* the two ends: this FM-1 and the peer, a line between them while connected */
         int on = st == BLE_APP_ST_READY || st == BLE_APP_ST_CONNECTED;
         const char *sn = BLE_ST_NAME[st < 7u ? st : 6u];
-        cv_rect(20, 22, 10, 10, T_ACCENT);
+        fu_ellipse(25 << 4, 27 << 4, 5 << 4, 5 << 4, 12, T_ACCENT);
+        fu_dot(25, 27, 2, T_ACCENT);
         if (on)
             cv_line(30, 27, 210, 27, st == BLE_APP_ST_READY ? T_THEME : T_MID);
+        fu_ellipse(215 << 4, 27 << 4, 5 << 4, 5 << 4, 12,
+                   on || st == BLE_APP_ST_CONNECTING ? (st == BLE_APP_ST_READY ? T_THEME : T_MID) : T_DIM);
         if (on || st == BLE_APP_ST_CONNECTING)
-            cv_rect(210, 22, 10, 10, st == BLE_APP_ST_READY ? T_THEME : T_MID);
-        else
-            cv_frame(210, 22, 10, 10, T_DIM);
+            fu_dot(215, 27, 2, st == BLE_APP_ST_READY ? T_THEME : T_MID);
         cv_text(ink_in(&AF_S, sn, 240), 36, &AF_S, sn, on ? T_THEME : T_TEXT);
     }
     {   /* HAWK CHUA's four cells: 1 BLE MODE, 2 SCAN, 3 DEVICE, 4 LINK (the knobs below them) */
@@ -380,8 +381,10 @@ static void draw_network(void)                   /* the top, in the NETWORK view
         str_cpy(val[3], BLE_ST_NAME[st < 7u ? st : 6u], 24);
         for (i = 0; i < 4u; i++) {
             int32_t x = (int32_t)(i & 1u) * 120, y = 56 + (int32_t)(i >> 1) * 28;
-            cv_text(x + 6, y, &AF_S, LBL[i], T_MID);
-            cv_text(x + 6, y + 12, &AF_S, val[i], i == 3u && st == BLE_APP_ST_READY ? T_THEME : T_TEXT);
+            fu_ellipse((x + 5) << 4, (y + 8) << 4, 3 << 4, 3 << 4, 8, T_TINT);
+            fu_dot(x + 5, y + 8, i == 3u && st == BLE_APP_ST_READY ? 2 : 1, i == 3u && st == BLE_APP_ST_READY ? T_ACCENT : T_MID);
+            cv_text(x + 14, y, &AF_S, LBL[i], T_MID);
+            cv_text(x + 14, y + 12, &AF_S, val[i], i == 3u && st == BLE_APP_ST_READY ? T_THEME : T_TEXT);
         }
         (void)b;
     }
@@ -410,16 +413,20 @@ static void draw_midi(void)                      /* the MIDI page (v0.3.1), the 
         ui_cat(b, sizeof b, ")");
     }
     cv_text(ink_in(&AF_S, b, 240), 40, &AF_S, b, ext ? T_THEME : T_MID);
-    if (synth_beat < 0x30000000u)                /* the beat: a light */
-        cv_rect(222, 22, 8, 8, ext ? T_THEME : T_ACCENT);
+    if (synth_beat < 0x30000000u) {              /* the beat: a small living star */
+        fu_ellipse(226 << 4, 26 << 4, 4 << 4, 4 << 4, 12, ext ? T_THEME : T_ACCENT);
+        fu_dot(226, 26, 2, ext ? T_THEME : T_ACCENT);
+    }
     str_cpy(val[0], sys.midi_trs ? "ON" : "OFF", 16);
     str_cpy(val[1], USB_MODE_NAME[sys.midi_usb & 3u], 16);
     if (sys.midi_rx) fmt_int(val[2], sys.midi_rx); else str_cpy(val[2], "ALL", 16);
     fmt_int(val[3], (sys.midi_tx & 15u) + 1);
     for (i = 0; i < 4u; i++) {
         int32_t x = (int32_t)(i & 1u) * 120, y = 58 + (int32_t)(i >> 1) * 28;
-        cv_text(x + 6, y, &AF_S, LBL[i], T_MID);
-        cv_text(x + 6, y + 12, &AF_S, val[i], T_TEXT);
+        fu_ellipse((x + 5) << 4, (y + 8) << 4, 3 << 4, 3 << 4, 8, T_TINT);
+        fu_dot(x + 5, y + 8, 1, T_THEME);
+        cv_text(x + 14, y, &AF_S, LBL[i], T_MID);
+        cv_text(x + 14, y + 12, &AF_S, val[i], T_TEXT);
     }
     cv_blit(0, 0);
 }
