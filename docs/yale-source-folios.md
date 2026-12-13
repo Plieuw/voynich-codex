@@ -52,4 +52,11 @@ The contact sheet and individual 1024-pixel review images were inspected after t
 - f79v is not merely a text page: its left margin contains a continuous illustrated vessel/figure sequence. It is a better direct source for a vertical conduit than a generic geometric drawing.
 - f82v and f84r are distinct balneological illustrations. They should not be collapsed into one generic pool motif.
 - f85v–86r is a foldout, not a single ordinary page. Its connected rosettes are the strongest direct visual anchor for the matrix and spatial FX.
-- The current 120×120 packed bitmaps still represent whole canvases. Their margins and text make the actual illustrations too small for a convincing full-screen FM1 page. Crop definitions and visual review must precede firmware integration.
+- The importer now applies reviewed, normalized crop rectangles before producing the 120×120 candidates. It preserves the full Yale source JPEGs and emits separate crop JPEGs plus a crop contact sheet. The first review confirms that f68r, f70r, f71r, f82v, f84r, f85v–86r, f88r and f89r retain their main illustration structures. f79v is tightened to the illustrated left margin to reduce adjacent manuscript text.
+
+
+### Crop preview and FM1 storage estimate
+
+The first crop contact sheet is generated as `yale-folio-crop-contact-sheet.jpg`; individual source and crop images are included in the Yale workflow artifact. The crop rectangles live in `tools/yale_folio_crops.json` as normalized source-image coordinates. They are reviewable configuration, not inferred semantic boundaries.
+
+At 120×120 pixels and two bits per pixel, each candidate bitmap occupies 3,600 bytes; all nine occupy 32,400 bytes (31.64 KiB) of packed pixel data. The generated C header is larger because each byte is written as textual hexadecimal. This is a flash estimate only: no bitmap has been linked into firmware, and the actual firmware flash/RAM impact must be measured from the linker map after integration. The intended implementation is immutable flash-resident bitmap data drawn into the existing framebuffer, with no second full-size runtime image buffer.
