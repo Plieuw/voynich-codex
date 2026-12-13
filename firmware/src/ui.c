@@ -962,11 +962,19 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
         cv_blit(0, 0u);
         return;
     }
+    /* The nine measurements read as a marginal chain of specimens, not a settings list. */
+    {
+        int32_t first_y = half ? 13 : 29;
+        int32_t last_y = first_y + (int32_t)(k1 - k0 - 1u) * 18;
+        cv_line(9, first_y, 9, last_y, T_DIM);
+    }
     for (k = k0; k < k1; k++) {
         int32_t y = (half ? 8 : 24) + (int32_t)(k - k0) * 18;
-        fu_ellipse(9 << 4, (y + 5) << 4, 3 << 4, 3 << 4, 8, k == 5u || k == 6u ? T_ACCENT : T_TINT);
-        fu_dot(9, y + 5, 1, T_THEME);
-        cv_text(18, y, &AF_S, CB_NAME[k], k == 5u || k == 6u ? T_TEXT : T_MID);
+        uint16_t ink = k == 5u || k == 6u ? T_ACCENT : T_TINT;
+        fu_ellipse(9 << 4, (y + 5) << 4, 5 << 4, 7 << 4, 12, ink);
+        fu_ellipse(9 << 4, (y + 5) << 4, 2 << 4, 3 << 4, 8, T_MID);
+        fu_dot(9, y + 5, k == 5u || k == 6u ? 2 : 1, T_THEME);
+        cv_text(19, y, &AF_S, CB_NAME[k], k == 5u || k == 6u ? T_TEXT : T_MID);
         cb_fmt(b, cb_ns10[k]);
         if (k && cb_ns10[1]) {                   /* (and against an add) */
             ui_cat(b, sizeof b, "  x");
