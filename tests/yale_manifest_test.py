@@ -15,6 +15,16 @@ class YaleManifestTests(unittest.TestCase):
     def test_uses_canonical_yale_manifest_endpoint(self):
         self.assertEqual(IMPORTER.MANIFEST, "https://collections.library.yale.edu/manifests/2002046")
 
+    def test_default_crop_config_covers_every_default_folio(self):
+        import json
+        crops = json.loads(IMPORTER.DEFAULT_CROPS.read_text(encoding="utf-8"))
+        self.assertEqual(set(crops), set(IMPORTER.DEFAULT_FOLIOS))
+        for folio, rect in crops.items():
+            self.assertEqual(len(rect), 4, folio)
+            left, top, right, bottom = rect
+            self.assertTrue(0 <= left < right <= 1, folio)
+            self.assertTrue(0 <= top < bottom <= 1, folio)
+
     def test_presentation_v2_canvas(self):
         manifest = {
             "sequences": [{"canvases": [{
