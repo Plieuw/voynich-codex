@@ -1986,6 +1986,14 @@ static uint32_t fu_source_folio(void)
     case OSC_CASCADE: return 76u;
     case OSC_MEDICINE: return 90u;
     case OSC_RELIGION: return 85u;
+    /* The seven Serge-derived models have their own manuscript anchors.
+       These are visual references only; no meaning is assigned to the script. */
+    case OSC_SERGE_TRIPLEX: return 85u; /* three joined roundels: f85v-86r */
+    case OSC_SERGE_MIRROR: return 68u;  /* paired celestial paths: f68r */
+    case OSC_SERGE_RUNG: return 71u;    /* unequal zodiac stations: f71r */
+    case OSC_SERGE_TRIPLE: return 82u;  /* branching roots / conduits: f82v */
+    case OSC_SERGE_SLOPE: return 70u;   /* paired arcs in the zodiac cycle: f70v */
+    case OSC_SERGE_WAVEMULT: return 85u;/* nested rosette stages: f85v-86r */
     default: return 3u;
     }
 }
