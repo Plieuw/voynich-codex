@@ -1410,30 +1410,41 @@ static int32_t fx_e(uint32_t k) { return clamp(fu_vis[k & 7u] >> 6, 0, 60); }   
 
 static void fx_time(uint32_t t)
 {
-    int32_t cx = 120 << 4, cy = 120 << 4, k, fb = sys.fx[1];
-    /* f71r-f73v: four unequal reading paths gathered around a seed, not a clock dial. */
+    /* TIME / ECHO (f71r-f73v): four unequal manuscript paths carry a source
+     * mark and its receding copies. Feedback controls the number and spacing
+     * of returns; the live modulation position moves the source. */
+    static const int16_t RX[4] = {34, 52, 72, 91};
+    static const int16_t RY[4] = {25, 43, 61, 77};
+    int32_t cx = 120 << 4, cy = 120 << 4, k, fb = clamp(sys.fx[1], 0, 127);
+    int32_t returns = 1 + fb / 22;
     for (k = 0; k < 4; k++) {
-        int32_t i, px = 0, py = 0, rx = 34 + k * 19, ry = 24 + k * 17;
+        int32_t i, px = 0, py = 0;
+        uint32_t phase = fx.mod + (uint32_t)k * 0x17000000u;
+        int32_t swell = 3 + fb / 30 + fx_e((uint32_t)k) / 18;
         for (i = 0; i <= 56; i++) {
-            uint32_t a = (uint32_t)i * (0xFFFFFFFFu / 56u) + (uint32_t)k * 0x08000000u;
-            int32_t swell = fu_sin(a * (uint32_t)(2 + k), (3 + fb / 28) << 4);
-            int32_t x = cx + fu_cos(a, (rx << 4) + swell);
-            int32_t y = cy + fu_sin(a, (ry << 4) + swell / 2);
+            uint32_t a = (uint32_t)i * (0xFFFFFFFFu / 56u);
+            int32_t r = (RX[k] << 4) + fu_sin(a * (uint32_t)(2 + k), swell << 4);
+            int32_t x = cx + fu_cos(a + (uint32_t)k * 0x08000000u, r);
+            int32_t y = cy + fu_sin(a + (uint32_t)k * 0x08000000u,
+                                    (RY[k] << 4) + r / 5);
             if (i) fu_line(px, py, x, y, k == 3 ? T_THEME : T_TINT);
             px = x; py = y;
         }
-    }
-    for (k = 0; k < 4; k++) {
-        uint32_t a = fx.mod + (uint32_t)k * 0x40000000u;
-        int32_t r = 30 + k * 19, j, x = 120 + fu_cos(a, r), y = 120 + fu_sin(a, r * 3 / 4);
-        fu_line(cx, cy, x << 4, y << 4, T_MID);
-        fu_dot(x, y, 2 + fx_e((uint32_t)k) / 7, T_ACCENT);
-        for (j = 1; j <= fb / 28; j++) {
-            uint32_t e = a - (uint32_t)j * 0x06000000u;
-            fu_dot(120 + fu_cos(e, r), 120 + fu_sin(e, r * 3 / 4), 1, T_MID);
+        /* The source and its returns sit on the same irregular orbit. */
+        {
+            int32_t j;
+            for (j = returns; j >= 0; j--) {
+                uint32_t echo_phase = phase - (uint32_t)j * (0x05555555u + (uint32_t)fb * 1800000u);
+                int32_t x = 120 + fu_cos(echo_phase, RX[k]);
+                int32_t y = 120 + fu_sin(echo_phase, RY[k] * 3 / 4);
+                uint16_t ink = j == 0 ? T_ACCENT : (j == 1 ? T_MID : T_DIM);
+                fu_dot(x, y, j == 0 ? 3 + fx_e((uint32_t)k) / 10 : 1 + (j == 1), ink);
+                if (j == 0) fu_line(cx, cy, x << 4, y << 4, T_MID);
+            }
         }
     }
     fu_ellipse(cx, cy, 9 << 4, 7 << 4, 18, T_ACCENT);
+    (void)t;
 }
 static void fx_pitch(uint32_t t)
 {
