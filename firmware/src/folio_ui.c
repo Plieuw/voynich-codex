@@ -2122,18 +2122,47 @@ static void rev_scene(uint32_t t)
     int32_t wet = sys.rev[0], size = 10 + sys.rev[1] * 42 / 127;
     int32_t tail = 8 + sys.rev[2] * 70 / 127, k;
     uint32_t ph = t * (9000u + (uint32_t)sys.rev[3] * 1700u);
-    if (sys.rev_algo == REV_VESSEL) {             /* VESSEL: three vessels, their fluid is the reverb tail */
+    if (sys.rev_algo == REV_VESSEL) {             /* VESSEL: three unequal balnea pools joined by living conduits */
+        int32_t water = 150 - tail / 2;
+        int32_t basin[3] = {15 + size / 5, 20 + size / 4, 13 + size / 6};
+        int32_t level[3];
+        /* A shared aqueduct feeds three differently shaped manuscript pools. */
+        fu_line(42 << 4, 91 << 4, 198 << 4, 91 << 4, T_MID);
+        fu_line(42 << 4, 91 << 4, 42 << 4, 104 << 4, T_TINT);
+        fu_line(198 << 4, 91 << 4, 198 << 4, 104 << 4, T_TINT);
         for (k = 0; k < 3; k++) {
-            int32_t x = 70 + k * 50, h = 38 + tail / 3 + fu_sin(ph + (uint32_t)k * 0x55555555u, 5);
-            fu_wash(x, 132, 18, h / 2, fu_water_wash());
-            fu_line((x - 18) << 4, 84 << 4, (x - 14) << 4, 178 << 4, T_THEME);
-            fu_line((x + 18) << 4, 84 << 4, (x + 14) << 4, 178 << 4, T_THEME);
-            fu_ellipse(x << 4, 84 << 4, 18 << 4, 6 << 4, 18, T_MID);
-            fu_ellipse(x << 4, (132 + h / 2) << 4, 14 << 4, 4 << 4, 18, T_ACCENT);
-            fu_line((x - 14) << 4, (132 + h / 2) << 4, (x + 14) << 4, (132 + h / 2) << 4, T_TINT);
-            fu_dot(x + fu_sin(ph + (uint32_t)k * 0x55555555u, 12), 132 - h / 2, 2, T_ACCENT);
+            int32_t x = 68 + k * 52 + (k == 1 ? 2 : 0);
+            int32_t bottom = 178 - (k == 1 ? 8 : 0);
+            int32_t top = 108 + (k == 1 ? -10 : k == 2 ? 5 : 0);
+            int32_t wobble = fu_sin(ph + (uint32_t)k * 0x55555555u, 3 + wet / 32);
+            level[k] = water + (k - 1) * 5 + wobble;
+            /* Open, asymmetrical basins: rim, sloping sides and rounded foot. */
+            fu_line((x - basin[k]) << 4, top << 4, (x - basin[k] + 4) << 4, (bottom - 12) << 4, T_THEME);
+            fu_line((x + basin[k]) << 4, top << 4, (x + basin[k] - 4) << 4, (bottom - 12) << 4, T_THEME);
+            fu_ellipse(x << 4, top << 4, basin[k] << 4, 5 << 4, 18, T_MID);
+            fu_ellipse(x << 4, (bottom - 12) << 4, (basin[k] - 4) << 4, 8 << 4, 18, T_THEME);
+            fu_wash(x, (level[k] + bottom - 12) / 2, basin[k] - 4,
+                    (bottom - 12 - level[k]) / 2, fu_water_wash());
+            fu_ellipse(x << 4, level[k] << 4, (basin[k] - 4) << 4, 4 << 4, 16, T_ACCENT);
+            fu_line((x - basin[k] + 4) << 4, level[k] << 4,
+                    (x + basin[k] - 4) << 4, level[k] << 4, T_TINT);
+            /* Small rising marks describe the diffuse tail above each waterline. */
+            fu_dot(x + wobble, level[k] - 9 - (wet / 24), 1 + (wet > 88), T_ACCENT);
+            fu_glyph(x - 3, bottom - 3, (uint32_t)(k * 3 + 2), T_DIM);
         }
-        fu_line(52 << 4, 184 << 4, 188 << 4, 184 << 4, T_DIM);
+        /* The connecting channels carry the shared decay between pools. */
+        for (k = 0; k < 2; k++) {
+            int32_t x0 = 68 + k * 52 + basin[k] - 2;
+            int32_t x1 = 68 + (k + 1) * 52 - basin[k + 1] + 2;
+            int32_t yy = (level[k] + level[k + 1]) / 2;
+            fu_line(x0 << 4, (yy - 3) << 4, x1 << 4, (yy - 3) << 4, T_MID);
+            fu_line(x0 << 4, (yy + 3) << 4, x1 << 4, (yy + 3) << 4, T_MID);
+            fu_line(x0 << 4, (yy - 3) << 4, x0 << 4, (yy + 3) << 4, T_TINT);
+            fu_line(x1 << 4, (yy - 3) << 4, x1 << 4, (yy + 3) << 4, T_TINT);
+            if (wet > 20)
+                fu_dot((x0 + x1) / 2, yy + fu_sin(ph + (uint32_t)k * 0x40000000u, 2), 1, T_ACCENT);
+        }
+        fu_line(48 << 4, 188 << 4, 192 << 4, 188 << 4, T_DIM);
     } else if (sys.rev_algo == REV_CATHEDRAL) {   /* CATHEDRAL: a vaulted nave with diffuse side chapels */
         /* Pointed ribs converge into a high nave. The tail lengthens the
          * vault and its descending reflections; size widens the side aisles.
