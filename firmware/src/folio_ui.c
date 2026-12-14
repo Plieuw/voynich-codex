@@ -1976,7 +1976,6 @@ static void fx_scene(uint32_t t)
 /* SOURCE FOLIO SEAL: each DSP page carries a small, animated marginal emblem from its own
  * manuscript section. The large illustration remains the main event; this seal is a visual index,
  * not a literal transcription. */
-static int32_t fu_seal_x = 120, fu_seal_y = 22;   /* (where the page's layout puts the seal) */
 static uint32_t fu_source_folio(void)
 {
     uint32_t family = (uint32_t)CHARACTERS[sys.character % NCHAR].osc;
@@ -2064,57 +2063,6 @@ static void fu_yale_draw_82v(void)
             cv_pset((int32_t)x, (int32_t)page_y, sepia[level]);
         }
     }
-}
-
-static void fu_folio_seal(uint32_t t)
-{
-    uint32_t f = fu_source_folio(), i, pulse = (t / 700u) & 3u;
-    int32_t x = fu_seal_x, y = fu_seal_y;
-    uint16_t ink = T_MID;
-    if (f >= 75u && f <= 84u) {                 /* biological: connected basins */
-        fu_ellipse((x - 9) << 4, y << 4, 5 << 4, 3 << 4, 12, T_TINT);
-        fu_ellipse((x + 9) << 4, y << 4, 5 << 4, 3 << 4, 12, T_TINT);
-        fu_line((x - 5) << 4, y << 4, (x + 5) << 4, y << 4, T_THEME);
-        fu_dot(x, y, 1 + pulse, T_ACCENT);
-    } else if (f >= 85u && f <= 86u) {          /* cosmological: nine joined roundels */
-        for (i = 0; i < 9u; i++) {
-            int32_t px = x - 10 + (int32_t)(i % 3u) * 10;
-            int32_t py = y - 8 + (int32_t)(i / 3u) * 8;
-            fu_ellipse(px << 4, py << 4, 3 << 4, 3 << 4, 8, i == 4u ? T_ACCENT : T_THEME);
-            if (i % 3u) fu_line((px - 10) << 4, py << 4, px << 4, py << 4, T_TINT);
-            if (i >= 3u) fu_line(px << 4, (py - 8) << 4, px << 4, py << 4, T_TINT);
-        }
-    } else if (f >= 88u && f <= 102u) {        /* pharmaceutical: vessel with a living neck */
-        fu_line((x - 5) << 4, (y - 9) << 4, (x + 5) << 4, (y - 9) << 4, T_THEME);
-        fu_line((x - 3) << 4, (y - 9) << 4, (x - 3) << 4, (y - 5) << 4, T_THEME);
-        fu_line((x + 3) << 4, (y - 9) << 4, (x + 3) << 4, (y - 5) << 4, T_THEME);
-        fu_ellipse(x << 4, (y + 2) << 4, 9 << 4, 8 << 4, 16, T_THEME);
-        fu_line((x - 6) << 4, (y + 3) << 4, (x + 6) << 4, (y + 3) << 4, T_ACCENT);
-    } else if (f >= 103u) {                    /* recipes: a star in the text margin */
-        for (i = 0; i < 8u; i++) {
-            uint32_t a = i * 0x20000000u + t * 17000u;
-            fu_line(x << 4, y << 4, (x << 4) + fu_cos(a, (9 + pulse) << 4),
-                    (y << 4) + fu_sin(a, (9 + pulse) << 4), i & 1u ? T_MID : T_THEME);
-        }
-        fu_dot(x, y, 2, T_ACCENT);
-    } else if (f >= 67u && f <= 73u) {         /* astronomical: sun and unequal orbits */
-        fu_ellipse(x << 4, y << 4, 5 << 4, 5 << 4, 12, T_ACCENT);
-        fu_ellipse(x << 4, y << 4, 12 << 4, 8 << 4, 20, T_THEME);
-        fu_ellipse(x << 4, y << 4, 16 << 4, 11 << 4, 20, T_TINT);
-        fu_dot(x + 12, y - 3, 1 + pulse, T_ACCENT);
-    } else {                                   /* herbal: a stem with paired leaves */
-        fu_line(x << 4, (y + 11) << 4, x << 4, (y - 11) << 4, T_THEME);
-        for (i = 0; i < 3u; i++) {
-            int32_t yy = y + 7 - (int32_t)i * 8;
-            fu_line(x << 4, yy << 4, (x - 8) << 4, (yy - 4) << 4, T_MID);
-            fu_line(x << 4, yy << 4, (x + 8) << 4, (yy - 4) << 4, T_THEME);
-            fu_ellipse((x - 7) << 4, (yy - 4) << 4, 4 << 4, 2 << 4, 10, T_TINT);
-            fu_ellipse((x + 7) << 4, (yy - 4) << 4, 4 << 4, 2 << 4, 10, T_TINT);
-        }
-        fu_dot(x, y - 11, 2, T_ACCENT);
-    }
-    for (i = 0; i < 3u; i++)
-        fu_glyph(x - 12 + (int32_t)i * 8, y + 17, (f >> (i * 3u)) & 15u, ink);   /* (under the seal) */
 }
 
 /* The second FX folio: four pharmaceutical/astronomical spaces, drawn as living
@@ -2752,8 +2700,6 @@ static void draw_folio(const char *say)
      * TUBE NETWORK keeps its drawing; FU_YALE_SCAN 1 brings the scan back once a legible size is found) */
     uint8_t scan_backed = (uint8_t)(FU_YALE_SCAN && !ui_matrix && fu_source_folio() == 82u);
     fu_vis_settle();
-    fu_seal_x = L->seal_x;
-    fu_seal_y = L->seal_y;
     for (half = 0; half < 2u; half++) {
         uint32_t i, b;
         cv_begin(240, half ? 116u : 124u, T_BG);
@@ -2777,8 +2723,7 @@ static void draw_folio(const char *say)
             if (!scan_backed)
                 fu_interlinear_language(t, half);
 #endif
-            fu_tx_on = 0;
-            fu_folio_seal(t);
+            fu_tx_on = 0;                        /* (v0.4.5, the user: the seal, an 'eye' top right, is gone) */
             if (!scan_backed)
                 for (b = 0; b < 5u; b++)         /* procedural folios retain their composed text blocks */
                     if (L->blk[b][3] && L->blk[b][1] < (half ? 240 : 124) && L->blk[b][1] + L->blk[b][3] * 8 > (half ? 116 : 0))

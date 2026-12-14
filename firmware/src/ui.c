@@ -516,13 +516,19 @@ static int hand_signal(int32_t *sv)
 /* the radio started with the second core paused (synth.c synth_c1_hold): set, a moment so the block in flight ends
  * (a half is 2.9 ms), the start, then core 1 back 4 s later (hand_service). (v0.4.1) */
 static uint32_t c1_hold_until;
+/* (v0.4.5, the user's photo, 14 Dec: the radio's start ran only with core 2 not started at all, "CORE 2 WAIT"; given
+ * no work it still hung it. So core 2 is stopped (main.c c2_stop: fm1_cpu1_hold) for the start and started again
+ * 4 s later (c2_start: the boot's way, PC limits open, the top of RAM writable); if it does not answer: one core) */
+static void c2_stop(void);
+static int c2_start(void);
 static int ble_mode_safe(uint8_t mode)
 {
     int r;
     if (mode == BLE_APP_OFF || ble_app_mode() == mode)
         return ble_app_set_mode(mode);
-    synth_c1_hold = 1;
+    synth_c1_hold = 1;                           /* (no new job; the block in flight ends within a half) */
     fm1_delay_ms(8);
+    c2_stop();
     r = ble_app_set_mode(mode);
     c1_hold_until = (fm1_ms + 4000u) | 1u;
     return r;
@@ -531,6 +537,8 @@ static void c1_hold_service(void)
 {
     if (c1_hold_until && (int32_t)(fm1_ms - c1_hold_until) >= 0) {
         c1_hold_until = 0;
+        if (c2_start() != 0)
+            ui_say("CORE 2 STAYS OFF");
         synth_c1_hold = 0;
     }
 }

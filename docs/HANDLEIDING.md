@@ -438,6 +438,14 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.4.5**: bij het opstarten HOST en de HAND, mét beide cores; het "oog" is weg.
+  - Jouw foto: de radiostart lukte alleen als de tweede core nog niet liep ("CORE 2 WAIT"). Nu wordt core 2 vlak voor
+    de radiostart echt stilgezet en 4 seconden later opnieuw gestart, op dezelfde manier als bij het opstarten. Lukt
+    dat niet, dan zegt hij "CORE 2 STAYS OFF" en speelt hij verder op één core (zoals nu na de herstarts).
+  - In die 4 seconden speelt alles op één core: met veel noten kan het daar kort haperen.
+  - Kijk na het opstarten onderaan de NETWORK-pagina: "CORE 2 ON" is wat we willen.
+  - Het zegel rechtsboven op elke pagina (bij de sterren- en badbladen leek het een oog) is weg, op alle pagina's.
+  - Niet op een FM-1 getest: core 2 opnieuw starten terwijl alles al loopt is nog nooit op een FM-1 gedaan.
 - **v0.4.4**: de HAND start de radio later en niet meer in een kringetje.
   - Jouw melding: v0.4.3 liep binnen 4 seconden vast en herstartte een paar keer tot het lukte. Dat is de radio die bij
     het starten soms blijft hangen; de waakhond herstartte de FM-1 en de HAND probeerde het meteen weer.

@@ -241,6 +241,34 @@ static void ble_app_audio_hold(int hold)
 }
 #endif
 
+/* core 2 around the radio's start (v0.4.5; ui.c ble_mode_safe): stopped only if it ran, started again as at boot */
+static uint8_t c2_was_on;
+static void c2_stop(void)
+{
+#if FELUCCA_CPU2
+    c2_was_on = fm1_c1_on;
+    if (c2_was_on)
+        fm1_cpu1_hold();
+#endif
+}
+static int c2_start(void)
+{
+#if FELUCCA_CPU2
+    int r;
+    if (!c2_was_on)
+        return 0;
+    c2_was_on = 0;
+    fm1_guard_unlock_top();                     /* (its entry word sits in the locked top of RAM) */
+    fm1_guard_pc_open();                        /* (it starts in the chip's ROM) */
+    r = fm1_cpu1_start();
+    fm1_guard_enable(FM1_GUARD_PC);
+    fm1_guard_lock_top();
+    return r;
+#else
+    return 0;
+#endif
+}
+
 static void fm1_main(void)
 {
     uint32_t ms, boot_clean;

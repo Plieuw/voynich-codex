@@ -135,6 +135,11 @@ lines) gets them back. Before anything goes onto an FM-1:
   settings, audio settled); no start by itself when ba_crumb's last step was BA_ST_RADIO or BA_ST_ROLE
   (hand_last_start_hung; "BLUETOOTH HUNG LAST TIME: PLAY"). The hang's cause (an RF group, XIP; hal/fm1_ble_rf.h) is
   unmeasured: the NETWORK page's LAST RUN STOPPED line has the step and the stop word. Untested on hardware.
+- v0.4.5 (the user's photo, 14 Dec: the start ran only with core 2 never started, "CORE 2 WAIT"; "start like this, but
+  with both cores"): main.c c2_stop (fm1_cpu1_hold, only if it ran) before every radio start (ui.c ble_mode_safe) and
+  c2_start 4 s later (c1_hold_service: top of RAM unlocked, PC limits open, fm1_cpu1_start, the guards back); no answer:
+  one core, "CORE 2 STAYS OFF". A late core-1 start has never run on an FM-1 (main.c's boot note says it did not). The
+  seal (fu_folio_seal, the layouts' seal_x/y now unused) removed: the user saw an eye on every page. Untested on hardware.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod
