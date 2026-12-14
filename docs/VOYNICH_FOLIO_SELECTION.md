@@ -54,7 +54,7 @@ based on the dominant illustrations.
 | FILTER — OINTMENTS | f99r | Container and root imagery becomes a dense resonant layer with a slow, memory-bearing smear and a soft knee. |
 | FILTER — SMOKE | f89r | Pharmaceutical plant fragments are reimagined as three diffuse, drifting spectral bands; this is a visual metaphor, not a claim that the page depicts smoke. |
 | ORGAN | f94v | Herbal root system: partials and organ voices grow from a shared source. |
-| FX atlas | f85v–86r | Nine-rosette foldout as the map of effect worlds; each effect replaces the central dynamic illustration with its own motif. |
+| FX atlas | f85v–86r | Nine connected rosettes form a visual index of effect families; each selected effect replaces the central dynamic illustration with its own motif. This is a page composition, not a nine-node DSP topology. |
 
 ## FX world folios
 
@@ -79,6 +79,17 @@ based on the dominant illustrations.
 | MERCURY | f85v–86r | Three connected chambers in a larger network. |
 | GRAVITY | f69r | Nested orbits and a central attractor. |
 | ORGANISM | f84r | A living, multi-part biological structure. |
+
+## Reverb folios and parameter semantics
+
+| Reverb world | Manuscript grammar | Live visual response |
+|---|---|---|
+| VESSEL | Three unequal Balnea basins joined by channels | Size widens the basins; Tail raises the waterline and deepens the visible pool; Wet adds surface shimmer and channel marks. |
+| CATHEDRAL | Pointed nave ribs, transverse vaults and side chapels | Size widens the aisles; Tail extends the vault upward and lengthens the descending reflections; Wet reveals diffuse points between the ribs. |
+| SILVER | An asymmetrical struck plate with unequal modal paths | Size expands the modal reach; Tail increases the number and reach of surviving modes; Wet reveals quieter edge returns. |
+| ASCENSION | Eight rising, unequal harmonic paths | Size spreads the paths laterally; Tail increases their vertical reach and partial count; Wet reveals the faint upper partials. |
+
+The four reverb controls retain their existing physical encoder assignments. The first three values (Wet, Size and Tail) alter the selected algorithm's illustration in ways that correspond to their audible DSP roles. The fourth value currently controls only the illustration's motion rate; it is not represented as a reverb-time or modulation-depth parameter and does not change the audio DSP. This distinction is intentional until a real DSP destination is implemented.
 
 ## Rendering principles
 

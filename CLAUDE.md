@@ -124,6 +124,12 @@ lines) gets them back. Before anything goes onto an FM-1:
   The HAND calmer (the user: baseline high, slew it, less modulation): ui.c hand_service: a dead floor of 3/8 of the
   learnt range, span >= 10 << 8, smoothing >> 4, hand_tgt_q8 -> hand_out_q8 slewed 1.5 positions a frame, depth 96/127.
   ui_shot's HAND test sets hand_auto = 0 and expects 3/4 ranges.
+- v0.4.3 (the user, 14 Dec: "the new UI" from the GitHub pages): PR #8 (feature/folio-input-ink-clean-2026-12-13, base
+  v0.4.1) merged on v0.4.2: folio_ui.c page layouts by source folio (FU_LAYOUT, fu_page_layout: herbal, bath, round,
+  pharma, recipe, zodiac; ADSR LFO SEQ ARP pages), FX atlas rosettes, reverb worlds, fu_input_ink (knobs and the HAND as
+  ink; ui.c folio_hand_pos / folio_hand_live, AIR freshness via hand_t_seen). Left out: its NETWORK/MIDI/CHIP redraw
+  (ui_folio_frame; text through lines) and the f82v scan page (FU_YALE_SCAN 0: 96 x 96 enlarged read as blotches).
+  Yale tooling (tools/*yale*, tests/yale_manifest_test.py, build/gen/yale_folios.h made by build.py and run_tests.sh).
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod

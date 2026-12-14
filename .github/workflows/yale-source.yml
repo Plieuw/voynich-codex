@@ -1,0 +1,80 @@
+name: Yale folio source validation
+
+on:
+  push:
+    branches: ["feature/**"]
+    paths:
+      - "tools/import_yale_folios.py"
+      - "tools/yale_folio_crops.json"
+      - "tests/yale_manifest_test.py"
+      - "docs/yale-*.md"
+      - ".github/workflows/yale-source.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yale-source-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  import-yale-folios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install image conversion dependency
+        run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Test IIIF parser offline
+        run: python tests/yale_manifest_test.py
+
+      - name: Import selected folios from Yale
+        run: python tools/import_yale_folios.py --out build/yale_folios.h --preview-dir build/yale-review
+
+      - name: Verify generated provenance records
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          header = Path("build/yale_folios.h").read_text(encoding="utf-8")
+          if "#define YALE_FOLIO_COUNT 9u" not in header:
+              raise SystemExit("Expected nine folios in generated header")
+          records = [
+              line for line in header.splitlines()
+              if line.strip().startswith('{"')
+              and "https://collections.library.yale.edu/" in line
+              and "yale_folio_" in line
+          ]
+          if len(records) != 9 or any(len(line.split('"')) < 7 for line in records):
+              raise SystemExit("Expected nine Yale-only folio records with source and SHA-256 fields")
+          print("Verified nine Yale folio records and SHA-256 fields.")
+          PY
+
+      - name: Verify review images
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          images = list(Path("build/yale-review").glob("*-yale-source.jpg"))
+          crops = list(Path("build/yale-review").glob("*-crop.jpg"))
+          sheet = Path("build/yale-review/yale-folio-contact-sheet.jpg")
+          crop_sheet = Path("build/yale-review/yale-folio-crop-contact-sheet.jpg")
+          if len(images) != 9 or len(crops) != 9 or not sheet.is_file() or not crop_sheet.is_file():
+              raise SystemExit(f"Expected nine Yale source images, nine crop images and two contact sheets; found {len(images)} source and {len(crops)} crops")
+          print(f"Verified {len(images)} Yale source images, {len(crops)} crop previews and both contact sheets.")
+          PY
+
+      - name: Upload generated Yale preview header and review images
+        uses: actions/upload-artifact@v4
+        with:
+          name: yale-folio-preview-header
+          path: |
+            build/yale_folios.h
+            build/yale-review/
+          if-no-files-found: error
+          retention-days: 14

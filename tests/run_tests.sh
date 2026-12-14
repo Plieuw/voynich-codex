@@ -13,6 +13,15 @@
 #                the command-line installer (tools/fm1_install.py) against a simulated FM-1
 set -e
 cd "$(dirname "$0")/.."
+
+run_yale_manifest_tests() {
+    echo "== Yale IIIF manifest parser (offline fixtures)"
+    python3 tests/yale_manifest_test.py
+}
+run_yale_manifest_tests
+if [ ! -f build/gen/yale_folios.h ]; then      # the f82v scan's header (tools/build.py makes it too)
+    python3 tools/gen_yale_folios.py >/dev/null
+fi
 if [ ! -f build/gen/ui_fonts.h ]; then         # the generated font / palette headers (as ./build.sh makes them)
     mkdir -p build/gen
     python3 tools/gen_aa_font.py build/gen/ui_fonts.h --preset inter-tight >/dev/null

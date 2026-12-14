@@ -438,6 +438,17 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.4.3**: de nieuwe folio-tekeningen (PR #8, "Living folio input ink").
+  - Elke pagina volgt nu de opbouw van een bladzijde uit het manuscript waar hij bij hoort: kruidenbladen (plant aan
+    één kant, tekstkolom ernaast), badbladen (tekst boven, baden eronder), sterren- en dierenriembladen (een ring met
+    stations), de rozetten, de apothekersvaten en de dichte receptbladen (SEQ).
+  - Eigen bladen voor ADSR (vier fasen in de kantlijn), LFO (een sterrenplaat), SEQ (receptblad), ARP (dierenriem),
+    de FX-atlas (negen verbonden rozetten) en elke REVERB-wereld (kathedraal, vaten, plaat, opstijging).
+  - Wat je met de knoppen en met de HAND doet, verschijnt als inkt op de pagina.
+  - Niet overgenomen: de nieuwe NETWORK-, MIDI- en CHIP-pagina's (tekst liep door lijnen en sierstukken; de oude,
+    leesbare blijven) en de ingescande f82v-pagina bij TUBE NETWORK en SERGE TRIPLE (op 96 x 96 punten werd dat vlekken;
+    die houden hun tekening).
+  - Alleen het scherm; geen klank, MIDI of Bluetooth veranderd. Niet op een FM-1 getest.
 - **v0.4.2**: geen klikjes meer bij PHYLLOTAXIS FOLD (en negen andere modellen) als de HAND of een knop beweegt.
   - De HAND staat nu altijd aan en de lucht trilt een beetje, dus hij verzet steeds twee knoppen van het model met een
     stapje. Bij PHYLLOTAXIS FOLD is SYMMETRY een verschuiving binnen de fold: elk stapje was een sprong in het geluid,

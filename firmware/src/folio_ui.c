@@ -797,6 +797,17 @@ static void mod_adsr(uint32_t t)
             lx = x; ly = y - (w << 4); rx = x; ry = y + (w << 4);
         }
     }
+    /* Four marginal stage marks keep the envelope legible as four distinct events, not one falling contour.
+     * They are static manuscript glyphs rather than a modern ADSR bar/label row; live voice figures show the current stage. */
+    {
+        static const uint8_t mark[4] = {2u, 7u, 4u, 12u};
+        int32_t mx[4] = {(x0 + xa) / 2, (xa + xd) / 2, (xd + xs) / 2, (xs + xr) / 2};
+        for (k = 0; k < 4; k++) {
+            uint16_t ink = T_MID;
+            fu_glyph(mx[k] - 3, 220, mark[k], ink);
+            fu_dot(mx[k], 229, 1, ink);
+        }
+    }
     fu_ellipse(xa << 4, ytop << 4, 16 << 4, 7 << 4, 24, T_THEME);   /* the top pool (the peak) */
     fu_ellipse(((xd + xs) / 2) << 4, ys << 4, ((xs - xd) / 2 + 10) << 4, 9 << 4, 28, T_THEME);   /* the sustain pool */
     fu_ellipse(xr << 4, (ybot + 6) << 4, 18 << 4, 6 << 4, 24, T_MID);   /* where it drains */
@@ -1399,30 +1410,41 @@ static int32_t fx_e(uint32_t k) { return clamp(fu_vis[k & 7u] >> 6, 0, 60); }   
 
 static void fx_time(uint32_t t)
 {
-    int32_t cx = 120 << 4, cy = 120 << 4, k, fb = sys.fx[1];
-    /* f71r-f73v: four unequal reading paths gathered around a seed, not a clock dial. */
+    /* TIME / ECHO (f71r-f73v): four unequal manuscript paths carry a source
+     * mark and its receding copies. Feedback controls the number and spacing
+     * of returns; the live modulation position moves the source. */
+    static const int16_t RX[4] = {34, 52, 72, 91};
+    static const int16_t RY[4] = {25, 43, 61, 77};
+    int32_t cx = 120 << 4, cy = 120 << 4, k, fb = clamp(sys.fx[1], 0, 127);
+    int32_t returns = 1 + fb / 22;
     for (k = 0; k < 4; k++) {
-        int32_t i, px = 0, py = 0, rx = 34 + k * 19, ry = 24 + k * 17;
+        int32_t i, px = 0, py = 0;
+        uint32_t phase = fx.mod + (uint32_t)k * 0x17000000u;
+        int32_t swell = 3 + fb / 30 + fx_e((uint32_t)k) / 18;
         for (i = 0; i <= 56; i++) {
-            uint32_t a = (uint32_t)i * (0xFFFFFFFFu / 56u) + (uint32_t)k * 0x08000000u;
-            int32_t swell = fu_sin(a * (uint32_t)(2 + k), (3 + fb / 28) << 4);
-            int32_t x = cx + fu_cos(a, (rx << 4) + swell);
-            int32_t y = cy + fu_sin(a, (ry << 4) + swell / 2);
+            uint32_t a = (uint32_t)i * (0xFFFFFFFFu / 56u);
+            int32_t r = (RX[k] << 4) + fu_sin(a * (uint32_t)(2 + k), swell << 4);
+            int32_t x = cx + fu_cos(a + (uint32_t)k * 0x08000000u, r);
+            int32_t y = cy + fu_sin(a + (uint32_t)k * 0x08000000u,
+                                    (RY[k] << 4) + r / 5);
             if (i) fu_line(px, py, x, y, k == 3 ? T_THEME : T_TINT);
             px = x; py = y;
         }
-    }
-    for (k = 0; k < 4; k++) {
-        uint32_t a = fx.mod + (uint32_t)k * 0x40000000u;
-        int32_t r = 30 + k * 19, j, x = 120 + fu_cos(a, r), y = 120 + fu_sin(a, r * 3 / 4);
-        fu_line(cx, cy, x << 4, y << 4, T_MID);
-        fu_dot(x, y, 2 + fx_e((uint32_t)k) / 7, T_ACCENT);
-        for (j = 1; j <= fb / 28; j++) {
-            uint32_t e = a - (uint32_t)j * 0x06000000u;
-            fu_dot(120 + fu_cos(e, r), 120 + fu_sin(e, r * 3 / 4), 1, T_MID);
+        /* The source and its returns sit on the same irregular orbit. */
+        {
+            int32_t j;
+            for (j = returns; j >= 0; j--) {
+                uint32_t echo_phase = phase - (uint32_t)j * (0x05555555u + (uint32_t)fb * 1800000u);
+                int32_t x = 120 + fu_cos(echo_phase, RX[k]);
+                int32_t y = 120 + fu_sin(echo_phase, RY[k] * 3 / 4);
+                uint16_t ink = j == 0 ? T_ACCENT : (j == 1 ? T_MID : T_DIM);
+                fu_dot(x, y, j == 0 ? 3 + fx_e((uint32_t)k) / 10 : 1 + (j == 1), ink);
+                if (j == 0) fu_line(cx, cy, x << 4, y << 4, T_MID);
+            }
         }
     }
     fu_ellipse(cx, cy, 9 << 4, 7 << 4, 18, T_ACCENT);
+    (void)t;
 }
 static void fx_pitch(uint32_t t)
 {
@@ -1459,54 +1481,58 @@ static void fx_pitch(uint32_t t)
     }
     (void)t;
 }
-static void fx_space(uint32_t t)                 /* SPACE (f85v - f86r): rosettes joined; the FDN's lines the four
-                                                  * clusters, pulses on the causeways (their spacing the SIZE) */
+static void fx_space(uint32_t t)                 /* SPACE (f85v - f86r): nine rosettes and their causeways */
 {
-    static const int16_t P[5][2] = {{120, 120}, {50, 50}, {190, 50}, {190, 190}, {50, 190}};
+    static const int16_t P[9][2] = {
+        {48, 48}, {120, 42}, {192, 48},
+        {48, 120}, {120, 120}, {192, 120},
+        {48, 192}, {120, 198}, {192, 192}
+    };
+    static const uint8_t LINK[12][2] = {
+        {0,1},{1,2},{3,4},{4,5},{6,7},{7,8},
+        {0,3},{1,4},{2,5},{3,6},{4,7},{5,8}
+    };
     int32_t k, size = sys.fx[0], frozen = fx.freeze;
-    for (k = 1; k < 5; k++) {
-        int32_t j, gap = 10 + size / 8;
-        {
-            int32_t q, px = P[0][0], py = P[0][1];
-            int32_t bend = ((k & 1) ? -1 : 1) * (8 + size / 10);
-            for (q = 1; q <= 12; q++) {
-                int32_t f = q * 100 / 12;
-                int32_t x = P[0][0] + (P[k][0] - P[0][0]) * f / 100;
-                int32_t y = P[0][1] + (P[k][1] - P[0][1]) * f / 100;
-                y += fu_sin((uint32_t)f * 0x00800000u, bend);
-                fu_line(px << 4, py << 4, x << 4, y << 4, T_TINT);
-                px = x; py = y;
-            }
+    /* The foldout's bridges are musical paths, not a claim about nine DSP buses. */
+    for (k = 0; k < 12; k++) {
+        int32_t a = LINK[k][0], b = LINK[k][1], x0 = P[a][0], y0 = P[a][1];
+        int32_t x1 = P[b][0], y1 = P[b][1], bend = ((k & 1) ? -1 : 1) * (5 + size / 16);
+        int32_t q, px = x0, py = y0, j, gap = 18 + size / 10;
+        for (q = 1; q <= 10; q++) {
+            int32_t f = q * 10, x = x0 + (x1 - x0) * f / 100;
+            int32_t y = y0 + (y1 - y0) * f / 100;
+            y += fu_sin((uint32_t)f * 0x00800000u, bend);
+            fu_line(px << 4, py << 4, x << 4, y << 4, T_TINT);
+            px = x; py = y;
         }
-        for (j = 0; j < 6; j++) {                /* pulses follow the bowed causeway */
-            int32_t f = ((int32_t)(frozen ? 0u : t / 6u) + j * gap) % 100;
-            int32_t x = P[0][0] + (P[k][0] - P[0][0]) * f / 100;
-            int32_t y = P[0][1] + (P[k][1] - P[0][1]) * f / 100;
-            y += fu_sin((uint32_t)f * 0x00800000u, ((k & 1) ? -1 : 1) * (8 + size / 10));
-            fu_dot(x, y, fx_e((uint32_t)(k - 1)) > 8 ? 1 : 0, T_ACCENT);
-        }
-        {   /* the cluster: a rosette, its petals with its line's energy */
-            int32_t cx = P[k][0] << 4, cy = P[k][1] << 4, i, ppx = 0, ppy = 0, amp = 24 + fx_e((uint32_t)(k - 1)) * 2;
-            for (i = 0; i <= 40; i++) {
-                uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 40u);
-                int32_t r = (20 << 4) + fu_cos(th * 6u + (frozen ? 0u : t * 600000u), amp);
-                int32_t x = cx + fu_cos(th, r), y = cy + fu_sin(th, r);
-                if (i)
-                    fu_line(ppx, ppy, x, y, frozen ? T_TEXT : T_THEME);
-                ppx = x;
-                ppy = y;
-            }
+        for (j = 0; j < 4; j++) {
+            int32_t f = frozen ? j * 25 : ((int32_t)(t / 7u) + j * gap) % 100;
+            int32_t x = x0 + (x1 - x0) * f / 100;
+            int32_t y = y0 + (y1 - y0) * f / 100;
+            y += fu_sin((uint32_t)f * 0x00800000u, bend);
+            fu_dot(x, y, fx_e((uint32_t)(k & 7)) > 8 ? 2 : 1, frozen ? T_TEXT : T_ACCENT);
         }
     }
-    fu_ellipse(120 << 4, 120 << 4, 22 << 4, 22 << 4, 28, frozen ? T_TEXT : T_ACCENT);
+    /* Each roundel has its own breathing edge; the centre remains the visual anchor. */
+    for (k = 0; k < 9; k++) {
+        int32_t cx = P[k][0] << 4, cy = P[k][1] << 4;
+        int32_t i, px = 0, py = 0, amp = 18 + fx_e((uint32_t)k) * 2;
+        for (i = 0; i <= 36; i++) {
+            uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 36u);
+            int32_t r = (14 << 4) + fu_cos(th * 6u + (frozen ? 0u : t * 420000u), amp);
+            int32_t x = cx + fu_cos(th, r), y = cy + fu_sin(th, r);
+            if (i) fu_line(px, py, x, y, frozen ? T_TEXT : (k == 4 ? T_ACCENT : T_THEME));
+            px = x; py = y;
+        }
+        fu_ellipse(cx, cy, 5 << 4, 5 << 4, 14, k == 4 ? T_ACCENT : T_MID);
+    }
     if (frozen)
-        fu_ellipse(120 << 4, 120 << 4, 28 << 4, 28 << 4, 28, T_TEXT);
-    for (k = 0; k < fx_e(4) / 4; k++) {          /* the shimmer: sparks rising */
+        fu_ellipse(120 << 4, 120 << 4, 22 << 4, 22 << 4, 24, T_TEXT);
+    for (k = 0; k < fx_e(4) / 4; k++) {
         uint32_t h = fu_hash((uint32_t)k * 7u + t / 900u);
-        fu_dot(100 + (int32_t)(h % 40u), 100 - (int32_t)((t / 8u + h) % 90u), 0, T_TEXT);
+        fu_dot(110 + (int32_t)(h % 20u), 104 - (int32_t)((t / 8u + h) % 65u), 1, T_TEXT);
     }
 }
-
 static void fx_matter(uint32_t t)                /* MATTER (f75r - f84v): basins (the resonators), waves their ringing,
                                                   * the flow between them the decay, the colour the tone */
 {
@@ -1879,18 +1905,36 @@ static void fx_root(uint32_t t) { int32_t k; for(k=0;k<3;k++){ int32_t e=fx_e((u
 static void fx_mercury(uint32_t t) { static const int16_t X[3]={58,120,182}; int32_t k; for(k=0;k<3;k++){int32_t e=fx_e((uint32_t)k),rx=18+e/2,ry=10+e/3; fu_ellipse(X[k]<<4,120<<4,rx<<4,ry<<4,28,k==1?T_ACCENT:T_THEME); fu_ellipse(X[k]<<4,120<<4,(rx+8)<<4,(ry+5)<<4,28,T_TINT); fu_line(X[k]<<4,120<<4,(X[(k+1)%3])<<4,(120+fu_sin(t*90000u+(uint32_t)k*0x55555555u,30))<<4,T_MID); } }
 static void fx_gravity(uint32_t t) { int32_t k; fu_ellipse(120<<4,120<<4,(18+fx_e(0))<<4,(18+fx_e(0))<<4,36,T_ACCENT); for(k=0;k<5;k++){int32_t r=28+k*18,i,px=0,py=0; for(i=0;i<=48;i++){uint32_t a=(uint32_t)i*(0xFFFFFFFFu/48u)+t*(22000u+(uint32_t)k*9000u); int32_t rr=(r<<4)-fu_cos(a*2u,(fx_e((uint32_t)k)<<4)); int32_t x=(120<<4)+fu_cos(a,rr),y=(120<<4)+fu_sin(a,rr); if(i)fu_line(px,py,x,y,k&1?T_MID:T_THEME);px=x;py=y;} } fu_dot(120+fu_cos(t*20000u,72),120+fu_sin(t*20000u,72),4,T_ACCENT); }
 static void fx_organism(uint32_t t) { int32_t k; for(k=0;k<4;k++){int32_t i,px=0,py=0; for(i=0;i<=40;i++){uint32_t a=(uint32_t)i*(0xFFFFFFFFu/40u)+t*(17000u+(uint32_t)k*11000u); int32_t r=(18+k*18)<<4; int32_t x=(120<<4)+fu_cos(a,r+fu_sin(a*(2u+k),(fx_e((uint32_t)k)+5)<<4)),y=(120<<4)+fu_sin(a,r/2+fu_cos(a*(3u+k),(fx_e((uint32_t)k)+4)<<4)); if(i)fu_line(px,py,x,y,k==0?T_ACCENT:T_THEME);px=x;py=y;} } fu_ellipse(120<<4,120<<4,(8+fx_e(4)/3)<<4,(8+fx_e(4)/3)<<4,20,T_ACCENT); }
-static void fx_atlas(uint32_t t)                 /* FX OFF: the atlas: the hybrids as roundels round the rosette */
+static void fx_atlas(uint32_t t)                 /* FX OFF: nine connected rosettes, after f85v-86r */
 {
-    int32_t k, n = (int32_t)NFX - 1;             /* (no names: a roundel each, evenly round; calm, nothing overlaps) */
+    /* This is an effect-family index, not a DSP routing diagram: the live matrix remains six nodes. */
+    static const int16_t P[9][2] = {
+        {48, 48}, {120, 42}, {192, 48},
+        {48, 120}, {120, 120}, {192, 120},
+        {48, 192}, {120, 198}, {192, 192}
+    };
+    int32_t k;
     (void)t;
-    fu_ellipse(120 << 4, 120 << 4, 24 << 4, 24 << 4, 28, T_ACCENT);
-    for (k = 0; k < n; k++) {
-        uint32_t a = (uint32_t)k * (0xFFFFFFFFu / (uint32_t)n) - 0x40000000u;
-        int32_t x = 120 + (fu_cos(a, 92 << 4) >> 4), y = 120 + (fu_sin(a, 92 << 4) >> 4);
-        fu_line((120 << 4) + fu_cos(a, 24 << 4), (120 << 4) + fu_sin(a, 24 << 4), (x << 4) - fu_cos(a, 12 << 4),
-                (y << 4) - fu_sin(a, 12 << 4), T_TINT);
-        fu_ellipse(x << 4, y << 4, 12 << 4, 12 << 4, 18, T_THEME);
-        fu_glyph(x - 3, y, (uint32_t)k, T_MID);
+    /* Causeways first, so every rosette sits visibly within one connected manuscript network. */
+    for (k = 0; k < 9; k++) {
+        int32_t x = P[k][0], y = P[k][1];
+        if ((k % 3) != 2)
+            fu_line((x + 15) << 4, y << 4, (P[k + 1][0] - 15) << 4, P[k + 1][1] << 4, T_TINT);
+        if (k < 6)
+            fu_line(x << 4, (y + 15) << 4, P[k + 3][0] << 4, (P[k + 3][1] - 15) << 4, T_TINT);
+    }
+    for (k = 0; k < 9; k++) {
+        int32_t x = P[k][0], y = P[k][1], petal;
+        int32_t r = 11 + fx_e((uint32_t)k) / 5;
+        fu_ellipse(x << 4, y << 4, (r + 5) << 4, (r + 5) << 4, 24, k == 4 ? T_ACCENT : T_THEME);
+        for (petal = 0; petal < 8; petal++) {
+            uint32_t a = (uint32_t)petal * 0x20000000u + (uint32_t)k * 0x071C71C7u;
+            int32_t px = x + fu_cos(a, r << 4) / 16;
+            int32_t py = y + fu_sin(a, r << 4) / 16;
+            fu_ellipse(px << 4, py << 4, 5 << 4, 4 << 4, 12,
+                       (petal == 0 && k == 4) ? T_ACCENT : T_MID);
+        }
+        fu_dot(x, y, k == 4 ? 3 : 2, k == 4 ? T_ACCENT : T_THEME);
     }
 }
 
@@ -1923,7 +1967,11 @@ static void fx_scene(uint32_t t)
     }
 }
 
-#include "folio_models_ui.c"                     /* (the seventeen models of v0.1.4, the FOLD module) */
+#include "folio_models_ui.c"
+#ifndef FU_YALE_SCAN
+#define FU_YALE_SCAN 0
+#endif
+#include "yale_folios.h"                    /* generated offline from the checked-in Yale f82v crop */                     /* (the seventeen models of v0.1.4, the FOLD module) */
 
 /* SOURCE FOLIO SEAL: each DSP page carries a small, animated marginal emblem from its own
  * manuscript section. The large illustration remains the main event; this seal is a visual index,
@@ -1936,18 +1984,30 @@ static uint32_t fu_source_folio(void)
     if (ui_mod == MOD_VCA) return 88u;
     if (ui_mod == MOD_SEQ) return 107u;
     if (ui_mod == MOD_ARP) return 71u;
-    if (ui_mod == MOD_LFO) return 85u;
+    if (ui_mod == MOD_LFO) return 68u;
     if (ui_mod == MOD_FOLD) return 49u;
     if (ui_mod == MOD_FILTER) {
         static const uint8_t FW_FOLIO[NFW] = {79, 75, 79, 76, 76, 84, 88, 99, 89};
         return FW_FOLIO[sys.filt_world % NFW];
     }
     if (ui_mod == MOD_ORGAN) return 94u;
-    if (ui_mod == MOD_REVERB) return sys.rev_algo == REV_ASCENSION || sys.rev_algo == REV_CATHEDRAL ? 85u : 88u;
+    if (ui_mod == MOD_REVERB) {
+        /* Four distinct visual families: vessel, architectural space, reflective pool, rising orbit. */
+        switch (sys.rev_algo % NREV) {
+        case REV_CATHEDRAL: return 85u;
+        case REV_SILVER: return 84u;
+        case REV_ASCENSION: return 68u;
+        default: return 88u;
+        }
+    }
     if (ui_mod == MOD_SLOPE) return 80u;
     if (ui_mod == MOD_FX) {
+        /* Source-folio families for every FX model, in FX enum order. These are visual
+           references only: the manuscript's undeciphered text is not assigned DSP meanings. */
         static const uint8_t FX_FOLIO[NFX] = {
-            71,68,85,84,86,84,107,86,79,57,68,68,85,79,84,49,85,69,84
+            71, 68, 85, 84, 86, 84, 107, 86, 79,
+            57, 68, 68, 85, 79, 84, 49, 85, 69,
+            84, 49, 69, 84, 86, 85, 85, 84, 68
         };
         return FX_FOLIO[sys.fx_algo % NFX];
     }
@@ -1974,9 +2034,38 @@ static uint32_t fu_source_folio(void)
     case OSC_CASCADE: return 76u;
     case OSC_MEDICINE: return 90u;
     case OSC_RELIGION: return 85u;
+    /* The seven Serge-derived models have their own manuscript anchors.
+       These are visual references only; no meaning is assigned to the script. */
+    case OSC_SERGE_TRIPLEX: return 85u; /* three joined roundels: f85v-86r */
+    case OSC_SERGE_MIRROR: return 68u;  /* paired celestial paths: f68r */
+    case OSC_SERGE_RUNG: return 71u;    /* unequal zodiac stations: f71r */
+    case OSC_SERGE_TRIPLE: return 82u;  /* bathing figures, vessels and pool conduits: f82v */
+    case OSC_SERGE_SLOPE: return 70u;   /* three circular diagrams across the opening: f70r */
+    case OSC_SERGE_WAVEMULT: return 85u;/* nested rosette stages: f85v-86r */
     default: return 3u;
     }
 }
+/* A source-backed folio is decoded straight into the existing strip canvas.
+ * The 2-bit scan stays in flash; no second framebuffer or runtime allocation. */
+static void fu_yale_draw_82v(void)
+{
+    static const uint16_t sepia[4] = {
+        RGB(48, 39, 31), RGB(103, 83, 61), RGB(177, 154, 119), RGB(235, 225, 203)
+    };
+    uint32_t x, y;
+    for (y = 0; y < cv_h; y++) {                 /* decode only this LCD strip, not the whole page twice */
+        uint32_t page_y = y - cv_oy;
+        uint32_t sy = page_y * YALE_82V_HEIGHT / 240u;
+        for (x = 0; x < cv_w; x++) {
+            uint32_t sx = x * YALE_82V_WIDTH / 240u;
+            uint32_t p = sy * YALE_82V_WIDTH + sx;
+            uint8_t packed = YALE_82V_BITMAP[p >> 2];
+            uint8_t level = (uint8_t)((packed >> (6u - ((p & 3u) * 2u))) & 3u);
+            cv_pset((int32_t)x, (int32_t)page_y, sepia[level]);
+        }
+    }
+}
+
 static void fu_folio_seal(uint32_t t)
 {
     uint32_t f = fu_source_folio(), i, pulse = (t / 700u) & 3u;
@@ -2035,56 +2124,147 @@ static void rev_scene(uint32_t t)
     int32_t cx = 120 << 4, cy = 112 << 4;
     int32_t wet = sys.rev[0], size = 10 + sys.rev[1] * 42 / 127;
     int32_t tail = 8 + sys.rev[2] * 70 / 127, k;
-    uint32_t ph = t * (9000u + (uint32_t)sys.rev[3] * 1700u);
-    if (sys.rev_algo == REV_VESSEL) {             /* VESSEL: three vessels, their fluid is the reverb tail */
+    /* rev[3] is the page's motion rate only; it does not alter the reverb DSP. */
+    uint32_t motion_phase = t * (9000u + (uint32_t)sys.rev[3] * 1700u);
+    if (sys.rev_algo == REV_VESSEL) {             /* VESSEL: three unequal balnea pools joined by living conduits */
+        int32_t water = 150 - tail / 2;
+        static const int16_t basin_x[3] = {68, 122, 172};
+        int32_t basin[3] = {15 + size / 5, 20 + size / 4, 13 + size / 6};
+        int32_t level[3];
+        /* A shared aqueduct feeds three differently shaped manuscript pools. */
+        fu_line(42 << 4, 91 << 4, 198 << 4, 91 << 4, T_MID);
+        fu_line(42 << 4, 91 << 4, 42 << 4, 104 << 4, T_TINT);
+        fu_line(198 << 4, 91 << 4, 198 << 4, 104 << 4, T_TINT);
         for (k = 0; k < 3; k++) {
-            int32_t x = 70 + k * 50, h = 38 + tail / 3 + fu_sin(ph + (uint32_t)k * 0x55555555u, 5);
-            fu_wash(x, 132, 18, h / 2, fu_water_wash());
-            fu_line((x - 18) << 4, 84 << 4, (x - 14) << 4, 178 << 4, T_THEME);
-            fu_line((x + 18) << 4, 84 << 4, (x + 14) << 4, 178 << 4, T_THEME);
-            fu_ellipse(x << 4, 84 << 4, 18 << 4, 6 << 4, 18, T_MID);
-            fu_ellipse(x << 4, (132 + h / 2) << 4, 14 << 4, 4 << 4, 18, T_ACCENT);
-            fu_line((x - 14) << 4, (132 + h / 2) << 4, (x + 14) << 4, (132 + h / 2) << 4, T_TINT);
-            fu_dot(x + fu_sin(ph + (uint32_t)k * 0x55555555u, 12), 132 - h / 2, 2, T_ACCENT);
+            int32_t x = basin_x[k];
+            int32_t bottom = 178 - (k == 1 ? 8 : 0);
+            int32_t top = 108 + (k == 1 ? -10 : k == 2 ? 5 : 0);
+            int32_t wobble = fu_sin(motion_phase + (uint32_t)k * 0x55555555u, 3 + wet / 32);
+            level[k] = water + (k - 1) * 5 + wobble;
+            /* Open, asymmetrical basins: rim, sloping sides and rounded foot. */
+            fu_line((x - basin[k]) << 4, top << 4, (x - basin[k] + 4) << 4, (bottom - 12) << 4, T_THEME);
+            fu_line((x + basin[k]) << 4, top << 4, (x + basin[k] - 4) << 4, (bottom - 12) << 4, T_THEME);
+            fu_ellipse(x << 4, top << 4, basin[k] << 4, 5 << 4, 18, T_MID);
+            fu_ellipse(x << 4, (bottom - 12) << 4, (basin[k] - 4) << 4, 8 << 4, 18, T_THEME);
+            fu_wash(x, (level[k] + bottom - 12) / 2, basin[k] - 4,
+                    (bottom - 12 - level[k]) / 2, fu_water_wash());
+            fu_ellipse(x << 4, level[k] << 4, (basin[k] - 4) << 4, 4 << 4, 16, T_ACCENT);
+            fu_line((x - basin[k] + 4) << 4, level[k] << 4,
+                    (x + basin[k] - 4) << 4, level[k] << 4, T_TINT);
+            /* Small rising marks describe the diffuse tail above each waterline. */
+            fu_dot(x + wobble, level[k] - 9 - (wet / 24), 1 + (wet > 88), T_ACCENT);
+            fu_glyph(x - 3, bottom - 3, (uint32_t)(k * 3 + 2), T_DIM);
         }
-        fu_line(52 << 4, 184 << 4, 188 << 4, 184 << 4, T_DIM);
-    } else if (sys.rev_algo == REV_CATHEDRAL) {   /* CATHEDRAL: nested vaults and a long diffuse tail */
-        for (k = 0; k < 7; k++) {
-            int32_t rx = (size + k * 10) << 4, ry = (tail + k * 8) << 4;
-            fu_ellipse(cx, 174 << 4, rx, ry, 36, k < 2 ? T_THEME : T_DIM);
-            fu_line((120 - size - k * 10) << 4, 174 << 4, 120 << 4, (36 + k * 4) << 4, T_MID);
-            fu_line((120 + size + k * 10) << 4, 174 << 4, 120 << 4, (36 + k * 4) << 4, T_MID);
+        /* The connecting channels carry the shared decay between pools. */
+        for (k = 0; k < 2; k++) {
+            int32_t x0 = basin_x[k] + basin[k] - 2;
+            int32_t x1 = basin_x[k + 1] - basin[k + 1] + 2;
+            int32_t yy = (level[k] + level[k + 1]) / 2;
+            fu_line(x0 << 4, (yy - 3) << 4, x1 << 4, (yy - 3) << 4, T_MID);
+            fu_line(x0 << 4, (yy + 3) << 4, x1 << 4, (yy + 3) << 4, T_MID);
+            fu_line(x0 << 4, (yy - 3) << 4, x0 << 4, (yy + 3) << 4, T_TINT);
+            fu_line(x1 << 4, (yy - 3) << 4, x1 << 4, (yy + 3) << 4, T_TINT);
+            if (wet > 20)
+                fu_dot((x0 + x1) / 2, yy + fu_sin(motion_phase + (uint32_t)k * 0x40000000u, 2), 1, T_ACCENT);
+        }
+        fu_line(48 << 4, 188 << 4, 192 << 4, 188 << 4, T_DIM);
+    } else if (sys.rev_algo == REV_CATHEDRAL) {   /* CATHEDRAL: a vaulted nave with diffuse side chapels */
+        /* Pointed ribs converge into a high nave. The tail lengthens the
+         * vault and its descending reflections; size widens the side aisles.
+         * Wet adds diffuse light between the ribs rather than more ring echoes. */
+        int32_t half = 30 + size, crown = 82 - tail / 2;
+        for (k = 0; k < 5; k++) {
+            int32_t x = 120 - half + k * (half * 2 / 4);
+            int32_t peak = crown + (k == 2 ? -8 : (k & 1) ? 5 : 0);
+            fu_line(x << 4, 198 << 4, 120 << 4, peak << 4,
+                    k == 2 ? T_THEME : T_MID);
+            fu_line(120 << 4, peak << 4, (240 - x) << 4, 198 << 4,
+                    k == 2 ? T_THEME : T_MID);
+            fu_ellipse(x << 4, 198 << 4, 3 << 4, 5 << 4, 10, T_TINT);
+        }
+        /* Transverse vault bands recede toward the crown; no concentric rings. */
+        for (k = 0; k < 6; k++) {
+            int32_t yy = 188 - k * (tail / 9 + 3);
+            int32_t width = 8 + (5 - k) * (half / 5);
+            fu_line((120 - width) << 4, yy << 4, 120 << 4,
+                    (crown + k * 3) << 4, T_TINT);
+            fu_line(120 << 4, (crown + k * 3) << 4, (120 + width) << 4,
+                    yy << 4, T_TINT);
         }
         for (k = 0; k < 12; k++) {
-            uint32_t a = ph + (uint32_t)k * 0x15555555u;
-            fu_dot(120 + fu_cos(a, 74), 110 + fu_sin(a, 56), 1 + (wet > 96), T_ACCENT);
+            uint32_t a = motion_phase + (uint32_t)k * 0x15555555u;
+            int32_t x = 120 + fu_cos(a, half - 5);
+            int32_t y = 112 + fu_sin(a * 3u, 24 + tail / 3);
+            if (wet > 24 || (k & 3) == 0)
+                fu_dot(x, y, wet > 96 ? 2 : 1, T_ACCENT);
         }
-    } else if (sys.rev_algo == REV_SILVER) {      /* SILVER: a struck plate, its modes spread as rings */
-        for (k = 0; k < 9; k++) {
-            int32_t rx = (size + k * (5 + sys.rev[1] / 18)) << 4;
-            int32_t ry = (size / 2 + k * (4 + sys.rev[1] / 22)) << 4;
-            fu_ellipse(cx, cy, rx, ry, 32, (k & 1) ? T_DIM : T_THEME);
+        /* Side chapels carry faint late reflections toward the nave. */
+        for (k = 0; k < 4; k++) {
+            int32_t yy = 118 + k * 17;
+            int32_t dx = half - 10 - k * 3;
+            fu_line((120 - dx) << 4, yy << 4, 120 << 4,
+                    (yy - 10 - tail / 12) << 4, T_DIM);
+            fu_line(120 << 4, (yy - 10 - tail / 12) << 4,
+                    (120 + dx) << 4, yy << 4, T_DIM);
         }
-        for (k = 0; k < 8; k++) {
-            uint32_t a = ph + (uint32_t)k * 0x20000000u;
-            fu_line(120 << 4, 112 << 4, (120 + fu_cos(a, 92)) << 4,
-                    (112 + fu_sin(a, 62)) << 4, T_MID);
-            fu_dot(120 + fu_cos(a, 92), 112 + fu_sin(a, 62), 2, T_ACCENT);
-        }
-    } else {                                      /* ASCENSION: shimmer rises through a spiral of harmonics */
-        int32_t px = 120, py = 208;
-        for (k = 0; k < 64; k++) {
-            uint32_t a = ph + (uint32_t)k * 0x04000000u;
-            int32_t radius = 4 + k * (size + 8) / 64;
-            int32_t x = 120 + fu_cos(a, radius * 2), y = 206 - k * 3;
+    } else if (sys.rev_algo == REV_SILVER) {      /* SILVER: struck plate, asymmetrical modes and edge returns */
+        int32_t px = 0, py = 0;
+        /* An eight-sided plate, rather than another set of concentric reverb rings. */
+        for (k = 0; k <= 8; k++) {
+            uint32_t a = (uint32_t)(k % 8) * 0x20000000u + 0x10000000u;
+            int32_t x = 120 + fu_cos(a, 78 + (k & 1) * 8);
+            int32_t y = 112 + fu_sin(a, 48 + (k & 1) * 6);
             if (k) fu_line(px << 4, py << 4, x << 4, y << 4, T_THEME);
-            if ((k & 7) == 0) fu_dot(x, y, 2, T_ACCENT);
             px = x; py = y;
         }
+        /* Unequal modal paths cross the plate; decay controls how many remain visible. */
+        for (k = 0; k < 9; k++) {
+            uint32_t a = motion_phase * (uint32_t)(k + 1) + (uint32_t)k * 0x15555555u;
+            int32_t reach = 20 + size + k * (tail / 9);
+            int32_t x = 120 + fu_cos(a, reach);
+            int32_t y = 112 + fu_sin(a * (uint32_t)(1 + (k & 1)), reach * 3 / 5);
+            fu_line(120 << 4, 112 << 4, x << 4, y << 4, (k < 2) ? T_MID : T_DIM);
+            if (k < 2 + tail / 12 || wet > 96)
+                fu_dot(x, y, k < 2 ? 3 : 1, k < 2 ? T_ACCENT : T_MID);
+        }
+        fu_ellipse(cx, cy, 10 << 4, 7 << 4, 16, T_ACCENT);
+    } else {                                      /* ASCENSION: upper harmonics gather as a rising, thinning cloud */
+        /* Eight partials rise from one excitation point. Each has its own
+         * unequal ladder of overtones; tail controls vertical reach, size
+         * controls lateral spread, and wet reveals the faint upper partials.
+         * This is a harmonic field, not a recirculating delay path. */
+        int32_t reach = 54 + tail;
+        int32_t spread = 12 + size;
+        for (k = 0; k < 8; k++) {
+            int32_t hx = 120 + ((k & 1) ? 1 : -1) * (8 + k * spread / 5);
+            int32_t count = 2 + tail / 16;
+            int32_t j;
+            uint32_t ha = motion_phase * (uint32_t)(k + 1) + (uint32_t)k * 0x1C71C71Cu;
+            int32_t drift = fu_sin(ha, 4 + k);
+            int32_t base_y = 198 - k * 5;
+            int32_t top_y = base_y - reach * (8 - k) / 8;
+            fu_line(hx << 4, base_y << 4, (hx + drift) << 4, top_y << 4,
+                    k < 2 ? T_MID : T_DIM);
+            for (j = 0; j < count; j++) {
+                int32_t yy = base_y - (base_y - top_y) * (j + 1) / count;
+                int32_t wobble = fu_sin(ha + (uint32_t)j * 0x2AAAAAAAu, 2 + k / 2);
+                int32_t xx = hx + drift * (j + 1) / count + wobble;
+                if (j < 2 || wet > 72 || k < 2)
+                    fu_ellipse(xx << 4, yy << 4, (2 + (k == 0)) << 4,
+                               2 << 4, 8, (j == 0 && k < 3) ? T_ACCENT : T_MID);
+            }
+            if (k < 4 || wet > 96)
+                fu_dot(hx + drift, top_y, k < 2 ? 2 : 1, T_ACCENT);
+        }
+        /* The shared source is a small vessel of light; upper marks remain
+         * sparse so the shimmer reads as harmonics accumulating in air. */
+        fu_ellipse(cx, 204 << 4, 12 << 4, 5 << 4, 18, T_THEME);
+        fu_dot(120, 198, 3, T_ACCENT);
         for (k = 0; k < 5; k++) {
-            uint32_t a = ph * (k + 1u) + (uint32_t)k * 0x33333333u;
-            fu_ellipse(cx, (150 - k * 22) << 4, (size + k * 7) << 4, (6 + k * 2) << 4, 24, T_MID);
-            fu_dot(120 + fu_cos(a, size + k * 7), 150 - k * 22, 2, T_ACCENT);
+            int32_t yy = 184 - k * (reach / 6);
+            int32_t width = 8 + k * spread / 3;
+            fu_line((120 - width) << 4, yy << 4, (120 + width) << 4,
+                    (yy - 3) << 4, T_TINT);
         }
     }
 }
@@ -2097,16 +2277,35 @@ static void folio_matrix(uint32_t t)
     static const int16_t nx[6] = {24, 62, 101, 140, 179, 216};
     static const int16_t ny[6] = {112, 82, 112, 82, 112, 82};
     static const char *const node[6] = {"OSC", "FOLD", "X-MOD", "FILTER", "FX", "OUT"};
-    uint32_t i, lane;
+    uint32_t i, lane, petal;
     cv_text(8, 6, &AF_S, matrix_view ? "THE VOYNICH LOGIC" : "THE VOYNICH MATRIX", T_THEME);
     cv_text_r(232, 6, &AF_S, "HOME", T_MID, T_BG);
-    for (i = 0; i < 5u; i++) {
+    /* The signal path is written as six small manuscript roundels, not modern
+       control nodes. Their eight petals echo the folio rosettes; the true route
+       and all four live modulation strands remain driven by sys.matrix below. */
+    for (i = 0; i < 5u; i++)
         fu_line(nx[i] << 4, ny[i] << 4, nx[i + 1u] << 4, ny[i + 1u] << 4, T_TINT);
-        fu_ellipse(nx[i] << 4, ny[i] << 4, 17 << 4, 17 << 4, 24, T_MID);
-        cv_text(nx[i] - text_w(&AF_S, node[i]) / 2, ny[i] + 21, &AF_S, node[i], T_TEXT);
+    for (i = 0; i < 6u; i++) {
+        int32_t cx = nx[i], cy = ny[i];
+        uint16_t ink = i == 5u ? T_THEME : T_MID;
+        fu_ellipse(cx << 4, cy << 4, 17 << 4, 17 << 4, 28, ink);
+        fu_ellipse(cx << 4, cy << 4, 11 << 4, 11 << 4, 24, T_TINT);
+        for (petal = 0; petal < 8u; petal++) {
+            uint32_t a = petal * 0x20000000u;
+            int32_t px = cx + fu_cos(a, 8 << 4) / 16;
+            int32_t py = cy + fu_sin(a, 8 << 4) / 16;
+            fu_ellipse(px << 4, py << 4, 3 << 4, 2 << 4, 8, ink);
+        }
+        fu_dot(cx, cy, i == 5u ? 3 : 2, i == 5u ? T_ACCENT : T_THEME);
+        cv_text(cx - text_w(&AF_S, node[i]) / 2, cy + 21, &AF_S, node[i], T_TEXT);
     }
-    fu_ellipse(nx[5] << 4, ny[5] << 4, 17 << 4, 17 << 4, 24, T_THEME);
-    cv_text(nx[5] - text_w(&AF_S, node[5]) / 2, ny[5] + 21, &AF_S, node[5], T_TEXT);
+    /* A restrained marginal hand: three source-page marks on each side. */
+    fu_glyph(5, 36, 2u, T_DIM);
+    fu_glyph(5, 52, 7u, T_DIM);
+    fu_glyph(5, 68, 4u, T_DIM);
+    fu_glyph(228, 36, 8u, T_DIM);
+    fu_glyph(228, 52, 1u, T_DIM);
+    fu_glyph(228, 68, 12u, T_DIM);
     /* Four independent modulation strands; destinations span the whole signal chain. */
     for (lane = 0; lane < 4u; lane++) {
         uint32_t base = lane * 3u, src = sys.matrix[base] % 11u, dst = sys.matrix[base + 1u] % 13u;
@@ -2188,7 +2387,7 @@ static void folio_scene(uint32_t t)
  * The text is decorative script (fu_glyph), fixed while the page stays open; in four of its lines a short run of
  * gilded ligatures is the live value of KNOB 1..4 (no numbers). The illustration is drawn through one transform
  * (fu_X / fu_Y), so it keeps its own coordinates and everything joined stays joined. */
-enum { LAY_HERBAL_L, LAY_HERBAL_R, LAY_BATH, LAY_ROUND };
+enum { LAY_HERBAL_L, LAY_HERBAL_R, LAY_BATH, LAY_ROUND, LAY_PHARMA_L, LAY_PHARMA_R, LAY_RECIPE, LAY_ZODIAC, LAY_ADSR, LAY_LFO, LAY_SEQ, LAY_ARP };
 typedef struct {
     int16_t s, ox, oy;                           /* the illustration: scale (Q8) and shift (px) */
     int16_t seal_x, seal_y;
@@ -2196,40 +2395,67 @@ typedef struct {
     int16_t live[4][2];                          /* KNOB 1..4: the line (x, y) its ligatures sit in */
     int16_t clip[4];                             /* the illustration's place (px): x0 y0 x1 y1 */
 } fu_layout_t;
-static const fu_layout_t FU_LAYOUT[4] = {
-    /* HERBAL_L: the plant left, the column right */
+static const fu_layout_t FU_LAYOUT[] = {
+    /* HERBAL_L: one large plant, marginal writing on the right */
     {196, 0, 46, 218, 22, {{10, 10, 186, 4}, {194, 50, 40, 10}, {194, 138, 40, 6}, {194, 196, 40, 5}, {0}},
      {{194, 66}, {194, 90}, {194, 146}, {194, 204}}, {0, 44, 189, 239}},
-    /* HERBAL_R: the plant right, the column left */
+    /* HERBAL_R: recto/verso reversal */
     {196, 52, 46, 22, 22, {{44, 10, 186, 4}, {6, 50, 40, 10}, {6, 138, 40, 6}, {6, 196, 40, 5}, {0}},
      {{6, 66}, {6, 90}, {6, 146}, {6, 204}}, {51, 44, 239, 239}},
-    /* BATH: a paragraph above, the illustration below */
+    /* BATH: a paragraph above; the pools and figures occupy the lower leaf */
     {190, 25, 52, 220, 22, {{10, 10, 186, 5}, {0}, {0}, {0}, {0}},
      {{20, 10}, {104, 18}, {20, 26}, {104, 34}}, {0, 48, 239, 239}},
-    /* ROUND: the diagram in the middle, smaller; the notes in the corners */
+    /* ROUND: astronomical/cosmological diagram with notes in the corners */
     {212, 14, 14, 22, 20, {{186, 8, 48, 4}, {6, 48, 40, 2}, {6, 198, 50, 4}, {186, 198, 48, 4}, {0}},
      {{186, 16}, {186, 24}, {6, 206}, {186, 206}}, {0, 0, 239, 239}},
+    /* PHARMA_L: vessel and plant fragments on the left, short labels to the right */
+    {150, -8, 66, 218, 22, {{10, 8, 186, 4}, {158, 48, 76, 8}, {158, 122, 76, 7}, {158, 190, 76, 5}, {0}},
+     {{158, 64}, {158, 88}, {158, 138}, {158, 204}}, {0, 38, 151, 239}},
+    /* PHARMA_R: same manuscript grammar, reversed */
+    {150, 98, 66, 22, 22, {{44, 8, 186, 4}, {6, 48, 76, 8}, {6, 122, 76, 7}, {6, 190, 76, 5}, {0}},
+     {{6, 64}, {6, 88}, {6, 138}, {6, 204}}, {89, 38, 239, 239}},
+    /* RECIPE: dense paragraph entries; the star/flower margin remains open on the left */
+    {64, 20, 88, 20, 20, {{72, 8, 162, 6}, {72, 60, 162, 6}, {72, 112, 162, 6}, {72, 164, 162, 6}, {72, 216, 162, 3}},
+     {{74, 24}, {74, 76}, {74, 128}, {74, 180}}, {8, 0, 66, 239}},
+    /* ZODIAC: a distinct ring of stations, with the text following the circumference */
+    {174, 33, 38, 218, 18, {{10, 8, 220, 3}, {6, 48, 42, 4}, {192, 48, 42, 4}, {10, 204, 220, 4}, {0}},
+     {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {18, 34, 222, 202}},
+    /* ADSR / herbal folio: a single specimen held to the left, with a long ruled margin for the four stages. */
+    {164, 4, 56, 218, 22, {{10, 8, 220, 4}, {174, 54, 60, 8}, {174, 126, 60, 7}, {174, 190, 60, 5}, {0}},
+     {{174, 70}, {174, 94}, {174, 142}, {174, 204}}, {0, 40, 166, 239}},
+    /* LFO / astronomical folio: the rotating figure has a clear central field and separate marginal annotations. */
+    {166, 37, 34, 22, 20, {{10, 8, 220, 3}, {6, 48, 44, 5}, {190, 48, 44, 5}, {10, 204, 220, 4}, {0}},
+     {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {10, 24, 230, 226}},
+    /* SEQ / recipe folio: a narrow left-hand chain of indexed marks beside repeated written entries. */
+    {58, 12, 88, 20, 20, {{76, 8, 158, 5}, {76, 54, 158, 5}, {76, 100, 158, 5}, {76, 146, 158, 5}, {76, 192, 158, 5}},
+     {{78, 24}, {78, 70}, {78, 116}, {78, 162}}, {8, 0, 68, 239}},
+    /* ARP / zodiac folio: a central wheel with twelve stations and marginal star groups. */
+    {184, 28, 30, 218, 18, {{10, 8, 220, 3}, {6, 48, 44, 4}, {190, 48, 44, 4}, {10, 204, 220, 4}, {0}},
+     {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {20, 22, 220, 224}},
 };
 static uint32_t fu_page_layout(void)
 {
-    uint32_t side = ((uint32_t)sys.character + (uint32_t)ui_mod) & 1u;   /* (recto, verso) */
-    switch (ui_mod) {
-    case MOD_ADSR: case MOD_VCA: case MOD_FOLD: case MOD_ORGAN: return LAY_HERBAL_L + side;
-    case MOD_SEQ: return sys.seq_algo != SEQ_CODEX ? LAY_ROUND : LAY_BATH;   /* (the walkers: roundels) */
-    case MOD_SLOPE: return LAY_BATH;
-    case MOD_FILTER: return LAY_BATH;
-    case MOD_OSC: break;
-    default: return LAY_ROUND;                   /* ARP LFO FX REVERB */
+    uint32_t f = fu_source_folio(), side = (f + (uint32_t)sys.character) & 1u;
+    /* These two control families get dedicated page compositions, not merely a folio number
+       borrowed from a larger section: ADSR is a botanical specimen; LFO is a star/orbit plate. */
+    if (ui_mod == MOD_ADSR) return LAY_ADSR;
+    if (ui_mod == MOD_LFO) return LAY_LFO;
+    if (ui_mod == MOD_SEQ) return LAY_SEQ;
+    if (ui_mod == MOD_ARP) return LAY_ARP;
+    if (f >= 103u) return LAY_RECIPE;
+    if (f >= 88u && f <= 102u) return side ? LAY_PHARMA_R : LAY_PHARMA_L;
+    if (f >= 67u && f <= 74u) return LAY_ZODIAC;
+    if (f >= 75u && f <= 84u) return LAY_BATH;
+    if (f >= 85u && f <= 86u) return LAY_ROUND;
+    if (f >= 1u && f <= 66u) {
+        if (ui_mod == MOD_OSC && (CHARACTERS[sys.character % NCHAR].osc == OSC_BALNEA ||
+            CHARACTERS[sys.character % NCHAR].osc == OSC_HYDRO ||
+            CHARACTERS[sys.character % NCHAR].osc == OSC_TUBE ||
+            CHARACTERS[sys.character % NCHAR].osc == OSC_MPULSE))
+            return LAY_BATH;
+        return side ? LAY_HERBAL_R : LAY_HERBAL_L;
     }
-    switch (CHARACTERS[sys.character % NCHAR].osc) {
-    case OSC_HERBARIUM: case OSC_PHYLLO: case OSC_ROOTD: case OSC_BLOOM: case OSC_CHEBY: case OSC_RCHAOS:
-    case OSC_ANIMISTIC: case OSC_CASCADE: case OSC_MEDICINE:
-        return LAY_HERBAL_L + side;
-    case OSC_BALNEA: case OSC_HYDRO: case OSC_TUBE: case OSC_MPULSE:
-        return LAY_BATH;
-    default:
-        return LAY_ROUND;
-    }
+    return LAY_ROUND;
 }
 
 /* the live ligatures of KNOB j: three or four glyphs whose shapes follow its value, gilded a moment after a turn */
@@ -2382,6 +2608,138 @@ static void fu_interlinear_language(uint32_t t, uint32_t half)
 }
 #endif
 
+/* INPUT INK: the physical encoders and the BLE hand leave different marks on the page.
+ * The encoder's active parameter is a short-lived marginal seal; the BLE hand is a moving
+ * stroke whose geometry belongs to the folio being played. These marks are drawn in the
+ * illustration's own coordinates, under its page transform, never as a screen overlay. */
+static void fu_input_ink(uint32_t t)
+{
+    uint32_t osc = (uint32_t)CHARACTERS[sys.character % NCHAR].osc;
+    volatile uint8_t *knobs = mod_knobs(ui_mod);
+    int32_t p = folio_hand_pos, x, y, k;
+    if (ui_mod == MOD_OSC) {
+        static const int16_t hx[4] = {120, 84, 120, 156}, hy[4] = {198, 112, 34, 112};
+        static const int16_t bx[4] = {60, 120, 180, 120}, by[4] = {80, 80, 80, 176};
+        uint32_t i;
+        /* Four persistent ink anchors: every physical encoder has its own place and live value. */
+        for (i = 0; i < 4u; i++) {
+            int32_t v = knobs[i] & 127u;
+            uint16_t ink = (i == ui_active_knob && fm1_ms - ui_knob_flash_ms < 2200u) ? T_ACCENT : T_TINT;
+            if (osc == OSC_HERBARIUM) {
+                x = hx[i]; y = hy[i] - (v - 64) / 8;
+            } else if (osc == OSC_ASTRA) {
+                uint32_t a = i * 0x40000000u + 0x20000000u;
+                int32_t r = 48 + v / 3;
+                x = 120 + (fu_cos(a, r << 4) >> 4);
+                y = 120 + (fu_sin(a, r << 4) >> 4);
+            } else if (osc == OSC_ROSETTA) {
+                x = 24 + (int32_t)i * 64;
+                y = 120 + ((i & 1u) ? 1 : -1) * (18 + v / 5);
+            } else {
+                x = bx[i]; y = by[i] + (v - 64) / 6;
+            }
+            fu_ellipse(x << 4, y << 4, (3 + v / 32) << 4, 3 << 4, 12, ink);
+            fu_dot(x, y, 1 + v / 64, T_TEXT);
+        }
+    }
+    if (!folio_hand_live)
+        return;
+    if (ui_mod == MOD_OSC) {
+        if (osc == OSC_HERBARIUM) {              /* f1v family: a living root/leaf follows the hand */
+            y = 198 - p * 154 / 127;
+            x = 120 + fu_sin(t * 170000u + (uint32_t)p * 0x01000000u, 5);
+            fu_line(120 << 4, 198 << 4, x << 4, y << 4, T_ACCENT);
+            fu_line(x << 4, y << 4, (x + 7 + p / 24) << 4, (y - 5 - p / 32) << 4, T_ACCENT);
+            fu_line(x << 4, y << 4, (x + 7 + p / 24) << 4, (y + 5 + p / 32) << 4, T_ACCENT);
+            fu_ellipse((x + 7 + p / 24) << 4, y << 4, (4 + p / 32) << 4, (3 + p / 40) << 4, 12, T_TINT);
+        } else if (osc == OSC_ASTRA) {           /* f68r family: a star travels an unequal orbit */
+            uint32_t a = (uint32_t)p * 0x01000000u + t * 17000u;
+            x = 120 + (fu_cos(a, (62 + p / 5) << 4) >> 4);
+            y = 120 + (fu_sin(a, (62 + p / 5) << 4) >> 4);
+            fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_TINT);
+            fu_ellipse(x << 4, y << 4, 7 << 4, 7 << 4, 16, T_ACCENT);
+            fu_dot(x, y, 2, T_TEXT);
+        } else if (osc == OSC_ROSETTA) {         /* f85v-f86r: the hand moves the string's strike point */
+            x = 24 + p * 192 / 127;
+            fu_line(24 << 4, 120 << 4, 216 << 4, 120 << 4, T_TINT);
+            fu_line(x << 4, 78 << 4, x << 4, 162 << 4, T_ACCENT);
+            fu_ellipse(x << 4, 120 << 4, 7 << 4, 7 << 4, 16, T_ACCENT);
+            fu_dot(240 - x, 120, 2, T_THEME);
+        } else {                                 /* f75r-f84v: a current enters one of the connected pools */
+            k = p * 3 / 128;
+            x = 60 + k * 60;
+            y = 112 + (p & 15);
+            fu_ellipse(x << 4, y << 4, (8 + p / 16) << 4, 5 << 4, 18, T_ACCENT);
+            fu_ellipse(x << 4, y << 4, (13 + p / 12) << 4, 8 << 4, 22, T_TINT);
+            fu_dot(x, y, 2, T_TEXT);
+        }
+        return;
+    }
+    /* Module pages keep their own manuscript grammar: droplets, recipe stars and orbit marks. */
+    switch (ui_mod) {
+    case MOD_ADSR: {
+        int32_t A = sys.adsr[0], D = sys.adsr[1], S = sys.adsr[2];
+        int32_t x0 = 14, xa = x0 + 14 + A * 42 / 127, xd = xa + 10 + D * 42 / 127, xs = xd + 46;
+        int32_t ys = 206 - S * 166 / 127, q = p * 4 / 128;
+        if (q == 0) { x = x0 + (xa - x0) * p / 32; y = 206 - 166 * p / 32; }
+        else if (q == 1) { int32_t r = (p - 32) * 4; x = xa + (xd - xa) * r / 127; y = 40 + (ys - 40) * r / 127; }
+        else if (q == 2) { x = xd + (xs - xd) * (p - 64) / 64; y = ys; }
+        else { x = xs + 2; y = ys + 10; }
+        fu_ellipse(x << 4, y << 4, 6 << 4, 8 << 4, 14, T_ACCENT);
+        fu_dot(x, y, 2, T_TEXT);
+        break;
+    }
+    case MOD_SEQ: {
+        /* Recipe-chain notation: sixteen entries in a serpentine reading path. */
+        static const int16_t sx[16] = {28, 52, 76, 100, 124, 148, 172, 196, 196, 172, 148, 124, 100, 76, 52, 28};
+        static const int16_t sy[16] = {42, 42, 42, 42, 42, 42, 42, 42, 178, 178, 178, 178, 178, 178, 178, 178};
+        int32_t step = p * 15 / 127, n;
+        for (n = 0; n < 15; n++)
+            fu_line(sx[n] << 4, sy[n] << 4, sx[n + 1] << 4, sy[n + 1] << 4, T_DIM);
+        for (n = 0; n < 16; n++)
+            fu_ellipse(sx[n] << 4, sy[n] << 4, (n == step ? 7 : 3) << 4, (n == step ? 7 : 3) << 4, 12, n == step ? T_ACCENT : T_TINT);
+        fu_dot(sx[step], sy[step], 2, T_TEXT);
+        break;
+    }
+    case MOD_ARP: {
+        /* Zodiacal arp: twelve stations around a turning wheel, one station illuminated. */
+        uint32_t n;
+        int32_t step = p * 11 / 127;
+        for (n = 0; n < 12u; n++) {
+            uint32_t a = n * 0x15555555u;
+            x = 120 + (fu_cos(a, 78 << 4) >> 4);
+            y = 120 + (fu_sin(a, 78 << 4) >> 4);
+            fu_ellipse(x << 4, y << 4, (n == (uint32_t)step ? 8 : 3) << 4, (n == (uint32_t)step ? 8 : 3) << 4, 12, n == (uint32_t)step ? T_ACCENT : T_TINT);
+        }
+        {
+            uint32_t a = (uint32_t)step * 0x15555555u;
+            x = 120 + (fu_cos(a, 78 << 4) >> 4);
+            y = 120 + (fu_sin(a, 78 << 4) >> 4);
+            fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_ACCENT);
+            fu_dot(x, y, 2, T_TEXT);
+        }
+        break;
+    }
+    /* FX and REVERB deliberately have no generic overlay here. Their own scenes
+       already draw the selected DSP structure; the live parameter ligatures and
+       those algorithm-specific drawings follow the real knob/hand values. */
+    case MOD_LFO: {
+        uint32_t a = (uint32_t)p * 0x01000000u + t * 9000u;
+        x = 120 + (fu_cos(a, 76 << 4) >> 4); y = 120 + (fu_sin(a, 76 << 4) >> 4);
+        fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_TINT);
+        fu_ellipse(x << 4, y << 4, 6 << 4, 6 << 4, 14, T_ACCENT);
+        fu_dot(x, y, 2, T_TEXT);
+        break;
+    }
+    case MOD_SLOPE:
+        x = 14 + p * 158 / 127; y = 150 - (p * p * 90 / (127 * 127));
+        fu_ellipse(x << 4, y << 4, 6 << 4, 8 << 4, 14, T_ACCENT);
+        break;
+    default:
+        break;
+    }
+}
+
 static void draw_folio(const char *say)
 {
     uint32_t half, t = fm1_ms / 2u;              /* (calm: the drawings move at half the speed they were written at) */
@@ -2390,6 +2748,9 @@ static void draw_folio(const char *say)
                     (uint32_t)sys.fx_algo * 7u + (uint32_t)sys.rev_algo * 11u + (uint32_t)sys.filt_world * 3u +
                     (uint32_t)sys.seq_algo * 17u + (uint32_t)sys.arp_algo * 19u;
     const fu_layout_t *L = &FU_LAYOUT[fu_page_layout()];
+    /* (v0.4.3: the f82v scan at 96 x 96, 2 bits, enlarged to the whole screen read as blotches, not as the page, so
+     * TUBE NETWORK keeps its drawing; FU_YALE_SCAN 1 brings the scan back once a legible size is found) */
+    uint8_t scan_backed = (uint8_t)(FU_YALE_SCAN && !ui_matrix && fu_source_folio() == 82u);
     fu_vis_settle();
     fu_seal_x = L->seal_x;
     fu_seal_y = L->seal_y;
@@ -2398,6 +2759,8 @@ static void draw_folio(const char *say)
         cv_begin(240, half ? 116u : 124u, T_BG);
         cv_oy = half ? -124 : 0;
         fu_vellum();
+        if (scan_backed)
+            fu_yale_draw_82v();
         fu_tx_s = L->s;                          /* the illustration, in its place on the page */
         fu_tx_ox = L->ox;
         fu_tx_oy = L->oy;
@@ -2407,19 +2770,27 @@ static void draw_folio(const char *say)
             folio_matrix(t);
         } else {
             fu_tx_on = 1;
-            folio_scene(t);
+            if (!scan_backed)
+                folio_scene(t);
+            fu_input_ink(t);                    /* live controls remain inked over a source-backed scan */
 #if FU_INTERLINEAR
-            fu_interlinear_language(t, half);    /* the interlinear language: entangled with the sounding folio */
+            if (!scan_backed)
+                fu_interlinear_language(t, half);
 #endif
             fu_tx_on = 0;
             fu_folio_seal(t);
-            for (b = 0; b < 5u; b++)             /* the text: the same on both strips (each draws its own part) */
-                if (L->blk[b][3] && L->blk[b][1] < (half ? 240 : 124) && L->blk[b][1] + L->blk[b][3] * 8 > (half ? 116 : 0))
-                    fu_text_block(L->blk[b], L, seed ^ (b * 0x51ED27u), fm1_ms, b == 0u ? fu_module_rubric() : 0);
+            if (!scan_backed)
+                for (b = 0; b < 5u; b++)         /* procedural folios retain their composed text blocks */
+                    if (L->blk[b][3] && L->blk[b][1] < (half ? 240 : 124) && L->blk[b][1] + L->blk[b][3] * 8 > (half ? 116 : 0))
+                        fu_text_block(L->blk[b], L, seed ^ (b * 0x51ED27u), fm1_ms, b == 0u ? fu_module_rubric() : 0);
         }
         cv_oy = 0;
-        if (half && say)                         /* (a short word now and then: the folio's name, SAVED ...) */
-            cv_text(ink_in(&AF_S, say, 240), 100, &AF_S, say, T_TEXT);
+        if (half && say) {                       /* a brief rubric in the lower margin: SAVED, preset name, etc. */
+            fu_line(10 << 4, 94 << 4, 230 << 4, 94 << 4, T_TINT);
+            fu_glyph(8, 102, 2u, T_THEME);
+            fu_glyph(222, 102, 7u, T_THEME);
+            cv_text(ink_in(&AF_S, say, 212), 100, &AF_S, say, T_TEXT);
+        }
         for (i = 0; i < CV_NBAND; i++)           /* (each strip keeps its own band hashes: only what changed goes out) */
             cv_hash[i] = fu_hash_kept[half][i];
         cv_key = fu_key_kept[half];

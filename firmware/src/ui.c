@@ -270,6 +270,8 @@ static int settings_save(void)           /* 0 = saved */
 }
 
 /* ------------------------------------------------------------ screen --- */
+/* the hand as the folio's ink (PR #8): main-loop owned, never read by the audio ISR */
+static uint8_t folio_hand_pos, folio_hand_live;
 #include "folio_ui.c"                            /* (the folios drawn) */
 
 static void note_name(char *b, uint32_t n)
@@ -504,6 +506,7 @@ static int hand_signal(int32_t *sv)
     if (age > 1000u || n == hand_air_n)
         return -1;                               /* (quiet for a second, or nothing new: it holds) */
     hand_air_n = n;
+    hand_t_seen = fm1_ms;                        /* (the folio's ink: fresh, also from the AIR) */
     return 0;
 }
 /* on by itself (v0.4.0, the user, 13 Dec: "on by default, no menu"): every power-on the HAND turns on and the radio
@@ -559,6 +562,7 @@ static void hand_autostart(void)
 static void hand_service(void)
 {
     int32_t sv, span, pos;
+    folio_hand_live = (uint8_t)(sys.hand_on && hand_have && (fm1_ms - hand_t_seen < 250u));
     c1_hold_service();
     hand_autostart();
     if (sys.page == PAGE_MORPHIC && !ui_matrix && hand_page != ui_mod) {   /* (another page: its knobs, at once) */
@@ -596,6 +600,7 @@ static void hand_service(void)
     pos = (hand_out_q8 + 128) >> 8;
     pos = pos <= 2 ? 0 : pos;
     hand_pos = (uint8_t)pos;
+    folio_hand_pos = hand_pos;                   /* (the folio's ink: the slewed hand; live = fresh, above) */
     pos = pos * 96 / 127;                        /* (3/4 of the knobs' range) */
     if (hand_model != sys.character) {          /* (another model: its knobs get the hand at once) */
         hand_model = sys.character;
