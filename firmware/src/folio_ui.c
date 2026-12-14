@@ -2063,6 +2063,59 @@ static void fu_yale_draw_82v(void)
     }
 }
 
+/* Boot frontispiece: checked-in Yale Beinecke MS 408 f82v crop.
+ * Marginal marks are original decoration, not a transcription or decipherment. */
+void ui_splash_yale_page(uint32_t ms)
+{
+    static const uint16_t sepia[4] = {
+        RGB(48, 39, 31), RGB(103, 83, 61), RGB(177, 154, 119), RGB(235, 225, 203)
+    };
+    static const uint8_t script[7] = {3u, 6u, 1u, 8u, 4u, 9u, 7u};
+    const uint16_t gold = 0xD5A5u, gold_dim = 0x8B6Bu, ink = 0x5943u;
+    uint32_t x, y, shown = ms > 2700u ? (ms - 2700u) / 190u : 0u;
+    int32_t py, n;
+    for (y = 0; y < cv_h; y++) {
+        py = (int32_t)y - cv_oy;
+        if (py < 47 || py >= 207) continue;
+        for (x = 40u; x < 200u; x++) {
+            uint32_t sx = (x - 40u) * YALE_82V_WIDTH / 160u;
+            uint32_t sy = (uint32_t)(py - 47) * YALE_82V_HEIGHT / 160u;
+            uint32_t p = sy * YALE_82V_WIDTH + sx;
+            uint8_t packed = YALE_82V_BITMAP[p >> 2];
+            uint8_t level = (uint8_t)((packed >> (6u - ((p & 3u) * 2u))) & 3u);
+            cv_pset((int32_t)x, py, sepia[level]);
+        }
+    }
+    fu_line(32 << 4, 39 << 4, 208 << 4, 39 << 4, gold_dim);
+    fu_line(32 << 4, 215 << 4, 208 << 4, 215 << 4, gold_dim);
+    fu_line(32 << 4, 39 << 4, 32 << 4, 215 << 4, gold_dim);
+    fu_line(208 << 4, 39 << 4, 208 << 4, 215 << 4, gold_dim);
+    fu_line(35 << 4, 42 << 4, 205 << 4, 42 << 4, gold);
+    fu_line(35 << 4, 212 << 4, 205 << 4, 212 << 4, gold);
+    fu_ellipse(35 << 4, 68 << 4, 14 << 4, 20 << 4, 32, gold_dim);
+    fu_tx_s = 1024;
+    fu_tx_ox = 25 - 25 * 4;
+    fu_tx_oy = 68 - 68 * 4;
+    fu_tx_on = 1;
+    fu_glyph(25, 68, 2u, gold);
+    fu_tx_on = 0;
+    fu_line(25 << 4, 73 << 4, 17 << 4, 85 << 4, gold_dim);
+    fu_leaf(17 << 4, 85 << 4, 0x30000000u, 8 << 4, 9000, gold_dim);
+    n = (int32_t)(shown > 7u ? 7u : shown);
+    for (x = 0; x < (uint32_t)n; x++) {
+        int32_t gx = 53 + (int32_t)x * 19;
+        int32_t gy = 67 - (int32_t)x / 2;
+        uint16_t c = ms > 4300u ? ink : gold;
+        if (x) fu_line((gx - 7) << 4, (gy + 2) << 4, gx << 4, (gy + 1) << 4, gold_dim);
+        fu_glyph(gx, gy, script[x], c);
+        fu_dot(gx + 5, gy + 3, 0, gold_dim);
+    }
+    if (shown >= 7u) {
+        fu_line(181 << 4, 64 << 4, 193 << 4, 58 << 4, gold_dim);
+        fu_leaf(193 << 4, 58 << 4, 0xD0000000u, 7 << 4, 9000, gold_dim);
+    }
+}
+
 static void fu_folio_seal(uint32_t t)
 {
     uint32_t f = fu_source_folio(), i, pulse = (t / 700u) & 3u;
