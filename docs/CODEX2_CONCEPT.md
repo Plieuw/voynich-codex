@@ -86,3 +86,16 @@ tekening, niet als getal.
   - geen 64-bits deling.
   - Nog niet aangesloten op de firmware: er is nog niets te installeren.
   - De kosten per model en het budget (44) zijn op de host gemeten. Op de FM-1 moeten ze opnieuw gemeten worden.
+- **Fase 2, de som (14 dec)**: `firmware/codex2/c2_sum.c`.
+  - **MATERIE**: TONE (kantelfilter) en DRIVE, op het niveau van de stemmen; zo veranderen de FX niet mee met het
+    volume.
+  - **RUIMTE**: 8 FX (ECHO, TAPE, CHORUS, HARMONIZER, SHIMMER, GRAINS, RESONATOR, REVERSE) in één geheugen van
+    128 KiB, en 4 ruimtes (VESSEL, HALL, PLATE, CATHEDRAL) op één FDN van 36 KiB. Alle tijden en snelheden staan
+    op de tel.
+  - **OOR**: BINAURAL.
+  - **UIT**: volume, expressie en de soft knee.
+  - **Getest** (host): elke FX verandert de klank, blijft begrensd (ook met alle knoppen open) en wordt stil. Elke
+    ruimte galmt langer met DECAY en wordt stil. Wisselen van FX en draaien aan FX-knoppen klikt niet. BINAURAL
+    zet 32 Hz tussen de oren. Elke run is gelijk.
+  - **Geleerd**: lussen ronden af naar nul, anders bleef een korte ruimte hangen op een DC-rest. Een vertraging
+    glijdt hooguit een kwart sample per sample. Fasen op de tel halen de tel in zonder te springen.

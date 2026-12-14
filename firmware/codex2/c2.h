@@ -23,6 +23,19 @@
 enum { C2_ROSETTA, C2_HARP, C2_TUBE, C2_HYDRO, C2_MODAL, C2_MEMBRANE, C2_BALNEA, C2_ORBIT, C2_FOLD, C2_ZODIAC,
        C2_HERBARIUM, C2_ASTRA, C2_NMODEL };
 
+enum { C2_FX_OFF, C2_FX_ECHO, C2_FX_TAPE, C2_FX_CHORUS, C2_FX_HARM, C2_FX_SHIMMER, C2_FX_GRAINS, C2_FX_RESON,
+       C2_FX_REVERSE, C2_NFX };
+#define C2_NROOM 4u
+
+/* the sum: MATERIE, RUIMTE, OOR, UIT (0..127 each) */
+typedef struct {
+    uint8_t drive, tone;                         /* MATERIE (TONE 64: flat) */
+    uint8_t fx, fxk[4];                          /* the FX and its knobs (MIX first) */
+    uint8_t room, rk[4];                         /* the room: MIX SIZE DECAY DAMP */
+    uint8_t ear[2];                              /* BINAURAL: BEAT (0 off), FOCUS (127: all) */
+    uint8_t volume, expr;                        /* UIT: VOLUME (100 unity), MIDI EXPRESSION */
+} c2_mix_t;
+
 /* the sound: everything a preset holds for the voices (0..127 each) */
 typedef struct {
     uint8_t model, knob[4];
@@ -56,6 +69,7 @@ typedef struct {
 
 typedef struct {
     c2_sound_t snd;
+    c2_mix_t mix;
     int32_t ks[4];                               /* the model's knobs smoothed, Q16 (0 .. 127 << 16) */
     uint32_t bpm, beat, beats;                   /* the tempo; the beat's phase (2^32 a beat) and beats counted */
     uint8_t mem[4], nmem;                        /* the last four notes played (HERBARIUM) */
@@ -82,7 +96,14 @@ void c2_block_begin(uint32_t n);                 /* the block's shared values (c
 void c2_render(uint32_t mask, int32_t *l, int32_t *r, uint32_t n);   /* the voices in mask, added into l, r */
 void c2_block_end(uint32_t n);                   /* the beat moves on (core 0, after the voices) */
 uint32_t c2_model_cost(uint32_t model);          /* a voice's cost in units (CODEX 2's budget) */
+void c2_sum_reset(void);                         /* the sum's memories and states from the start */
+void c2_sum_block(int32_t *l, int32_t *r, int16_t *out, uint32_t n);   /* l, r (the voices) -> out (16-bit pairs) */
 extern const char *const C2_MODEL_NAME[C2_NMODEL];
+extern const char *const C2_FX_NAME[C2_NFX];
+extern const char *const C2_FX_KNOB[C2_NFX][4];
+extern const char *const C2_ROOM_NAME[C2_NROOM];
+extern const char *const C2_ROOM_KNOB[4];
+extern const char *const C2_EAR_KNOB[2];
 extern const char *const C2_KNOB_NAME[C2_NMODEL][4];
 
 #endif
