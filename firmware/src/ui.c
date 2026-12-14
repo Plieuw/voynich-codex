@@ -1210,7 +1210,6 @@ static void sp_star(int32_t x, int32_t y, int32_t r, uint16_t c)   /* a four-poi
 static void splash_scene(uint32_t ms)
 {
     const uint16_t cover = 0x2924u, gold = 0xD5A5u, gold_dim = 0x8B6Bu, paper = 0xE6D7u, ink = 0x5943u;
-    static const uint8_t TITLE[10] = {2, 0, 12, 8, 6, 3, 14, 0, 9, 13};   /* (the Voynichese "title": fu_glyph kinds) */
     int32_t t = (int32_t)ms, k;
     if (t < 1500) {                              /* the cover */
         int32_t p = sp_ease(t, 1300), per = 4 * 212, head = per * p / 256, x = 14, y = 14, seg;
@@ -1252,10 +1251,11 @@ static void splash_scene(uint32_t ms)
         if (t < 2700)
             return;
     }
+    ui_splash_yale_page(ms);                 /* Yale scan + illuminated Voynich-like marginal lettering */
     if (t >= 4400) {                             /* VOYNICH (large) and CODEX, writing themselves letter by letter */
         static const char *const word[2] = {"VOYNICH", "CODEX"};
         static const aafont_t *const font[2] = {&AF_L, &AF_M};
-        static const int16_t wy[2] = {94, 130}, start[2] = {4400, 5400};
+        static const int16_t wy[2] = {28, 45}, start[2] = {4400, 5400};
         char one[2] = {0, 0}, pre[8];
         int32_t l, i;
         for (l = 0; l < 2; l++) {
@@ -1297,8 +1297,8 @@ static void splash_scene(uint32_t ms)
         for (k = 0; k < 3; k++) {
             int32_t x = 12 + p - k * 9;
             if (x > 12 && x < 228) {
-                fu_dot(x, 21, 1, ux_mix(gold, paper, k * 30));
-                fu_dot(240 - x, 219, 1, ux_mix(gold, paper, k * 30));
+                fu_dot(x, 39, 1, ux_mix(gold, paper, k * 30));
+                fu_dot(240 - x, 215, 1, ux_mix(gold, paper, k * 30));
             }
         }
     }
