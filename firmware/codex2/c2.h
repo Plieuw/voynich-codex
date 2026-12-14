@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* CODEX 2: the sound engine (docs/CODEX2_CONCEPT.md). One translation unit with c2_models.c and c2_voice.c.
+ *
+ * Rules kept throughout (learnt in CODEX 1):
+ *  - the sample path only multiplies, adds and shifts: no division (the PI32v2 divider; no 64-bit division at all);
+ *    what needs one is worked out once a block;
+ *  - every knob is smoothed once a block (~10 ms); every gain a model or a stage applies is glided per sample;
+ *  - resonators round towards zero (no limit cycles: CODEX 1's MODAL buzzed for ever);
+ *  - every state is reset by c2_reset() and at a note's start, so runs repeat bit for bit; the voices can be rendered
+ *    in any split between the two cores and sum to the same. */
+#ifndef C2_H
+#define C2_H
+#include <stdint.h>
+
+#define C2_CTL 32u                               /* a block */
+#define C2_NV 8u                                 /* voices */
+#define C2_NG 8u                                 /* a model's glided gains */
+#define C2_NMODE 16u                             /* the modal bank's modes */
+#define C2_DL 2048u                              /* a voice's delay line (HARP, TUBE): down to ~22 Hz */
+#define C2_NB 4u                                 /* HYDROPHONE's bubbles */
+
+/* the twelve models in five families (SNAAR ADEM SLAG GOLF SPECTRUM) */
+enum { C2_ROSETTA, C2_HARP, C2_TUBE, C2_HYDRO, C2_MODAL, C2_MEMBRANE, C2_BALNEA, C2_ORBIT, C2_FOLD, C2_ZODIAC,
+       C2_HERBARIUM, C2_ASTRA, C2_NMODEL };
+
+/* the sound: everything a preset holds for the voices (0..127 each) */
+typedef struct {
+    uint8_t model, knob[4];
+    uint8_t adsr[4];                             /* ATTACK DECAY SUSTAIN RELEASE */
+    uint8_t vca[4];                              /* LEVEL CURVE VELOCITY SPREAD (the voices' places left .. right) */
+    uint8_t fold[3];                             /* DRIVE BIAS MIX (MIX 0: no fold, no work) */
+    uint8_t filt[4];                             /* CUTOFF RESONANCE MORPH (LP BP HP) KEYTRACK */
+} c2_sound_t;
+
+enum { C2_OFF, C2_ATK, C2_DEC, C2_SUS, C2_REL };
+
+typedef struct {
+    uint8_t stage, note, vel, model;
+    uint32_t age;                                /* note-ons counted when it started (the oldest goes first) */
+    uint32_t inc;                                /* the note's phase step */
+    uint32_t ph[4];                              /* phases */
+    int32_t env;                                 /* Q24 */
+    int32_t g[C2_NG];                            /* the model's gains now (glided towards the block's) */
+    int32_t s[16];                               /* the model's own small state */
+    int32_t y1[C2_NMODE], y2[C2_NMODE];          /* the modal bank */
+    int32_t mb[C2_NMODE], mr[C2_NMODE], mx[C2_NMODE];   /* its coefficients (2 r cos w, r^2: Q29) and inputs (Q15) */
+    uint32_t bi[C2_NB];                          /* HYDROPHONE: the bubbles' steps, */
+    int32_t ba[C2_NB];                           /* their amplitudes */
+    uint32_t rnd;
+    int32_t edge;                                /* the soft edge (a one-pole at ~12 kHz) */
+    int32_t f1, f2;                              /* the filter */
+    int32_t fa[3];                               /* its coefficients now, Q16 */
+    int16_t dl[C2_DL];                           /* the delay line */
+    uint32_t dw;
+} c2_voice_t;
+
+typedef struct {
+    c2_sound_t snd;
+    int32_t ks[4];                               /* the model's knobs smoothed, Q16 (0 .. 127 << 16) */
+    uint32_t bpm, beat, beats;                   /* the tempo; the beat's phase (2^32 a beat) and beats counted */
+    uint8_t mem[4], nmem;                        /* the last four notes played (HERBARIUM) */
+    uint32_t starts;                             /* note-ons counted */
+    uint32_t budget, cost_used;                  /* the voices' budget (cost units) and what plays */
+    /* the block's shared values (c2_block_begin) */
+    uint32_t atk, dec, rel;                      /* the envelope's steps (Q16 coefficients; attack: Q24 a sample) */
+    int32_t sus;                                 /* Q24 */
+    int32_t gain;                                /* VCA LEVEL x the model's trim, Q12 */
+    int32_t curve, velo;                         /* VCA CURVE and VELOCITY, Q15 */
+    int32_t fold_g, fold_b, fold_mix;            /* the fold: drive Q8, bias (a phase), mix Q15 */
+    uint32_t cut;                                /* the filter's cutoff index Q8 (0 .. 255 << 8) */
+    int32_t fk;                                  /* its damping k, Q16 */
+    int32_t morph;                               /* LP -> BP -> HP, Q15 */
+    c2_voice_t v[C2_NV];
+} c2_engine_t;
+
+extern c2_engine_t c2;
+
+void c2_reset(void);                             /* silence, every state from the start */
+void c2_note_on(uint32_t note, uint32_t vel);
+void c2_note_off(uint32_t note);
+void c2_block_begin(uint32_t n);                 /* the block's shared values (core 0, before the voices) */
+void c2_render(uint32_t mask, int32_t *l, int32_t *r, uint32_t n);   /* the voices in mask, added into l, r */
+void c2_block_end(uint32_t n);                   /* the beat moves on (core 0, after the voices) */
+uint32_t c2_model_cost(uint32_t model);          /* a voice's cost in units (CODEX 2's budget) */
+extern const char *const C2_MODEL_NAME[C2_NMODEL];
+extern const char *const C2_KNOB_NAME[C2_NMODEL][4];
+
+#endif

@@ -74,3 +74,15 @@ tekening, niet als getal.
 3. **Modulatie en spelen**: LFO, SLOPE, 8 banen, SEQ, ARP, LOOP, MIDI (klok, CC's als XG).
 4. **Scherm**: één pagina per stap, de tekeningen uit de folio's.
 5. **Presets**: 128 nieuwe klanken, akoestisch en tijdloos, gelijk van niveau. Nieuw instellingenrecord.
+
+## Stand
+
+- **Fase 1, kern (14 dec)**: `firmware/codex2/` (c2.h, c2_models.c, c2_voice.c, c2_tables.h van
+  tools/c2_gen_tables.py, c2_unit.c). De 12 modellen, de zachte rand, fold, SVF (LP/BP/HP), ADSR, VCA, spreiding,
+  budget en de tel die bij de eerste noot uit stilte start. Tests: `sh tests/c2_tests.sh`. Die testen:
+  - elk model klinkt, ongeveer even luid, begrensd, van noot 24 tot 108, en wordt stil na de release;
+  - geen klikken bij draaiende knoppen;
+  - twee kernen bit-gelijk, en elke run gelijk;
+  - geen 64-bits deling.
+  - Nog niet aangesloten op de firmware: er is nog niets te installeren.
+  - De kosten per model en het budget (44) zijn op de host gemeten. Op de FM-1 moeten ze opnieuw gemeten worden.
