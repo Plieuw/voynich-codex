@@ -2102,7 +2102,8 @@ void ui_splash_yale_page(uint32_t ms)
     fu_tx_s = 256;
     fu_tx_ox = fu_tx_oy = 0;
     fu_line(25 << 4, 73 << 4, 17 << 4, 85 << 4, gold_dim);
-    fu_leaf(17 << 4, 85 << 4, 0x30000000u, 8 << 4, 9000, gold_dim);
+    fu_ellipse(17 << 4, 85 << 4, 6 << 4, 3 << 4, 16, gold_dim);
+    fu_line(13 << 4, 87 << 4, 21 << 4, 83 << 4, gold_dim);
     n = (int32_t)(shown > 7u ? 7u : shown);
     for (x = 0; x < (uint32_t)n; x++) {
         int32_t gx = 53 + (int32_t)x * 19;
@@ -2114,7 +2115,8 @@ void ui_splash_yale_page(uint32_t ms)
     }
     if (shown >= 7u) {
         fu_line(181 << 4, 64 << 4, 193 << 4, 58 << 4, gold_dim);
-        fu_leaf(193 << 4, 58 << 4, 0xD0000000u, 7 << 4, 9000, gold_dim);
+        fu_ellipse(193 << 4, 58 << 4, 5 << 4, 2 << 4, 16, gold_dim);
+        fu_line(189 << 4, 61 << 4, 197 << 4, 55 << 4, gold_dim);
     }
 }
 
