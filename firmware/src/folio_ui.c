@@ -2134,16 +2134,44 @@ static void rev_scene(uint32_t t)
             fu_dot(x + fu_sin(ph + (uint32_t)k * 0x55555555u, 12), 132 - h / 2, 2, T_ACCENT);
         }
         fu_line(52 << 4, 184 << 4, 188 << 4, 184 << 4, T_DIM);
-    } else if (sys.rev_algo == REV_CATHEDRAL) {   /* CATHEDRAL: nested vaults and a long diffuse tail */
-        for (k = 0; k < 7; k++) {
-            int32_t rx = (size + k * 10) << 4, ry = (tail + k * 8) << 4;
-            fu_ellipse(cx, 174 << 4, rx, ry, 36, k < 2 ? T_THEME : T_DIM);
-            fu_line((120 - size - k * 10) << 4, 174 << 4, 120 << 4, (36 + k * 4) << 4, T_MID);
-            fu_line((120 + size + k * 10) << 4, 174 << 4, 120 << 4, (36 + k * 4) << 4, T_MID);
+    } else if (sys.rev_algo == REV_CATHEDRAL) {   /* CATHEDRAL: a vaulted nave with diffuse side chapels */
+        /* Pointed ribs converge into a high nave. The tail lengthens the
+         * vault and its descending reflections; size widens the side aisles.
+         * Wet adds diffuse light between the ribs rather than more ring echoes. */
+        int32_t half = 30 + size, crown = 42 + tail / 2;
+        for (k = 0; k < 5; k++) {
+            int32_t x = 120 - half + k * (half * 2 / 4);
+            int32_t peak = crown + (k == 2 ? -8 : (k & 1) ? 5 : 0);
+            fu_line(x << 4, 198 << 4, 120 << 4, peak << 4,
+                    k == 2 ? T_THEME : T_MID);
+            fu_line(120 << 4, peak << 4, (240 - x) << 4, 198 << 4,
+                    k == 2 ? T_THEME : T_MID);
+            fu_ellipse(x << 4, 198 << 4, 3 << 4, 5 << 4, 10, T_TINT);
+        }
+        /* Transverse vault bands recede toward the crown; no concentric rings. */
+        for (k = 0; k < 6; k++) {
+            int32_t yy = 188 - k * (tail / 9 + 3);
+            int32_t width = 8 + (5 - k) * (half / 5);
+            fu_line((120 - width) << 4, yy << 4, 120 << 4,
+                    (crown + k * 3) << 4, T_TINT);
+            fu_line(120 << 4, (crown + k * 3) << 4, (120 + width) << 4,
+                    yy << 4, T_TINT);
         }
         for (k = 0; k < 12; k++) {
             uint32_t a = ph + (uint32_t)k * 0x15555555u;
-            fu_dot(120 + fu_cos(a, 74), 110 + fu_sin(a, 56), 1 + (wet > 96), T_ACCENT);
+            int32_t x = 120 + fu_cos(a, half - 5);
+            int32_t y = 112 + fu_sin(a * 3u, 24 + tail / 3);
+            if (wet > 24 || (k & 3) == 0)
+                fu_dot(x, y, wet > 96 ? 2 : 1, T_ACCENT);
+        }
+        /* Side chapels carry faint late reflections toward the nave. */
+        for (k = 0; k < 4; k++) {
+            int32_t yy = 118 + k * 17;
+            int32_t dx = half - 10 - k * 3;
+            fu_line((120 - dx) << 4, yy << 4, 120 << 4,
+                    (yy - 10 - tail / 12) << 4, T_DIM);
+            fu_line(120 << 4, (yy - 10 - tail / 12) << 4,
+                    (120 + dx) << 4, yy << 4, T_DIM);
         }
     } else if (sys.rev_algo == REV_SILVER) {      /* SILVER: struck plate, asymmetrical modes and edge returns */
         int32_t px = 0, py = 0;
