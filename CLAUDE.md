@@ -163,6 +163,11 @@ lines) gets them back. Before anything goes onto an FM-1:
   i), knobs around LVL +-22 within 12..112, folds only in SERGE CODEX (gentle), LIVING without its second filter, real
   rooms (wet by family), FX mix 15..40, SLOPE TRIG on filter A, a velocity -> FILTER A lane on most, 33 players at
   slower rates. Names and books kept; re-levelled.
+- v0.5.0 (the user, 14 Dec: SEQ / ARP start in a loop, at a logical interval between PLAY and the BPM): keys.c LOOP
+  (pl_loop, pl_phys, pl_org_beat; keys_loop_toggle): PLAY outside NETWORK (ui.c) latches the player from the next beat,
+  positions counted from that beat; the chord stays (a new one after all keys up replaces it; none: KEY_BASE_NOTE + 7 +
+  12 octave); PLAY again stops; MIDI START sets the origin to 0. Tests: loop_tests(). PLAY's red LED: flicker while
+  waiting, a flash each beat over the mid glow while running (green, core 2, off meanwhile).
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod

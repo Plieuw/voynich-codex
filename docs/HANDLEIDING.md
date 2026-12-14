@@ -438,6 +438,16 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.5.0**: LOOP: de sequencer en de arp starten met PLAY, op de volgende tel van het tempo.
+  - Staat SEQ of ARP aan, dan zet **PLAY** (op elke pagina behalve NETWORK) de LOOP aan: hij begint op de volgende
+    tel van de BPM, de frase vanaf stap 1, en speelt door zonder dat je een toets vasthoudt. Het laatst gespeelde
+    akkoord blijft staan; speel je een nieuw akkoord (nadat alle toetsen los waren), dan neemt dat het over. Nog niets
+    gespeeld: de C van het octaaf van het toetsenbord.
+  - Het lampje van **PLAY** (rood) laat het zien: snel flikkeren = hij wacht op de eerste tel; een flits op elke tel
+    boven een zachte gloed = de LOOP loopt. (Groen, de tweede core, is zolang uit, zodat het rood leesbaar blijft.)
+  - **PLAY** nog een keer: de LOOP stopt meteen. Staan SEQ en ARP uit: "LOOP: TURN SEQ OR ARP ON".
+  - Een externe MIDI START laat een lopende LOOP met de maat mee beginnen.
+  - Niet op een FM-1 getest.
 - **v0.4.9**: de presets tijdloos, met een akoestische inslag (binnen de bestaande klankbouwers).
   - Per boek de modellen die als hout, snaar, riet, pijp, klok en water kunnen klinken: ROSETTA (snaar), MODAL (staaf,
     klok), TUBE (pijp), HYDROPHONE, BALNEA, HERBARIUM, CHEBYSHEV, ZODIAC (klokken), ASTRA dicht bij de grondtoon.

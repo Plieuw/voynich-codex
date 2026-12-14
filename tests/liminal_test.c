@@ -2213,6 +2213,40 @@ static void preset_player_tests(void)
     reset();
 }
 
+/* v0.5.0: PLAY latches the player (LOOP): nothing until the next beat, the phrase from there, on without a key,
+ * PLAY again stops it */
+static void loop_tests(void)
+{
+    static uint8_t keep[sizeof sys];
+    uint32_t b, before = 0, after = 0, held_off = 0, first_beat = 0, stopped = 1, r0, r1, r2;
+    memcpy(keep, (const void *)&sys, sizeof sys);
+    reset();
+    sys.seq[0] = 0;
+    sys.arp[0] = 40; sys.arp[1] = 60; sys.arp[2] = 0;
+    r2 = 0;
+    for (b = 0; b < 400u; b++) block();          /* (some way into a beat) */
+    while (synth_beat < 0x60000000u || synth_beat > 0xA0000000u) block();
+    first_beat = beat_count + 1u;
+    r0 = (uint32_t)keys_loop_toggle();
+    midi_in(1, 0x90, 60, 100);
+    for (b = 0; b < 4000u; b++) {
+        block();
+        if (pl_onn && beat_count < first_beat) before++;
+        if (pl_onn && beat_count >= first_beat) after++;
+        if (b == 200u) midi_in(1, 0x80, 60, 0);  /* (the key up: it plays on) */
+        if (b > 300u && pl_onn) held_off++;
+    }
+    r1 = (uint32_t)keys_loop_toggle();
+    for (b = 0; b < 400u; b++) { block(); if (b > 4u && pl_onn) stopped = 0; }
+    sys.arp[0] = 0;
+    r2 = (uint32_t)(keys_loop_toggle() + 1);    /* (no player: -1) */
+    check("LOOP: PLAY starts it on the next beat, not before", r0 == 1u && before == 0u && after > 0u);
+    check("LOOP: it plays on with no key held", held_off > 0u);
+    check("LOOP: PLAY again stops it; with no player it says so", r1 == 0u && stopped && r2 == 0u);
+    memcpy((void *)&sys, keep, sizeof sys);
+    reset();
+}
+
 /* v0.3.1: an external MIDI clock has the tempo over the internal one; it goes when it stops; START begins the bar;
  * the XG controllers land where they should; SUSTAIN holds the offs */
 static void clock_cc_tests(void)
@@ -2902,6 +2936,7 @@ int main(int argc, char **argv)
     filter_tests();
     patch_tests();
     preset_player_tests();
+    loop_tests();
     c1_jobs = 0;
     c1_mode = 1;
     reset();

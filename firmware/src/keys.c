@@ -49,6 +49,13 @@ static void keys_all_off(void)
  * and a selected function's inverse is used when the current pattern would otherwise produce no notes. */
 #define PL_MAX 16u
 static uint8_t pl_held[PL_MAX], pl_vel[PL_MAX], pl_n;   /* the notes held, in the order played */
+/* LOOP (v0.5.0, the user, 14 Dec: "the sequencer and the arp start in a loop, at a logical interval between pressing
+ * PLAY and the BPM"): PLAY (outside the NETWORK page) latches the player. It starts on the next beat of the tempo,
+ * its phrase from step 1 there (pl_org_beat: positions count from that beat), and runs on without a key held: the
+ * last chord played stays (a new chord, played after all keys were up, takes its place); none yet: the C of the
+ * keyboard's octave. PLAY again stops it at once. pl_phys: the keys really held */
+static uint8_t pl_loop, pl_phys;
+static uint32_t pl_org_beat;
 static uint8_t pl_on = KB_SILENT, pl_twice;      /* the note the player sounds now (the last of a chord); a ratchet's
                                                   * second hit done */
 static uint8_t pl_onv[4], pl_onn;                /* every note it sounds now (a chord: CUBE DANCE, TONNETZ) */
@@ -339,6 +346,17 @@ static int32_t dual_note(uint32_t i)             /* DUAL: the i-th note, -1: non
 static void pl_take(uint32_t on, uint32_t note, uint32_t vel)   /* a note played while a player is on */
 {
     uint32_t k, j;
+    if (pl_loop) {                               /* (LOOP: the chord stays when the keys go up) */
+        if (on) {
+            if (!pl_phys)
+                pl_n = 0;                        /* (a new chord after all were up: it takes the old one's place) */
+            pl_phys = (uint8_t)(pl_phys + 1u);
+        } else {
+            if (pl_phys)
+                pl_phys--;
+            return;
+        }
+    }
     for (k = 0; k < pl_n && pl_held[k] != note; k++) {}
     if (on) {
         if (k == pl_n && pl_n < PL_MAX) {
@@ -523,6 +541,24 @@ static uint32_t player_logic_seen(uint32_t start_pos, uint32_t len, uint32_t seq
     return seen;
 }
 
+static int keys_loop_toggle(void)              /* PLAY: LOOP on (from the next beat) / off. 1 on, 0 off, -1 no player */
+{
+    if (!pl_active())
+        return -1;
+    if (pl_loop) {
+        pl_loop = 0;
+        pl_off();
+        if (!pl_phys)
+            pl_n = 0;
+        pl_last = 0xFFFFFFFFu;
+        return 0;
+    }
+    pl_org_beat = beat_count + 1u;
+    pl_loop = 1;
+    pl_phys = 0;
+    pl_last = 0xFFFFFFFFu;
+    return 1;
+}
 static void player_block(void)
 {
     uint32_t seq = sys.seq[0] >= 8u, arp = sys.arp[0] != 0u, combo = seq && arp;
@@ -532,6 +568,7 @@ static void player_block(void)
                     seq ? sys.seq[1] & 127u : sys.arp[1] & 127u;
     uint32_t steps = RHYTHM_STEPS[(rate & 127u) * 6u / 128u], pos, frac, gate;
     if (!pl_active()) {
+        pl_loop = 0;
         sys.player_seq_mod = sys.player_arp_mod = sys.player_logic_mod = 0;
         pl_off();
         pl_n = 0;
@@ -544,6 +581,19 @@ static void player_block(void)
     }
     if (!combo) { pl_logic_bar = 0xFFFFFFFFu; sys.player_logic_mod = 0; }
     pos = beat_count * steps + (uint32_t)(((uint64_t)synth_beat * steps) >> 32);
+    if (pl_loop) {                               /* (LOOP: nothing before its first beat; from there step 1) */
+        if (beat_count < pl_org_beat) {
+            pl_off();
+            pl_last = 0xFFFFFFFFu;
+            return;
+        }
+        pos -= pl_org_beat * steps;
+        if (!pl_n) {                             /* (nothing played yet: the keyboard's C) */
+            pl_held[0] = (uint8_t)clamp(KEY_BASE_NOTE + 7 + 12 * sys.octave, 0, 127);
+            pl_vel[0] = 100;
+            pl_n = 1;
+        }
+    }
     frac = synth_beat * steps;
     /* Publish the phrase as two independent bipolar control signals. These are control-rate values,
      * not extra note events: SEQ follows the active recipe step/accent, ARP follows its own clock phase. */
@@ -740,6 +790,7 @@ static void clk_realtime(uint32_t b, uint32_t src)
         clk_fresh = 1;
         synth_beat = 0;
         beat_count = 0;
+        pl_org_beat = 0;                         /* (a LOOP running starts with the bar) */
         pl_last = 0xFFFFFFFFu;
         return;
     }
@@ -883,6 +934,7 @@ static void keys_init(void)
         kb_note[k] = KB_SILENT;
     kb_prev = 0;
     pl_n = 0;
+    pl_loop = pl_phys = 0;                       /* (v0.5.0: LOOP off) */
     pl_on = KB_SILENT;
     pl_last = 0xFFFFFFFFu;
     pl_i = 0;
@@ -918,4 +970,5 @@ static void pl_all_off(void)                     /* (panic, CC 120 / 123: the pl
 {
     pl_off();
     pl_n = 0;
+    pl_loop = pl_phys = 0;
 }

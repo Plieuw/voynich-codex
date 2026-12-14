@@ -1298,7 +1298,14 @@ static void ui_leds(void)
     if (sys.octave > 0)
         led_on(nl, panel.btn[B_OCTUP]);
     led_on(nl, panel.btn[sys.page != PAGE_MORPHIC ? B_GLO : B_HOME]);
-    if (ble_app_status() == BLE_APP_ST_READY)            /* PLAY (red): a BLE MIDI peer is connected */
+    if (pl_loop) {                                       /* (v0.5.0) PLAY (red): the LOOP. Waiting for its first
+                                                          * beat: a quick flicker; running: a flash on every beat over
+                                                          * a steady glow */
+        if (beat_count < pl_org_beat ? (fm1_ms >> 6) & 1u : synth_beat < 0x40000000u)
+            led_on(nl, panel.btn[B_PLAY]);
+        else
+            led_mid_on(fm1_led_mid, panel.btn[B_PLAY]);
+    } else if (ble_app_status() == BLE_APP_ST_READY)     /* PLAY (red): a BLE MIDI peer is connected */
         led_on(nl, panel.btn[B_PLAY]);
     if (ui_mod == MOD_FX || ui_mod == MOD_REVERB || sys.fx_algo || sys.rev_algo) /* both FX layers share the FX lamp */
         led_on(nl, panel.btn[B_FX]);
@@ -1315,7 +1322,8 @@ static void ui_leds(void)
     if (ui_mod == MOD_ARP || (sys.arp[0] >= 16u && synth_beat < 0x40000000u))
         led_on(nl, panel.btn[B_ARP]);             /* (only an enabled ARP marks the beat) */
 #if FELUCCA_CPU2
-    if (fm1_c1_on)                                       /* PLAY's green: the second core is working */
+    if (fm1_c1_on && !pl_loop)                           /* PLAY's green: the second core is working (not while
+                                                          * the LOOP has the button: its red alone, readable) */
         nl[LED_PLAY_GREEN_COL] |= (uint8_t)(1u << LED_PLAY_GREEN_ROW);
 #endif
     for (i = 0; i < FM1_NCOL; i++) {
@@ -1592,6 +1600,10 @@ static void ui_input(void)
             character_load((uint32_t)((int32_t)sys.character + NCHAR * 8 + d) % NCHAR);
             ui_say(CHARACTERS[sys.character].name);
         }
+    }
+    if ((pressed & btn_bit(B_PLAY)) && sys.page != PAGE_NETWORK) {   /* (v0.5.0) the players' LOOP */
+        int r = keys_loop_toggle();
+        ui_say(r < 0 ? "LOOP: TURN SEQ OR ARP ON" : r ? "LOOP: FROM THE NEXT BEAT" : "LOOP OFF");
     }
     if (pressed & btn_bit(B_OCTDN) && sys.octave > OCT_MIN)
         sys.octave--;
