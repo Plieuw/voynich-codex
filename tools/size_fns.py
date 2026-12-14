@@ -17,7 +17,7 @@ SRC = _ROOT / "firmware" / "src" if (_ROOT / "firmware" / "src").is_dir() else _
 # the UI, the stores, the editor and the console: main loop only, never called by sound code; and (1.1) every
 # other file without DSP: USB, MIDI, the sequencer, the drawing, the LCD, OTA, ... Of those, what an interrupt
 # reaches (ISR_ROOTS and everything they call or name, from the IR) keeps -Os (isr_reach)
-SIZE_FILES = ["ui.c", "panel.c", "storage.c", "storage_hw.c", "usb.c", "midi_uart.c", "lcd.c", "gfx.c", "ota.c",
+SIZE_FILES = ["ui.c", "c2_ui.c", "panel.c", "storage.c", "storage_hw.c", "usb.c", "midi_uart.c", "lcd.c", "gfx.c", "ota.c",
               "ota_hw.c", "main.c", "libc.c"]
 ISR_ROOTS = ("fm1_alnk0_irq", "fm1_timer5_irq")      # hal/fm1_isr.S: the audio ISR, the key / LED scan (+ USB poll)
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)

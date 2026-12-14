@@ -105,10 +105,7 @@
 #include "panel.c"
 
 /* ----------------------------------------------------------- sound --- */
-#include "synth.c"
-#include "events.c"              /* the shared event layer: every note goes through it */
-#include "keys.c"
-#include "audio.c"
+#include "c2_audio.c"            /* CODEX 2: the keys, MIDI in, the engine (firmware/codex2) on both cores, the I2S */
 
 /* -------------------------------------------------- storage, update --- */
 #include "fm1_flash.h"
@@ -120,5 +117,5 @@
 #endif
 
 /* -------------------------------------------------------- UI, main --- */
-#include "ui.c"
+#include "c2_ui.c"               /* CODEX 2: the screen, LEDs, buttons, settings */
 #include "main.c"

@@ -207,6 +207,16 @@ lines) gets them back. Before anything goes onto an FM-1:
   the hybrid, KNOB 4 = MIX; drawings fx_* in folio_ui.c. MIDI CC 16..19 folio knobs, 20..23 FX, 24 the hybrid.
   Not yet: ADSR/LFO/SEQ routing to FX params, multi-state FX presets. Tests: fx_tests().
 
+# CODEX 2 (branch rewrite/codex-2, v2.0.0 beta: the firmware now)
+
+- docs/CODEX2_CONCEPT.md binds. The engine: firmware/codex2 (c2_unit.c: tables, voice, models, mod, play, midi, sum);
+  host tests `sh tests/c2_tests.sh` (no 64-bit division, clang -Werror) and the screen `tests/c2_shot.c`.
+- On the FM-1: firmware/src/c2_audio.c (keys, MIDI rings as bytes, the engine, voices split over the cores, the ISR
+  frame of CODEX 1's audio.c) and c2_ui.c (one button per step, GLO pages, settings record "CDX2"); felucca.c includes
+  those instead of synth/events/keys/audio/ui. main.c: core2_stop / core2_start (renamed), no HAND.
+- CODEX 1's files (synth.c, fx.c, folio_ui.c, ...) are still in the repo and its tests still run, but not built in.
+- Untested on hardware: memory (c2 + pools ~200 KiB in .pool), the budget (44), BLE with core 2 held round the radio.
+
 # LIMINAL (the basis)
 
 - The concept: `LIMINAL_WORKDOCUMENT_v2.0.md` (and the first `docs/LIMINAL_Morphic_Keyboard_Werkdocument.pdf`); the plan: `docs/VOLGENDE-STAPPEN.md`; BLE: `docs/ble/`. Follow its order: hardware inventory, zone model,

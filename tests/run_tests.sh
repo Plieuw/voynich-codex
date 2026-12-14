@@ -76,6 +76,12 @@ san_try() {
     return 1
 }
 
+# CODEX 2 (what the firmware is now): the engine, its rules, and its screen
+run "CODEX 2: the engine (models, sum, modulation, players, MIDI) and its rules" sh tests/c2_tests.sh
+mkdir -p "$OUT/c2ui"
+$CC -Ibuild/gen -o "$OUT/c2_shot" tests/c2_shot.c -lm
+run "CODEX 2: the screen, every page drawn, nothing off it, settings round trip (PPMs in $OUT/c2ui)" "$OUT/c2_shot" "$OUT/c2ui"
+# CODEX 1 (its files still here, no longer built into the firmware)
 $CC -o "$OUT/liminal_test" tests/liminal_test.c -lm -pthread
 run "keyboard, MIDI in, events, synth: notes, octave, held notes, voices, pitch, two cores bit for bit" "$OUT/liminal_test" "$OUT/liminal.wav"
 ${CC%% *} -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \

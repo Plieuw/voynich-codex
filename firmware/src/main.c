@@ -241,9 +241,9 @@ static void ble_app_audio_hold(int hold)
 }
 #endif
 
-/* core 2 around the radio's start (v0.4.5; ui.c ble_mode_safe): stopped only if it ran, started again as at boot */
+/* core 2 around the radio's start (v0.4.5; c2_ui.c ble_mode_safe): stopped only if it ran, started again as at boot */
 static uint8_t c2_was_on;
-static void c2_stop(void)
+static void core2_stop(void)
 {
 #if FELUCCA_CPU2
     c2_was_on = fm1_c1_on;
@@ -251,7 +251,7 @@ static void c2_stop(void)
         fm1_cpu1_hold();
 #endif
 }
-static int c2_start(void)
+static int core2_start(void)
 {
 #if FELUCCA_CPU2
     int r;
@@ -393,7 +393,6 @@ static void fm1_main(void)
         felucca_dbg.ui_frames++;
         felucca_dbg.stage = 1;
         ui_input();
-        hand_service();                          /* (the HAND controller: two MIDI CCs, v0.3.7) */
         felucca_dbg.stage = 2;
         ui_leds();
         if (!(fm1_in.buttons & btn_bit(B_OCTDN) && fm1_in.buttons & btn_bit(B_OCTUP)))

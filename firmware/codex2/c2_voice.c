@@ -5,7 +5,10 @@
  *
  * Built as one unit: #include "c2_tables.h", "c2.h", then this file (which includes c2_models.c) */
 
-c2_engine_t c2;
+#ifndef C2_POOL_ATTR
+#define C2_POOL_ATTR
+#endif
+c2_engine_t c2 C2_POOL_ATTR;                     /* (~36 KiB with the voices' delay lines: the FM-1's pool, not its RAM) */
 
 #include "c2_models.c"
 

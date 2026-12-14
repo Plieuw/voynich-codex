@@ -7,6 +7,31 @@ baden. Het manuscript is hier een inspiratiebron. Er wordt niets "vertaald" of "
 De basis is LIMINAL beta 0.2 (het platform, de klankmotor en BLE MIDI). Daarop komen de folio's; de rest van LIMINAL
 (zijn klanken, speelmodellen, modi, beeldwerelden en SYNAPTIC) is eruit.
 
+## CODEX 2 (v2.0.0, beta, niet op een FM-1 getest)
+
+CODEX 2 is VOYNICH CODEX opnieuw geschreven (zie `docs/CODEX2_CONCEPT.md`). Alles hieronder over de folio's,
+de MATRIX, de HAND en de oude pagina's geldt voor versies tot v0.5.2. CODEX 2 werkt zo:
+
+- **De keten**: BRON (het model) → VORM (filter, fold, ADSR, VCA) → MATERIE (drive, toon) → RUIMTE (FX, galm) →
+  OOR (binaural) → UIT. Alles wat langzaam beweegt loopt op de tel. De eerste noot uit stilte start de tel.
+- **Eén knop per stap.** Druk je hem nog een keer, dan krijg je de volgende pagina van die stap:
+  - **HOME**: BRON. ALGORITHM kiest het model (12), KNOB 1..4 zijn de knoppen van dat model.
+  - **SCL**: FILTER → FOLD.
+  - **ENV**: ADSR → VCA.
+  - **EDIT**: DE SOM: DRIVE, TONE, BEAT (binaural, 0 = uit), FOCUS.
+  - **FX**: de FX (ALGORITHM kiest welke, KNOB 1 = MIX) → de ruimte (ALGORITHM kiest welke).
+  - **LFO**: LFO 1 → LFO 2 (ALGORITHM = vorm) → SLOPE (ALGORITHM = GATE TRIGGER CYCLE FOLLOW) → LANES (SELECT
+    kiest de baan; KNOB 1 waarvandaan, 2 waarheen, 3 hoeveel; het midden is niets).
+  - **ARP / SEQ**: de speler in die stand; nog een keer drukken zet hem uit. **PLAY**: de LOOP, vanaf de volgende tel.
+  - **PRESETS**: voorlopig één beginklank per model (de 128 nieuwe komen later). **SAVE**: alles bewaren.
+  - **HOME vasthouden + ALGORITHM**: het tempo. **GLO**: NETWORK, MIDI, CHIP en terug.
+- **Het scherm**: boven de stap, de naam en de klank zelf als inktlijn; onder de vier knoppen als bogen.
+- **Je oude instellingen laden niet.** CODEX 2 begint met zijn eigen standaard.
+- **Let op bij de eerste keer**:
+  - Kijk op de CHIP-pagina (GLO drie keer) naar AUDIO %, PEAK en VOICES / BUDGET terwijl je akkoorden speelt.
+  - Als het hapert: het budget zakt vanzelf.
+  - Als de FM-1 niet start: de Transporter. Dat kost een paar euro en een week.
+
 ## Installeren
 
 - Download `voynich-codex.fwsc` of `voynich-codex-ble.fwsc` van de GitHub-release (pre-release) of uit een
