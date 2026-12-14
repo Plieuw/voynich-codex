@@ -190,8 +190,8 @@ void c2_render(uint32_t mask, int32_t *l, int32_t *r, uint32_t n)
                 v3 = x - v->f2;
                 v1 = (int32_t)(((int64_t)v->fa[0] * v->f1 + (int64_t)v->fa[1] * v3) >> 16);
                 v2 = v->f2 + (int32_t)(((int64_t)v->fa[1] * v->f1 + (int64_t)v->fa[2] * v3) >> 16);
-                v->f1 = c2_clamp(2 * v1 - v->f1, -(1 << 22), 1 << 22);
-                v->f2 = c2_clamp(2 * v2 - v->f2, -(1 << 22), 1 << 22);
+                v->f1 = c2_clamp(2 * v1 - v->f1, -(1 << 21), 1 << 21);   /* (not +-2^22: -2^22 is a ROM address to build.py) */
+                v->f2 = c2_clamp(2 * v2 - v->f2, -(1 << 21), 1 << 21);
                 lp = v2;
                 bp = v1;
                 hp = x - (int32_t)(((int64_t)c2.fk * v1) >> 16) - v2;
