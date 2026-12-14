@@ -25,6 +25,7 @@
 
 static uint8_t fm1_emu;                  /* an emulated FM-1 (a browser's): the main loop paces slower */
 static uint8_t ui_force = 1;             /* redraw everything (after the splash, the update screen) */
+extern void ui_splash_yale_page(uint32_t ms); /* folio_ui.c: Yale Beinecke MS 408 f82v frontispiece */
 static char ui_event[24];
 static uint32_t ui_event_ms;
 
@@ -1125,7 +1126,7 @@ static void splash_book_frame(uint32_t frame)
             cv_text(ink_in(&AF_L, "VOYNICH", 240), 83, &AF_L, "VOYNICH", gold_dim);
             cv_text(ink_in(&AF_L, "VOYNICH", 240), 81, &AF_L, "VOYNICH", gold);
             cv_text(ink_in(&AF_M, "CODEX", 240), 119, &AF_M, "CODEX", gold);
-            cv_text(ink_in(&AF_S, "by plieuwski", 240), 165, &AF_S, "by plieuwski", gold);
+            cv_text(ink_in(&AF_S, "PLIEUWSK", 240), 165, &AF_S, "PLIEUWSK", gold);
             fu_ellipse(120 << 4, 190 << 4, 22 << 4, 5 << 4, 24, gold_dim);
             fu_dot(120, 190, 2, gold);
         } else {
@@ -1169,7 +1170,8 @@ static void draw_splash(void)
     }
 }
 
-/* THE OPENING (v0.2.6, the user's wish: a real experience, the letters appearing as by magic, taking its time).
+/* THE OPENING: the book opens onto the checked-in Yale Beinecke MS 408 f82v crop; an illuminated Voynich-like initial
+ * and linked marginal glyphs appear over the source page. The decorative glyphs are not a transcription.
  * Drawn after the platform is up (main.c: audio and USB already run, the watchdog fed every frame), ~8.5 s:
  *     0 .. 1.5 s  the leather cover; a gilt rule draws itself round it, a spark at its head; the medallion glows up
  *   1.5 .. 2.7 s  the book opens from the spine
@@ -1250,29 +1252,6 @@ static void splash_scene(uint32_t ms)
         if (t < 2700)
             return;
     }
-    {   /* the spark's flight and the Voynichese letters born under it (3 x the size of the margin script) */
-        int32_t i, gx0 = 34, step = 18, fly = t - 2700, pos = fly * 1024 / 2300;   /* (glyph slots x 1024 / 10) */
-        for (i = 0; i < 10; i++) {
-            int32_t born = 2700 + i * 220, age = t - born, gx = gx0 + i * step + (i >= 5 ? 8 : 0), gy = 62;
-            if (age < 0)
-                continue;
-            fu_tx_s = 768;                       /* (the page transform: a glyph three times its size, a broad nib) */
-            fu_tx_oy = gy - gy * 3;
-            fu_tx_on = 1;
-            for (k = 0; k < 2; k++) {
-                fu_tx_ox = gx - gx * 3 + k;
-                fu_glyph(gx, gy, TITLE[i], ux_mix(gold, ink, clamp((age - 150) * 100 / 600, 0, 100)));
-            }
-            fu_tx_on = 0;
-            sp_sparks(gx + 6, gy, age, (uint32_t)i * 7919u, gold, paper);
-        }
-        if (fly < 2400) {                        /* the flying spark, in an arc over the letters, a trail behind it */
-            int32_t x = gx0 + (pos * step * 10 >> 10), y = 38 - fu_sin((uint32_t)pos * 0x00200000u, 14 << 4) / 16;
-            for (k = 1; k <= 5; k++)
-                fu_dot(x - k * 4, y + k * (k - 3) / 2, 0, ux_mix(gold, paper, k * 18));
-            sp_star(x, y, 5, gold);
-        }
-    }
     if (t >= 4400) {                             /* VOYNICH (large) and CODEX, writing themselves letter by letter */
         static const char *const word[2] = {"VOYNICH", "CODEX"};
         static const aafont_t *const font[2] = {&AF_L, &AF_M};
@@ -1297,15 +1276,16 @@ static void splash_scene(uint32_t ms)
             }
         }
     }
-    if (t >= 5600) {                             /* the maker's line, and a vine growing along the foot */
+    if (t >= 5600) {                             /* the maker's signature beneath the Yale folio */
         int32_t a = clamp((t - 6000) * 100 / 900, 0, 100), g = sp_ease(t - 5600, 1400), xmax = 30 + 180 * g / 256, x, px = 30,
-                py = 192;
-        cv_text(ink_in(&AF_S, "by plieuwski", 240), 156, &AF_S, "by plieuwski", ux_mix(paper, ink, a));
+                py = 220;
+        const char *sig = "PLIEUWSK";
+        cv_text(ink_in(&AF_M, sig, 240), 233, &AF_M, sig, ux_mix(paper, ink, a));
         for (x = 34; x <= xmax; x += 4) {
-            int32_t y = 192 + fu_sin((uint32_t)x * 0x04000000u, 4 << 4) / 16;
+            int32_t y = 220 + fu_sin((uint32_t)x * 0x04000000u, 3 << 4) / 16;
             fu_line(px << 4, py << 4, x << 4, y << 4, ink);
-            if ((x - 34) % 24 == 0 && x < xmax - 6)
-                fu_leaf(x << 4, y << 4, (x / 24) & 1 ? 0xD0000000u : 0x30000000u, 9 << 4, 9000, ink);
+            if ((x - 34) % 28 == 0 && x < xmax - 6)
+                fu_leaf(x << 4, y << 4, (x / 28) & 1 ? 0xD0000000u : 0x30000000u, 7 << 4, 9000, ink);
             px = x;
             py = y;
         }
