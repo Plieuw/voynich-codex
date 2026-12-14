@@ -445,6 +445,9 @@ sequence van HERBARIUM.
   - In die 4 seconden speelt alles op één core: met veel noten kan het daar kort haperen.
   - Kijk na het opstarten onderaan de NETWORK-pagina: "CORE 2 ON" is wat we willen.
   - Het zegel rechtsboven op elke pagina (bij de sterren- en badbladen leek het een oog) is weg, op alle pagina's.
+  - Het nieuwe startscherm (van GitHub, PR #8): het boek opent op de Yale-pagina f82v, met een verlucht beginletter en
+    kantlijntekens; VOYNICH CODEX op één regel boven de pagina, "plieuwski" eronder met de rank. (De titel stond eerst
+    over zichzelf heen en de naam viel onder het boek; de scan is iets kleiner gemaakt zodat alles op het blad past.)
   - Niet op een FM-1 getest: core 2 opnieuw starten terwijl alles al loopt is nog nooit op een FM-1 gedaan.
 - **v0.4.4**: de HAND start de radio later en niet meer in een kringetje.
   - Jouw melding: v0.4.3 liep binnen 4 seconden vast en herstartte een paar keer tot het lukte. Dat is de radio die bij

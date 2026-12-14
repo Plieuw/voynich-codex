@@ -2065,6 +2065,63 @@ static void fu_yale_draw_82v(void)
     }
 }
 
+/* Boot frontispiece: checked-in Yale Beinecke MS 408 f82v crop.
+ * Marginal marks are original decoration, not a transcription or decipherment. */
+void ui_splash_yale_page(uint32_t ms)
+{
+    static const uint16_t sepia[4] = {
+        RGB(48, 39, 31), RGB(103, 83, 61), RGB(177, 154, 119), RGB(235, 225, 203)
+    };
+    static const uint8_t script[7] = {3u, 6u, 1u, 8u, 4u, 9u, 7u};
+    const uint16_t gold = 0xD5A5u, gold_dim = 0x8B6Bu, ink = 0x5943u;
+    uint32_t x, y, shown = ms > 2700u ? (ms - 2700u) / 190u : 0u;
+    int32_t py, n;
+    for (y = 0; y < cv_h; y++) {
+        py = (int32_t)y - cv_oy;
+        if (py < 47 || py >= 191) continue;     /* (v0.4.5: a 144 px inset, so the signature fits the page) */
+        for (x = 48u; x < 192u; x++) {
+            uint32_t sx = (x - 48u) * YALE_82V_WIDTH / 144u;
+            uint32_t sy = (uint32_t)(py - 47) * YALE_82V_HEIGHT / 144u;
+            uint32_t p = sy * YALE_82V_WIDTH + sx;
+            uint8_t packed = YALE_82V_BITMAP[p >> 2];
+            uint8_t level = (uint8_t)((packed >> (6u - ((p & 3u) * 2u))) & 3u);
+            cv_pset((int32_t)x, py, sepia[level]);
+        }
+    }
+    fu_line(32 << 4, 39 << 4, 208 << 4, 39 << 4, gold_dim);
+    fu_line(32 << 4, 199 << 4, 208 << 4, 199 << 4, gold_dim);
+    fu_line(32 << 4, 39 << 4, 32 << 4, 199 << 4, gold_dim);
+    fu_line(208 << 4, 39 << 4, 208 << 4, 199 << 4, gold_dim);
+    fu_line(35 << 4, 42 << 4, 205 << 4, 42 << 4, gold);
+    fu_line(35 << 4, 196 << 4, 205 << 4, 196 << 4, gold);
+    fu_ellipse(35 << 4, 68 << 4, 14 << 4, 20 << 4, 32, gold_dim);
+    fu_tx_s = 1024;
+    fu_tx_ox = 25 - 25 * 4;
+    fu_tx_oy = 68 - 68 * 4;
+    fu_tx_on = 1;
+    fu_glyph(25, 68, 2u, gold);
+    fu_tx_on = 0;
+    fu_tx_s = 256;
+    fu_tx_ox = fu_tx_oy = 0;
+    fu_line(25 << 4, 73 << 4, 17 << 4, 85 << 4, gold_dim);
+    fu_ellipse(17 << 4, 85 << 4, 6 << 4, 3 << 4, 16, gold_dim);
+    fu_line(13 << 4, 87 << 4, 21 << 4, 83 << 4, gold_dim);
+    n = (int32_t)(shown > 7u ? 7u : shown);
+    for (x = 0; x < (uint32_t)n; x++) {
+        int32_t gx = 53 + (int32_t)x * 19;
+        int32_t gy = 67 - (int32_t)x / 2;
+        uint16_t c = ms > 4300u ? ink : gold;
+        if (x) fu_line((gx - 7) << 4, (gy + 2) << 4, gx << 4, (gy + 1) << 4, gold_dim);
+        fu_glyph(gx, gy, script[x], c);
+        fu_dot(gx + 5, gy + 3, 0, gold_dim);
+    }
+    if (shown >= 7u) {
+        fu_line(181 << 4, 64 << 4, 193 << 4, 58 << 4, gold_dim);
+        fu_ellipse(193 << 4, 58 << 4, 5 << 4, 2 << 4, 16, gold_dim);
+        fu_line(189 << 4, 61 << 4, 197 << 4, 55 << 4, gold_dim);
+    }
+}
+
 /* The second FX folio: four pharmaceutical/astronomical spaces, drawn as living
  * manuscript illustrations rather than a panel of controls. */
 static void rev_scene(uint32_t t)

@@ -25,6 +25,7 @@
 
 static uint8_t fm1_emu;                  /* an emulated FM-1 (a browser's): the main loop paces slower */
 static uint8_t ui_force = 1;             /* redraw everything (after the splash, the update screen) */
+extern void ui_splash_yale_page(uint32_t ms); /* folio_ui.c: Yale Beinecke MS 408 f82v frontispiece */
 static char ui_event[24];
 static uint32_t ui_event_ms;
 
@@ -1056,7 +1057,7 @@ static void splash_book_frame(uint32_t frame)
             cv_text(ink_in(&AF_L, "VOYNICH", 240), 83, &AF_L, "VOYNICH", gold_dim);
             cv_text(ink_in(&AF_L, "VOYNICH", 240), 81, &AF_L, "VOYNICH", gold);
             cv_text(ink_in(&AF_M, "CODEX", 240), 119, &AF_M, "CODEX", gold);
-            cv_text(ink_in(&AF_S, "by plieuwski", 240), 165, &AF_S, "by plieuwski", gold);
+            cv_text(ink_in(&AF_S, "plieuwski", 240), 190, &AF_S, "plieuwski", gold);
             fu_ellipse(120 << 4, 190 << 4, 22 << 4, 5 << 4, 24, gold_dim);
             fu_dot(120, 190, 2, gold);
         } else {
@@ -1100,14 +1101,14 @@ static void draw_splash(void)
     }
 }
 
-/* THE OPENING (v0.2.6, the user's wish: a real experience, the letters appearing as by magic, taking its time).
+/* THE OPENING: the book opens onto the checked-in Yale Beinecke MS 408 f82v crop; an illuminated Voynich-like initial
+ * and linked marginal glyphs appear over the source page. The decorative glyphs are not a transcription.
  * Drawn after the platform is up (main.c: audio and USB already run, the watchdog fed every frame), ~8.5 s:
  *     0 .. 1.5 s  the leather cover; a gilt rule draws itself round it, a spark at its head; the medallion glows up
  *   1.5 .. 2.7 s  the book opens from the spine
- *   2.7 .. 5.2 s  a spark flies over the page in an arc; under it, one by one, large Voynichese letters appear,
- *                 born gold out of a burst of sparks, settling into ink
- *   4.4 .. 6.2 s  under them VOYNICH CODEX writes itself, letter by letter, gold then ink
- *   5.6 .. 7.0 s  the maker's line fades in; a vine grows along the foot of the page, leaf by leaf
+ *   2.7 .. 4.1 s  the Yale source page appears, followed by an illuminated initial and linked italic marginal marks
+ *   4.4 .. 6.2 s  VOYNICH / CODEX writes itself above the scan, letter by letter
+ *   5.6 .. 7.0 s  plieuwski appears at the foot of the page; a small vine grows along the lower rule
  *   7.0 .. 8.5 s  a last shimmer passes over the gilt; then the first folio
  * A key or button ends it, but only once the title is written (after 6.2 s). Fixed colours: the book, not the
  * palette */
@@ -1139,7 +1140,6 @@ static void sp_star(int32_t x, int32_t y, int32_t r, uint16_t c)   /* a four-poi
 static void splash_scene(uint32_t ms)
 {
     const uint16_t cover = 0x2924u, gold = 0xD5A5u, gold_dim = 0x8B6Bu, paper = 0xE6D7u, ink = 0x5943u;
-    static const uint8_t TITLE[10] = {2, 0, 12, 8, 6, 3, 14, 0, 9, 13};   /* (the Voynichese "title": fu_glyph kinds) */
     int32_t t = (int32_t)ms, k;
     if (t < 1500) {                              /* the cover */
         int32_t p = sp_ease(t, 1300), per = 4 * 212, head = per * p / 256, x = 14, y = 14, seg;
@@ -1181,37 +1181,15 @@ static void splash_scene(uint32_t ms)
         if (t < 2700)
             return;
     }
-    {   /* the spark's flight and the Voynichese letters born under it (3 x the size of the margin script) */
-        int32_t i, gx0 = 34, step = 18, fly = t - 2700, pos = fly * 1024 / 2300;   /* (glyph slots x 1024 / 10) */
-        for (i = 0; i < 10; i++) {
-            int32_t born = 2700 + i * 220, age = t - born, gx = gx0 + i * step + (i >= 5 ? 8 : 0), gy = 62;
-            if (age < 0)
-                continue;
-            fu_tx_s = 768;                       /* (the page transform: a glyph three times its size, a broad nib) */
-            fu_tx_oy = gy - gy * 3;
-            fu_tx_on = 1;
-            for (k = 0; k < 2; k++) {
-                fu_tx_ox = gx - gx * 3 + k;
-                fu_glyph(gx, gy, TITLE[i], ux_mix(gold, ink, clamp((age - 150) * 100 / 600, 0, 100)));
-            }
-            fu_tx_on = 0;
-            sp_sparks(gx + 6, gy, age, (uint32_t)i * 7919u, gold, paper);
-        }
-        if (fly < 2400) {                        /* the flying spark, in an arc over the letters, a trail behind it */
-            int32_t x = gx0 + (pos * step * 10 >> 10), y = 38 - fu_sin((uint32_t)pos * 0x00200000u, 14 << 4) / 16;
-            for (k = 1; k <= 5; k++)
-                fu_dot(x - k * 4, y + k * (k - 3) / 2, 0, ux_mix(gold, paper, k * 18));
-            sp_star(x, y, 5, gold);
-        }
-    }
+    ui_splash_yale_page(ms);                 /* Yale scan + illuminated Voynich-like marginal lettering */
     if (t >= 4400) {                             /* VOYNICH (large) and CODEX, writing themselves letter by letter */
         static const char *const word[2] = {"VOYNICH", "CODEX"};
-        static const aafont_t *const font[2] = {&AF_L, &AF_M};
-        static const int16_t wy[2] = {94, 130}, start[2] = {4400, 5400};
+        static const aafont_t *const font[2] = {&AF_M, &AF_M};   /* (v0.4.5: one line above the page, not on it) */
+        static const int16_t wy[2] = {21, 21}, start[2] = {4400, 5400};
         char one[2] = {0, 0}, pre[8];
-        int32_t l, i;
+        int32_t l, i, wv = text_w(&AF_M, "VOYNICH "), x00 = (240 - wv - text_w(&AF_M, "CODEX")) / 2;
         for (l = 0; l < 2; l++) {
-            int32_t x0 = (240 - text_w(font[l], word[l])) / 2;
+            int32_t x0 = l ? x00 + wv : x00;
             for (i = 0; word[l][i]; i++) {
                 int32_t age = t - (start[l] + i * 140), q, xx;
                 if (age < 0)
@@ -1228,15 +1206,16 @@ static void splash_scene(uint32_t ms)
             }
         }
     }
-    if (t >= 5600) {                             /* the maker's line, and a vine growing along the foot */
+    if (t >= 5600) {                             /* the maker's signature beneath the Yale folio */
         int32_t a = clamp((t - 6000) * 100 / 900, 0, 100), g = sp_ease(t - 5600, 1400), xmax = 30 + 180 * g / 256, x, px = 30,
-                py = 192;
-        cv_text(ink_in(&AF_S, "by plieuwski", 240), 156, &AF_S, "by plieuwski", ux_mix(paper, ink, a));
+                py = 216;
+        const char *sig = "plieuwski";
+        cv_text(ink_in(&AF_S, sig, 240), 200, &AF_S, sig, ux_mix(paper, ink, a));   /* (v0.4.5: on the page) */
         for (x = 34; x <= xmax; x += 4) {
-            int32_t y = 192 + fu_sin((uint32_t)x * 0x04000000u, 4 << 4) / 16;
+            int32_t y = 216 + fu_sin((uint32_t)x * 0x04000000u, 2 << 4) / 16;
             fu_line(px << 4, py << 4, x << 4, y << 4, ink);
-            if ((x - 34) % 24 == 0 && x < xmax - 6)
-                fu_leaf(x << 4, y << 4, (x / 24) & 1 ? 0xD0000000u : 0x30000000u, 9 << 4, 9000, ink);
+            if ((x - 34) % 28 == 0 && x < xmax - 6)
+                fu_leaf(x << 4, y << 4, (x / 28) & 1 ? 0xD0000000u : 0x30000000u, 4 << 4, 9000, ink);
             px = x;
             py = y;
         }
@@ -1248,8 +1227,8 @@ static void splash_scene(uint32_t ms)
         for (k = 0; k < 3; k++) {
             int32_t x = 12 + p - k * 9;
             if (x > 12 && x < 228) {
-                fu_dot(x, 21, 1, ux_mix(gold, paper, k * 30));
-                fu_dot(240 - x, 219, 1, ux_mix(gold, paper, k * 30));
+                fu_dot(x, 39, 1, ux_mix(gold, paper, k * 30));
+                fu_dot(240 - x, 199, 1, ux_mix(gold, paper, k * 30));
             }
         }
     }
