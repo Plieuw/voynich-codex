@@ -438,6 +438,17 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.4.9**: de presets tijdloos, met een akoestische inslag (binnen de bestaande klankbouwers).
+  - Per boek de modellen die als hout, snaar, riet, pijp, klok en water kunnen klinken: ROSETTA (snaar), MODAL (staaf,
+    klok), TUBE (pijp), HYDROPHONE, BALNEA, HERBARIUM, CHEBYSHEV, ZODIAC (klokken), ASTRA dicht bij de grondtoon.
+  - De omhullende zoals je een instrument bespeelt: tokkelen, aanslaan, strijken, blazen, en zachte pads en bassen.
+  - Geen fold of vervorming meer (alleen SERGE CODEX nog een beetje), de modelknoppen in hun middengebied, geen extremen.
+  - Kamers die echt kunnen bestaan (VESSEL, CATHEDRAL, SILVER), gedempt en niet te nat; FX bescheiden (ENSEMBLE, de
+    plaat, koor) of uit. Een harde aanslag opent het filter (aanslaggevoeligheid via de MATRIX), en het filter is aan
+    het begin van de toon het helderst (de SLOPE), zoals bij een echt instrument. Langzame, ondiepe vibrato op
+    gestreken en geblazen klanken.
+  - Minder klanken spelen vanzelf (33 van de 128, rustiger tempo). De namen en de acht boeken blijven.
+  - Allemaal opnieuw op gelijk volume gezet. Niet op een FM-1 getest.
 - **v0.4.8**: harmonische modulatoren, een grotere sequencer, alle modellen nagelopen op klikken en kraak.
   - **Harmonisch:** elke tweede oscillator / modulator staat nu op een harmonische verhouding tot de noot: hele getallen
     en eenvoudige breuken (1/4 1/3 1/2 2/3 3/4 1 5/4 4/3 3/2 5/3 2 5/2 3 4 5 6 7 8). De knop stapt van verhouding naar

@@ -69,38 +69,44 @@ NAMES = [
      "HALF MOON", "FULL MOON", "CLOUD SERGE", "FOLD ECHO", "VELLUM PLATE", "GATED CRYPT", "SIX SCRIBES", "PATCH OF EVA",
      "VOYNICH MATRIX"],
 ]
-BOOKS = [   # models, envelope, filter worlds, FX, reverbs, players (how many of 16 play by themselves, and which)
-    dict(models=[0, 4, 5, 6, 7, 8, 21, 24, S_SLOPE], env="soft", worlds=[FW_OFF, FW_LIVING, FW_FORMANT, FW_OINTMENTS],
-         fx=[FX_GARDEN, FX_BOTAN, FX_ROOT, FX_ORGANIC, FX_REVERSE, FX_OFF, FX_VELLUM], rev=[REV_VESSEL, REV_SILVER],
-         play=5, players=["arp", "cube", "seq"], slope=[SLOPE_GATE, SLOPE_CYCLE]),
-    dict(models=[1, 9, 10, 11, 12, S_MIRROR, S_RUNG], env="soft", worlds=[FW_OFF, FW_LIVING, FW_COLLECTIVE, FW_SMOKE],
-         fx=[FX_CELEST, FX_CONST, FX_HARMONIC, FX_SHIMMER, FX_GLASS, FX_GRAVITY, FX_SIX], rev=[REV_ASCENSION, REV_CATHEDRAL],
-         play=7, players=["cube", "tonnetz", "dual", "arp"], slope=[SLOPE_CYCLE, SLOPE_FOLLOW]),
-    dict(models=[2, 13, 14, 15, 16, 22, S_TRIPLEX, S_WAVEMULT], env="ring", worlds=[FW_OFF, FW_PIPE, FW_COLLECTIVE],
-         fx=[FX_CHOIR, FX_METAL, FX_FRACTAL, FX_MERCURY, FX_FORMANT, FX_CONST, FX_SCLOUD], rev=[REV_CATHEDRAL, REV_SILVER],
-         play=7, players=["tonnetz", "seq", "arp", "cube"], slope=[SLOPE_TRIG, SLOPE_GATE]),
-    dict(models=[3, 17, 18, 19, 23, S_TRIPLE], env="soft", worlds=[FW_OFF, FW_LIVING, FW_FORMANT, FW_PIPE, FW_OILS],
-         fx=[FX_ORGANIC, FX_GARDEN, FX_TAPE, FX_ENSEMBLE, FX_GRAVITY, FX_OFF, FX_VELLUM, FX_GATED], rev=[REV_VESSEL, REV_CATHEDRAL],
-         play=4, players=["seq", "cube", "dual"], slope=[SLOPE_CYCLE, SLOPE_GATE]),
-    dict(models=[0, 3, 6, 10, 12, 13, 16, 17, 20, 21, 25, S_MIRROR, S_SLOPE], env="pad",
-         worlds=[FW_CASCADE, FW_FORMANT, FW_LIVING, FW_SMOKE],
-         fx=[FX_GARDEN, FX_CHOIR, FX_ORGANIC, FX_SHIMMER, FX_ENSEMBLE, FX_VELLUM, FX_SIX, FX_SCLOUD], rev=[REV_ASCENSION, REV_CATHEDRAL],
-         play=3, players=["tonnetz", "cube"], slope=[SLOPE_CYCLE, SLOPE_GATE]),
-    dict(models=[3, 5, 7, 8, 9, 10, 20, 18, 23, S_TRIPLE, S_RUNG], env="bass", worlds=[FW_LIVING, FW_CASCADE, FW_OINTMENTS],
-         fx=[FX_OFF, FX_OFF, FX_CONST, FX_TAPE, FX_GATE, FX_SECHO], rev=[REV_VESSEL],
-         play=6, players=["seq", "seq", "arp", "dual"], slope=[SLOPE_TRIG, SLOPE_FOLLOW]),
-    dict(models=[2, 15, 18, 13, 10, 11, 14, 22, 24, S_TRIPLEX, S_WAVEMULT], env="pluck", worlds=[FW_OFF, FW_PIPE, FW_LIVING],
-         fx=[FX_CONST, FX_FRACTAL, FX_CHOIR, FX_BOTAN, FX_GATE, FX_GLASS, FX_REVERSE, FX_SECHO, FX_GATED], rev=[REV_SILVER, REV_VESSEL],
-         play=10, players=["arp", "dual", "arp", "seq", "cube", "tonnetz"], slope=[SLOPE_TRIG, SLOPE_GATE]),
+BOOKS = [   # models, envelope families, filter worlds, FX, reverbs, players (how many of 16 play by themselves, which)
+    # v0.4.8 (the user, 14 Dec: "make the presets' sounds timeless, with an acoustic touch, within the current scope"):
+    # the models that can sound like wood, string, reed, pipe, bell and water first; the envelopes of plucking,
+    # striking, bowing and blowing; folds and drive left out (SERGE CODEX keeps a little); FX and rooms that could be
+    # real spaces, the wet modest; the velocity opening the filter as a player's touch does; fewer that play alone
+    dict(models=[0, 4, 7, 6, 24, S_SLOPE], env=["blown", "bowed", "pluck"], worlds=[FW_LIVING, FW_FORMANT, FW_LIVING],
+         fx=[FX_OFF, FX_ENSEMBLE, FX_VELLUM, FX_BOTAN], rev=[REV_VESSEL, REV_SILVER],
+         play=3, players=["arp", "seq", "cube"], slope=[SLOPE_TRIG]),
+    dict(models=[1, 11, 15, 9, S_MIRROR], env=["struck", "pad"], worlds=[FW_LIVING, FW_OFF, FW_COLLECTIVE],
+         fx=[FX_OFF, FX_CHOIR, FX_GLASS, FX_VELLUM], rev=[REV_CATHEDRAL, REV_SILVER],
+         play=4, players=["tonnetz", "dual", "arp", "cube"], slope=[SLOPE_TRIG]),
+    dict(models=[2, 15, 13, 22, S_TRIPLEX], env=["struck", "pluck"], worlds=[FW_OFF, FW_LIVING, FW_PIPE],
+         fx=[FX_OFF, FX_VELLUM, FX_CHOIR, FX_CONST], rev=[REV_CATHEDRAL, REV_SILVER],
+         play=4, players=["seq", "arp", "tonnetz", "cube"], slope=[SLOPE_TRIG]),
+    dict(models=[3, 17, 18, 19, S_TRIPLE], env=["blown", "bowed"], worlds=[FW_PIPE, FW_FORMANT, FW_LIVING],
+         fx=[FX_OFF, FX_ENSEMBLE, FX_TAPE, FX_VELLUM], rev=[REV_VESSEL, REV_CATHEDRAL],
+         play=3, players=["seq", "dual", "cube"], slope=[SLOPE_TRIG]),
+    dict(models=[0, 3, 7, 13, 17, 25, S_MIRROR, 18], env=["pad", "bowed"], worlds=[FW_LIVING, FW_FORMANT, FW_CASCADE],
+         fx=[FX_CHOIR, FX_ENSEMBLE, FX_VELLUM, FX_OFF], rev=[REV_CATHEDRAL, REV_VESSEL],
+         play=2, players=["tonnetz", "cube"], slope=[SLOPE_GATE]),
+    dict(models=[3, 2, 18, 5, 7, S_TRIPLE], env=["bass", "pluck"], worlds=[FW_LIVING, FW_CASCADE],
+         fx=[FX_OFF, FX_OFF, FX_TAPE], rev=[REV_VESSEL],
+         play=4, players=["seq", "arp", "dual", "seq"], slope=[SLOPE_TRIG]),
+    dict(models=[2, 15, 18, 13, 11, 22, S_TRIPLEX], env=["pluck", "struck"], worlds=[FW_OFF, FW_LIVING, FW_PIPE],
+         fx=[FX_OFF, FX_VELLUM, FX_CONST, FX_GLASS, FX_ENSEMBLE], rev=[REV_SILVER, REV_VESSEL],
+         play=7, players=["arp", "dual", "arp", "seq", "cube", "tonnetz"], slope=[SLOPE_TRIG]),
     # SERGE CODEX (v0.3.7, the user's wish 13 Dec: every new function): the six Serge models, the rectifiers, the
-    # five new FX, the VOYNICH MATRIX on every sound, SEQ + ARP phrases with their LOGIC, the new ARP modes
-    dict(models=[S_TRIPLEX, S_MIRROR, S_RUNG, S_TRIPLE, S_SLOPE, S_WAVEMULT], env="any", worlds=list(range(9)),
-         fx=[FX_SCLOUD, FX_SECHO, FX_VELLUM, FX_GATED, FX_SIX, FX_ORGANISM, FX_ALCH], rev=[0, 1, 2, 3],
-         play=8, players=["combo", "newarp", "combo", "seqform", "newarp", "combo"], slope=[0, 1, 2, 3]),
+    # five new FX, the VOYNICH MATRIX on every sound, SEQ + ARP phrases with their LOGIC, the new ARP modes; since
+    # v0.4.8 with acoustic envelopes, gentle folds and real rooms too
+    dict(models=[S_TRIPLEX, S_MIRROR, S_RUNG, S_TRIPLE, S_SLOPE, S_WAVEMULT], env=["pluck", "bowed", "struck", "blown"],
+         worlds=[FW_LIVING, FW_FORMANT, FW_PIPE, FW_OFF], fx=[FX_SCLOUD, FX_SECHO, FX_VELLUM, FX_GATED, FX_SIX, FX_OFF],
+         rev=[REV_VESSEL, REV_CATHEDRAL, REV_SILVER], play=6,
+         players=["combo", "newarp", "combo", "seqform", "newarp", "combo"], slope=[SLOPE_TRIG, SLOPE_GATE]),
 ]
-ENV = {"soft": ((10, 40), (40, 70), (80, 110), (70, 95)), "pad": ((60, 100), (50, 80), (100, 120), (95, 115)),
-       "bass": ((0, 8), (40, 60), (70, 100), (30, 50)), "pluck": ((0, 4), (60, 90), (10, 40), (60, 90)),
-       "ring": ((0, 20), (50, 80), (40, 90), (70, 100)), "any": ((0, 90), (30, 90), (20, 120), (40, 110))}
+# the envelopes of playing (ATTACK DECAY SUSTAIN RELEASE), as the hand does it on an acoustic instrument
+ENV = {"pluck": ((0, 3), (55, 85), (0, 15), (45, 75)), "struck": ((0, 2), (85, 112), (0, 12), (75, 105)),
+       "bowed": ((28, 55), (50, 80), (92, 112), (55, 80)), "blown": ((12, 30), (40, 70), (88, 108), (30, 55)),
+       "pad": ((50, 80), (50, 80), (95, 115), (80, 100)), "bass": ((0, 6), (45, 70), (60, 95), (25, 45))}
 
 
 def k(r, lo, hi):
@@ -115,25 +121,27 @@ def patch(book, i):
     r = random.Random(book * 1000 + i * 7 + 11)
     b = BOOKS[book]
     m = b["models"][i % len(b["models"])] if i < 2 * len(b["models"]) else r.choice(b["models"])
-    lvl = [around(r, v, 30) for v in LVL[m]]
+    lvl = [max(12, min(112, around(r, v, 22))) for v in LVL[m]]   # (the models' middle ground: no extremes)
     if m == 2:                                   # (ROSETTA struck at its very end is thin and quiet)
         lvl[0] = max(lvl[0], 28)
-    env = [k(r, lo, hi) for lo, hi in ENV[b["env"]]]
-    vca = [100, k(r, 54, 74), k(r, 70, 110), k(r, 0, 25) if b["env"] != "bass" else k(r, 15, 50)]
-    if b["env"] == "pad" or r.random() < 0.3:
-        lfo = [k(r, 15, 60), k(r, 10, 35), k(r, 20, 90), k(r, 0, 60)]
+    if m == 1:                                   # (ASTRA near harmony: the note, little entropy)
+        lvl[0] = k(r, 0, 25)
+    fam = b["env"][i % len(b["env"])]
+    env = [k(r, lo, hi) for lo, hi in ENV[fam]]
+    vca = [100, k(r, 54, 74), k(r, 70, 110), k(r, 0, 25) if fam != "bass" else k(r, 15, 50)]
+    if fam in ("bowed", "blown", "pad") and r.random() < 0.6:   # (a player's vibrato: slow, shallow)
+        lfo = [k(r, 35, 55), k(r, 4, 16), k(r, 20, 60), k(r, 0, 30)]
     else:
         lfo = [40, 0, 32, 0]
     # FOLD in the page's own order (EDIT): DRY DRIVE BIAS TYPE; DRY 0 is off. TYPE: twelve folds, the rectifiers last
     fold = [0, 30, 64, 0]
-    if book == 7 or r.random() < 0.18:
-        t = r.choice([F_HALF, F_FULL]) if (book == 7 and i in (7, 8)) or r.random() < 0.25 else r.randrange(10)
-        fold = [k(r, 60, 127), k(r, 15, 60), k(r, 44, 84), (t * 128 + 64) // NFOLD]
+    if book == 7:                                # (SERGE CODEX only, and gently: a wood's grain, not a distortion)
+        t = r.choice([F_HALF, F_FULL]) if i in (7, 8) else r.randrange(10)
+        fold = [k(r, 30, 70), k(r, 10, 35), k(r, 54, 74), (t * 128 + 64) // NFOLD]
     w = r.choice(b["worlds"])
     filt = [90, 30, 0, 40]
     if w == FW_LIVING:
-        filt = [k(r, 55, 105) if b["env"] != "bass" else k(r, 45, 80), k(r, 15, 70), 0 if r.random() < 0.75 else k(r, 40, 70),
-                k(r, 20, 70)]
+        filt = [k(r, 60, 100) if fam != "bass" else k(r, 45, 75), k(r, 10, 40), 0, k(r, 20, 60)]
     elif w == FW_PIPE:
         filt = [r.choice([64, 64, 32, 96, 52, 76]), k(r, 80, 112), k(r, 15, 60), k(r, 30, 70)]
     elif w == FW_CASCADE:
@@ -145,23 +153,22 @@ def patch(book, i):
     elif w in (FW_OILS, FW_OINTMENTS, FW_SMOKE):
         filt = [k(r, 50, 105), k(r, 20, 90), k(r, 10, 80), k(r, 30, 90)]
     org = [0, 0, 0, 40]
-    if book == 7 or (book in (3, 4) and r.random() < 0.35):
-        org = [k(r, 0, 70), k(r, 0, 80), k(r, 0, 80), k(r, 0, 127)]
-        if not any(org[:3]):
-            org[1] = 50
+    if book == 7 or (book == 3 and r.random() < 0.3):   # (a body's resonance: subtle)
+        org = [k(r, 0, 40), k(r, 10, 45), k(r, 0, 40), k(r, 0, 90)]
     fxa = r.choice(b["fx"])
     if book == 7 and i in (9, 10, 11, 12, 13):   # (one sound each for the five new FX)
         fxa = [FX_SCLOUD, FX_SECHO, FX_VELLUM, FX_GATED, FX_SIX][i - 9]
-    fx = [k(r, 30, 70) if fxa else 50, k(r, 25, 105), k(r, 25, 100), k(r, 20, 100)]   # (the page's order: MIX first)
+    fx = [k(r, 15, 40) if fxa else 50, k(r, 30, 80), k(r, 30, 75), k(r, 25, 75)]   # (the page's order: MIX first)
     # the reverb layer (DRY/WET SIZE DECAY DAMPING): pads and stars wetter, basses nearly dry
     rva = r.choice(b["rev"])
-    wet = {"pad": (40, 75), "bass": (0, 18), "pluck": (15, 45), "ring": (20, 55)}.get(b["env"], (15, 55))
-    rev = [k(r, *wet), k(r, 40, 110), k(r, 40, 105), k(r, 30, 90)]
+    wet = {"pad": (30, 55), "bass": (0, 12), "pluck": (15, 35), "struck": (20, 40), "bowed": (20, 40),
+           "blown": (15, 35)}[fam]
+    rev = [k(r, *wet), k(r, 45, 95), k(r, 40, 85), k(r, 50, 90)]   # (real rooms: damped, not endless)
     # the SLOPE (RISE FALL DEPTH DEST): on most sounds, to the filter where there is one, else into the FX
     sla = r.choice(b["slope"])
     slope = [20, 60, 64, 0]
-    if r.random() < 0.7:
-        dests = ([SL_FILT_A, SL_FILT_A, SL_FILT_B] if w != FW_OFF else []) + ([SL_FX_A, SL_FX_B, SL_FX_C, SL_FX_MIX] if fxa else [])
+    if r.random() < 0.7 and w != FW_OFF:   # (an acoustic note is brightest at its start: the SLOPE on the filter)
+        dests = [SL_FILT_A]
         dests += [SL_FOLD] if fold[0] else []
         dests += [SL_ORGAN] if any(org[:3]) else []
         if dests:
@@ -176,15 +183,15 @@ def patch(book, i):
     seqa, seq, arpa, arp = 0, [0, 60, 40, 20], 0, [0, 60, 0, 80]
     if i in PLAYS[book]:
         kind = b["players"][PLAYS[book].index(i) % len(b["players"])]
-        rate = r.choice([22, 44, 44, 66, 66, 88]) if b["env"] != "pad" else r.choice([0, 22, 44])
+        rate = r.choice([22, 44, 44, 66]) if fam != "pad" else r.choice([0, 22])   # (unhurried)
         if kind == "seq":
             seq = [r.choice([8 + 7 * 119 // 15 + 1, 127, 8 + 11 * 119 // 15 + 1]), rate, k(r, 20, 90), k(r, 0, 60)]
         elif kind in ("cube", "tonnetz"):
             seqa = SEQ_CUBE if kind == "cube" else SEQ_TONNETZ
-            voice = r.choice([0, 40, 70, 110] if b["env"] != "pad" else [0, 0, 40])
+            voice = r.choice([0, 40, 70, 110] if fam != "pad" else [0, 0, 40])
             steps = r.choice([8 + 3 * 119 // 15 + 1, 8 + 5 * 119 // 15 + 1, 8 + 7 * 119 // 15 + 1, 127])
             fourth = k(r, 0, 70) if kind == "cube" else r.randint(0, 7) * 16 + 8
-            seq = [steps, rate if b["env"] != "pad" else r.choice([0, 22]), voice, fourth]
+            seq = [steps, rate if fam != "pad" else r.choice([0, 22]), voice, fourth]
         elif kind == "seqform":                  # the SEQ's FORM (mirrored, euclidean, rotating) and EVOLVE
             seq = [r.choice([8 + 7 * 119 // 15 + 1, 127]), rate, k(r, 30, 100), r.choice([1, 2, 3]) * 32 + r.randint(2, 20)]
         elif kind == "newarp":                   # the four new ARP modes (MODE 1..15: IN/OUT, OCTAVE FAN, DRIFT, CIRCULUS)
@@ -202,7 +209,9 @@ def patch(book, i):
     # the others now and then. Only what the page can set: a source 0..10, a destination 0..12, a depth 0..127.
     lanes = [[0, 0, 64], [1, 3, 64], [2, 6, 64], [3, 11, 64]]
     logic = [0, 0, 0, 1, 2, 3]
-    n_lanes = r.choice([2, 3, 4]) if book == 7 else (r.choice([1, 1, 2]) if r.random() < 0.4 else 0)
+    n_lanes = r.choice([2, 3]) if book == 7 else 0
+    if book != 7 and w != FW_OFF and r.random() < 0.6:   # (the touch: a harder key, a brighter sound)
+        lanes[0] = [M_VEL, D_FILTA, r.randint(84, 100)]
     playing = seq[0] >= 8 or arp[0] != 0
     choices = [(M_LFOA, D_FILTA), (M_LFOB, D_TIMBRE), (M_LFOC, D_MOTION), (M_VEL, D_FXMIX), (M_PITCH, D_FILTB),
                (M_SH, D_SPACE), (M_BEAT, D_FXA)]
@@ -220,7 +229,7 @@ def patch(book, i):
         choices += [(M_LOGIC, D_OUT), (M_LOGIC, D_FILTA)]
     picked = r.sample(choices, min(n_lanes, len(choices)))
     for j, (src, dst) in enumerate(picked):
-        d = r.choice([r.randint(84, 120), r.randint(84, 112), r.randint(8, 44)])
+        d = r.choice([r.randint(80, 100), r.randint(80, 96), r.randint(30, 48)])   # (moderate depths)
         if dst == D_OUT:
             d = r.randint(90, 112)               # (LOGIC opens the level: a gate, never silence)
         lanes[j] = [src, dst, d]

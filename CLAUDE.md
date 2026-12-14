@@ -158,6 +158,11 @@ lines) gets them back. Before anything goes onto an FM-1:
   idea: per model and knob, max |2nd diff| stepping vs still. folio_ui.c LAY_SEQ at full scale. Presets re-levelled;
   MODEL_TRIM re-measured (SURVEY=1); BOTANICAL ECHO's FX_GAIN 470; ROSETTA's position rests on each k/24 for 3/4 of a
   step (the tests' nodes exact); the ROSETTA tests read the target (rm_ok = 0).
+- v0.4.9 (the user, 14 Dec: "the presets timeless, with an acoustic touch, within the current scope"):
+  tools/gen_patches.py BOOKS per book acoustic models and envelope families (ENV pluck struck bowed blown pad bass, by
+  i), knobs around LVL +-22 within 12..112, folds only in SERGE CODEX (gentle), LIVING without its second filter, real
+  rooms (wet by family), FX mix 15..40, SLOPE TRIG on filter A, a velocity -> FILTER A lane on most, 33 players at
+  slower rates. Names and books kept; re-levelled.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod
