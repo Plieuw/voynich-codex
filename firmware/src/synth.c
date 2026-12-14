@@ -1272,6 +1272,7 @@ static void synth_all_off(void)
 }
 
 static void fx_reset(void);                      /* (fx.c, below) */
+static void ear_reset(void);                      /* (below: the EAR) */
 static void rev_reset(void);                     /* (the second FX layer, fx.c) */
 static void tables_init(void);
 static void synth_kill(void)                     /* silence at once: shared by boot and tests */
@@ -1310,6 +1311,7 @@ static void synth_kill(void)                     /* silence at once: shared by b
     rev_reset();
     slope_v = 0; slope_up = 0; slope_trig = slope_seen = 0; slope_note = 60;   /* (the SLOPE: from rest) */
     slope_grid = 0; slope_gj = 0; lfo_base = 0;   /* (v0.5.2: the synced phases from rest) */
+    ear_reset();                                 /* (v0.5.3: the EAR from rest) */
     beat_count = 0;
     synth_beat = 0;                              /* (v0.5.2: the beat from its start too: the LFOs read it) */
     synth_clock = 0;
@@ -1322,6 +1324,120 @@ static void synth_init(void)                     /* called after settings_boot, 
 
 #include "fx.c"                                  /* (the FX atlas: one hybrid on the voices' sum) */
 #include "patches.c"                             /* (PRESETS: the 128 composed sounds) */
+
+/* THE SUM IN FIVE STEPS (v0.5.3, the user, 14 Dec: "look at the DSP blocks and their order; choose a new clear
+ * structure"): per voice BRON (model, soft, fold) and VORM (filter + ORGANISM, VCA, pan); on the sum (core 0) MATERIE
+ * (COLLECTIVE, then the DRIVE: before the space, so a room's tail is not distorted with it), RUIMTE (FX, reverb), OOR
+ * (BINAURAL: each ear its own pitch, after the space, which mixes the ears) and UIT (level, expression, the matrix's
+ * LEVEL, the soft knee).
+ *
+ * MATERIE's DRIVE: the curve as before (v - 4/27 v^3 up to 1.5), at the level it had at the master (VCA LEVEL x MASTER),
+ * and back to the sum's scale after it, so the FX see what they saw */
+static void matter_drive(int32_t *l, int32_t *r, uint32_t n)
+{
+    int32_t lv = (int32_t)(sys.vca[0] & 127u), drive = sys.vca[3] & 127u, md, k8 = 256 + drive * 6;
+    uint32_t i, inv, c;
+    if (!drive)
+        return;
+    md = sys.master_q12 * (lv <= 100 ? lv : 100 + (lv - 100) * 300 / 27) / 100;
+    if (md <= 0)
+        return;
+    inv = (1u << 28) / (uint32_t)md;             /* (block rate: one division) */
+    for (i = 0; i < n; i++)
+        for (c = 0; c < 2u; c++) {
+            int32_t *x = c ? &r[i] : &l[i], v = ((*x >> 1) * md) >> 12, sq, t3;
+            v = clamp((v * k8) >> 8, -49151, 49151);
+            sq = (v >> 1) * (v >> 1) >> 13;
+            t3 = (sq >> 1) * (v >> 1) >> 13;
+            v -= pr_div27(t3 * 4);
+            *x = (int32_t)((int64_t)v * inv >> 15);
+        }
+}
+
+/* OOR: BINAURAL (v0.5.3). Each channel through a Hilbert pair (two chains of four all-passes in z^-2, Olli
+ * Niemitalo's coefficients: 90 degrees apart within a degree from ~20 Hz to ~22 kHz; the second chain a sample late);
+ * then a frequency shift, the left down and the right up by half the BEAT, so the pitch stays where it was and the
+ * ears differ by the BEAT. BEAT is the tempo x 1/8 .. 16 (at most 40 Hz: an octave down instead), its phase taken from
+ * the beat (sync_pll), so the pulse sits on the tempo. FOCUS: only the part below ~250 Hz .. 4 kHz is shifted (a
+ * binaural beat is heard on low carriers); the part above goes through the same chain unshifted (a one-pole split:
+ * ~-20 dB of the low part stays unshifted); 127 ALL: everything shifted. Off: no work; on or
+ * off fades over ~45 ms. Core 0, after the reverb */
+static const int32_t EAR_C[2][4] = {             /* (a^2, Q30) */
+    {514752760, 940832443, 1048613677, 1071056671},
+    {173686865, 787083823, 1015061512, 1063647745}};
+typedef struct { int32_t x1[2][4], x2[2][4], y1[2][4], y2[2][4], bd, li, lq; } ear_ch_t;
+static ear_ch_t ear_ch[2];
+static uint32_t ear_ph;
+static int32_t ear_fade;                         /* Q15: 0 dry .. 32767 shifted */
+static int32_t ear_chain(ear_ch_t *e, uint32_t k, int32_t x)
+{
+    uint32_t s;
+    for (s = 0; s < 4u; s++) {
+        int32_t y = (int32_t)(((int64_t)EAR_C[k][s] * (x + e->y2[k][s]) + (1 << 29)) >> 30) - e->x2[k][s];
+        e->x2[k][s] = e->x1[k][s];
+        e->x1[k][s] = x;
+        e->y2[k][s] = e->y1[k][s];
+        e->y1[k][s] = y;
+        x = y;
+    }
+    return x;
+}
+static void ear_reset(void)
+{
+    uint32_t i;
+    uint8_t *b = (uint8_t *)ear_ch;
+    for (i = 0; i < sizeof ear_ch; i++)
+        b[i] = 0;
+    ear_ph = 0;
+    ear_fade = 0;
+}
+static void ear_block(int32_t *l, int32_t *r, uint32_t n)
+{
+    uint32_t bt = sys.bin[0] & 127u, i, c, step = bt ? 1u + bt * 8u / 128u : 0u, inc = 0, lp;
+    int32_t j = 0, want = step ? 32767 : 0;
+    if (!step && !ear_fade)
+        return;                                  /* (off: nothing to do) */
+    if (step) {                                  /* BEAT = 2^(step - 4) beats a second-ish: a half of it per ear */
+        uint32_t lim = 3894000u;                 /* (40 Hz) */
+        j = 4 - (int32_t)step;                   /* (the half beat: a cycle of 2^(5 - step) beats) */
+        j++;
+        for (;;) {
+            inc = j >= 0 ? blk.beat_inc >> (uint32_t)j : blk.beat_inc << (uint32_t)-j;
+            if (inc * 2u <= lim || j >= 6)
+                break;
+            j++;                                 /* (over 40 Hz: an octave down) */
+        }
+    }
+    lp = (sys.bin[1] & 127u) >= 127u ? 0u : 2300u + (uint32_t)(sys.bin[1] & 127u) * 200u;   /* (FOCUS: the one-pole's
+                                                  * coefficient, Q16: ~250 Hz .. ~4 kHz; 127 ALL) */
+    for (i = 0; i < n; i++) {
+        int32_t cs, sn;
+        ear_ph += inc;
+        cs = sine_at(ear_ph + 0x40000000u);
+        sn = sine_at(ear_ph);
+        ear_fade += want > ear_fade ? (ear_fade + 16 > want ? want - ear_fade : 16) : want < ear_fade ? -(ear_fade - 16 < want ? ear_fade - want : 16) : 0;
+        for (c = 0; c < 2u; c++) {
+            ear_ch_t *e = &ear_ch[c];
+            int32_t *x = c ? &r[i] : &l[i], a, q, sh;
+            a = e->bd;                           /* (the first chain a sample late: in quadrature with the second;
+                                                  * measured: the wrong side -42 dB at 300 Hz) */
+            e->bd = ear_chain(e, 0, *x);
+            q = ear_chain(e, 1, *x);
+            if (lp) {
+                e->li += (int32_t)(((int64_t)(a - e->li) * lp) >> 16);
+                e->lq += (int32_t)(((int64_t)(q - e->lq) * lp) >> 16);
+            } else {
+                e->li = a;                       /* (FOCUS 127: ALL, the whole sound shifted) */
+                e->lq = q;
+            }
+            sh = (int32_t)(((int64_t)e->li * cs + (c ? (int64_t)e->lq : -(int64_t)e->lq) * sn) >> 15);   /* (left down, right up) */
+            sh += a - e->li;                     /* (the part above FOCUS: through the chain, not shifted) */
+            *x += (int32_t)((int64_t)(sh - *x) * ear_fade >> 15);
+        }
+    }
+    if (step)
+        ear_ph = sync_pll(ear_ph - inc * n, inc * n, beat_shr(j));   /* (pulled to the beat once a block) */
+}
 
 static void synth_render(int32_t *out, uint32_t n)
 {
@@ -1396,28 +1512,24 @@ static void synth_render(int32_t *out, uint32_t n)
         xbus[i] = clamp((l[i] + r[i]) >> 2, -32767, 32767);
     xmod_advance();                              /* publish this block only after both cores have finished */
     filter_collective(l, r, n);                  /* (COLLECTIVE RESONANCE: the shared field, core 0) */
-    fx_block(l, r, n);                           /* first layer: the FX atlas */
+    matter_drive(l, r, n);                       /* MATERIE: the DRIVE, before the space (v0.5.3) */
+    fx_block(l, r, n);                           /* RUIMTE: first layer, the FX atlas */
     rev_block(l, r, n);                           /* second layer: reverb over the complete FX return */
+    ear_block(l, r, n);                          /* OOR: BINAURAL, each ear its own pitch (v0.5.3) */
     {
         int32_t lv = (int32_t)(sys.vca[0] & 127u), m;   /* VCA LEVEL: 100 is as it was; above it up to 4 x (v0.1.8) */
         m = sys.master_q12 * (lv <= 100 ? lv : 100 + (lv - 100) * 300 / 27) / 100;
         m = pr_div127((int32_t)(m * (int32_t)(sys.midi_expr & 127u)));   /* MIDI CC 11: expression, no note or gate side effects */
         m = pr_div127((int32_t)(m * clamp(127 + blk.mod[12], 0, 190)));  /* (the matrix's LEVEL destination) */
-        int32_t drive = sys.vca[3] & 127u, k8 = 256 + drive * 6;   /* VCA DRIVE: up to ~4 x into a soft curve */
-        for (i = 0; i < n; i++) {                /* (8 voices: +6 dB over one, centred; then MASTER) */
+        for (i = 0; i < n; i++) {                /* UIT (8 voices: +6 dB over one, centred; then MASTER) */
             int32_t x[2], c;
             x[0] = ((l[i] >> 1) * m) >> 12;
             x[1] = ((r[i] >> 1) * m) >> 12;
             for (c = 0; c < 2; c++) {
                 int32_t v = x[c];
-                if (drive) {                     /* v - 4/27 v^3, v up to 1.5: 1.5 lands on 1, smoothly */
-                    int32_t sq, t3;
-                    v = clamp((v * k8) >> 8, -49151, 49151);
-                    sq = (v >> 1) * (v >> 1) >> 13;
-                    t3 = (sq >> 1) * (v >> 1) >> 13;
-                    v -= pr_div27(t3 * 4);
-                } else if (v > 24576 || v < -24576) {   /* (v0.3.9: a soft knee over 3/4, not the hard edge:
-                                                         * y = k + t - t^2 / 32768, flat at full scale) */
+                if (v > 24576 || v < -24576) {   /* (v0.3.9: a soft knee over 3/4, not the hard edge:
+                                                  * y = k + t - t^2 / 32768, flat at full scale; v0.5.3: the DRIVE
+                                                  * moved to MATERIE, before the space) */
                     int32_t t = (v < 0 ? -v : v) - 24576;
                     t = t > 16384 ? 16384 : t;
                     t = 24576 + t - (t * t >> 15);

@@ -2227,6 +2227,35 @@ static void sync_tests(void)
     reset();
 }
 
+/* v0.5.3 the EAR: BINAURAL shifts the left down and the right up by half the BEAT; off it changes nothing */
+static uint32_t ear_cross(int32_t *buf2, uint32_t n) { uint32_t i, z = 0; for (i = 1; i < n; i++) z += buf2[i - 1] < 0 && buf2[i] >= 0; return z; }
+static void ear_tests(void)
+{
+    static int32_t L[CTL], R[CTL], hl[44118], hr[44118];
+    uint8_t keep[4] = {sys.bin[0], sys.bin[1], sys.bin[2], sys.bin[3]}, kb = sys.bpm;
+    uint32_t b, i, t = 0, zl, zr, same = 1;
+    reset();
+    sys.bpm = 120; sys.bin[0] = 0; sys.bin[1] = 127;
+    for (i = 0; i < CTL; i++) L[i] = R[i] = 1000 + (int32_t)i;
+    ear_block(L, R, CTL);
+    for (i = 0; i < CTL; i++) same &= L[i] == 1000 + (int32_t)i && R[i] == L[i];
+    check("BINAURAL off: the sound untouched", same);
+    sys.bin[0] = 127;                            /* (16 x 2 beats a second = 32 Hz apart) */
+    synth_settle();
+    for (b = 0; b < 3000u; b++) {
+        for (i = 0; i < CTL; i++, t++) L[i] = R[i] = sine_at((uint32_t)((uint64_t)t * 300u * 97352u)) / 3;   /* (~300 Hz) */
+        ear_block(L, R, CTL);
+        synth_beat += CTL * blk.beat_inc;      /* (the beat moves on, as synth_render does) */
+        if (b >= 3000u - 44118u / CTL)
+            for (i = 0; i < CTL; i++) { uint32_t k = (b - (3000u - 44118u / CTL)) * CTL + i; if (k < 44118u) { hl[k] = L[i]; hr[k] = R[i]; } }
+    }
+    zl = ear_cross(hl, 44118u - 64u); zr = ear_cross(hr, 44118u - 64u);
+    printf("  (BINAURAL: left %u Hz, right %u Hz)\n", zl, zr);
+    check("BINAURAL: the ears 32 Hz apart, around the note", zr > zl && zr - zl >= 30u && zr - zl <= 34u && zl + zr >= 596u && zl + zr <= 604u);
+    sys.bin[0] = keep[0]; sys.bin[1] = keep[1]; sys.bin[2] = keep[2]; sys.bin[3] = keep[3]; sys.bpm = kb;
+    reset();
+}
+
 /* v0.3.0: the presets carry the players: a good part of them play by themselves once a key is held, of every engine,
  * and a sound without a player turns the one before off */
 static void preset_player_tests(void)
@@ -2983,6 +3012,7 @@ int main(int argc, char **argv)
     preset_player_tests();
     loop_tests();
     sync_tests();
+    ear_tests();
     c1_jobs = 0;
     c1_mode = 1;
     reset();

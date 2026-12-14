@@ -36,6 +36,7 @@ static volatile struct {
     uint8_t arp_algo;            /* keys.c: the ARP's engine: CIRCLE, DUAL (negative harmony) (v0.2.9) */
     uint8_t slope[4];            /* synth.c: the SLOPE (a second envelope, Serge-like): RISE FALL DEPTH DEST (v0.3.0) */
     uint8_t slope_algo;          /* synth.c: GATE TRIGGER CYCLE FOLLOW (ALGORITHM on its page) */
+    uint8_t bin[4];              /* synth.c: BINAURAL (the EAR, v0.5.3): BEAT (0 off; the tempo x 1/8 .. 16), FOCUS, -, - */
     uint8_t fx_algo;             /* fx.c: the hybrid playing (FX_*; 0: off; the FX page: PRESETS) */
     uint8_t fx[4];               /* FX controls: MIX, then the three effect-specific parameters */
     uint8_t rev_algo;            /* fx.c: the second, serial reverb layer (REV_*; always one of four spaces) */

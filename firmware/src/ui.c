@@ -76,8 +76,10 @@ typedef struct {
     uint8_t matrix[12];                          /* four persistent modulation lanes */
     uint8_t matrix_logic[6];                     /* HOME logic profile, inversion flags and four input selections */
     uint8_t hand_mark, hand_on, hand_cc[2], hand_inv;   /* the HAND controller (v0.3.7; mark: saved) */
+    uint8_t bin_mark, bin[4];                    /* BINAURAL, the EAR (v0.5.3; mark: saved) */
 } settings_t;
 #define HAND_MARK 0x48u
+#define BIN_MARK 0x42u
 #define MIDI_MARK 0x5Au
 #define FOLD_LAYOUT_MARKER 0xA5u /* saved FOLD controls reordered */
 #define FX_LAYOUT_MARKER 0xA6u   /* saved FX controls: MIX first */
@@ -95,10 +97,11 @@ static void character_load(uint32_t ch)          /* its levels (the knobs then c
 
 /* the module pages (VOYNICH CODEX): the folio (OSC), ADSR, VCA, SEQ, ARP, LFO. SELECT turns through them; ENV,
  * SEQ, ARP, LFO open theirs (again: back to the folio). The four knobs act on the page open */
-enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, MOD_FILTER, MOD_ORGAN, MOD_REVERB, MOD_SLOPE, NMOD };
+enum { MOD_OSC, MOD_ADSR, MOD_VCA, MOD_SEQ, MOD_ARP, MOD_LFO, MOD_FX, MOD_FOLD, MOD_FILTER, MOD_ORGAN, MOD_REVERB, MOD_SLOPE, MOD_EAR, NMOD };
+/* (BINAURAL, the EAR: v0.5.3, FX a third time) */
 /* (SLOPE: v0.3.0, ENV again) */
 /* (FOLD: v0.1.4, EDIT; FILTER and ORGANISM: v0.1.5, SCL) */
-static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD", "FILTER", "ORGANISM", "REVERB", "SLOPE"};
+static const char *const MOD_NAME[NMOD] = {"FOLIO", "ADSR", "VCA", "SEQ", "ARP", "LFO", "FX", "FOLD", "FILTER", "ORGANISM", "REVERB", "SLOPE", "BINAURAL"};
 static uint8_t ui_mod;
 static uint8_t ui_matrix, matrix_lane, matrix_view, matrix_input;
 static const char *const MATRIX_SRC_NAME[11] = {"LFO A", "LFO B", "LFO C", "LFO D", "VELOCITY", "PITCH", "BEAT", "S&H", "SEQ", "ARP", "LOGIC"};
@@ -111,7 +114,7 @@ static const char *const MOD_KNOB[NMOD][4] = {   /* (the module pages' knobs; FO
     {"", "", "", ""}, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"LEVEL", "CURVE", "VELOCITY", "DRIVE"},
     {"STEPS", "RATE", "ACCENT", "FORM / EVOLVE"}, {"MODE", "RATE", "RANGE", "GATE"}, {"RATE", "DEPTH", "SPREAD", "SHAPE"},
     {"", "", "", ""}, {"DRY", "DRIVE", "BIAS", "TYPE"}, {"", "", "", ""}, {"FEEDBACK", "VCM", "CROSS", "HARMONIC"},
-    {"", "", "", ""}, {"RISE", "FALL", "DEPTH", "DEST"}};   /* (REVERB: REV_KNOB, fx.c) */
+    {"", "", "", ""}, {"RISE", "FALL", "DEPTH", "DEST"}, {"BEAT", "FOCUS", "", ""}};   /* (REVERB: REV_KNOB, fx.c) */
 static const char *knob_name(uint32_t m, uint32_t j)   /* the name of KNOB j + 1 on page m */
 {
     j &= 3u;
@@ -124,7 +127,7 @@ static volatile uint8_t *mod_knobs(uint32_t m)
 {
     return m == MOD_ADSR ? sys.adsr : m == MOD_VCA ? sys.vca : m == MOD_SEQ ? sys.seq : m == MOD_ARP ? sys.arp :
            m == MOD_LFO ? sys.lfo : m == MOD_FX ? sys.fx : m == MOD_FOLD ? sys.fold : m == MOD_FILTER ? sys.filt :
-           m == MOD_ORGAN ? sys.org : m == MOD_REVERB ? sys.rev : m == MOD_SLOPE ? sys.slope : sys.lvl;
+           m == MOD_ORGAN ? sys.org : m == MOD_REVERB ? sys.rev : m == MOD_SLOPE ? sys.slope : m == MOD_EAR ? sys.bin : sys.lvl;
 }
 
 static void settings_boot(void)          /* power-on, before the audio */
@@ -202,6 +205,10 @@ static void settings_boot(void)          /* power-on, before the audio */
             sys.hand_cc[1] = (uint8_t)(s.hand_cc[1] % 121u);
             sys.hand_inv = (uint8_t)(s.hand_inv & 3u);
         }
+        if (n >= (int)__builtin_offsetof(settings_t, bin) + 4 && s.bin_mark == BIN_MARK) {   /* (v0.5.3) */
+            for (j = 0; j < 4u; j++)
+                sys.bin[j] = (uint8_t)(s.bin[j] & 127u);
+        }
         if (n >= (int)__builtin_offsetof(settings_t, org) + 4) {   /* (the filter: since v0.1.5) */
             sys.filt_world = (uint8_t)(s.filt_world % NFW);
             for (j = 0; j < 4u; j++) {
@@ -266,6 +273,9 @@ static int settings_save(void)           /* 0 = saved */
         s.hand_cc[0] = sys.hand_cc[0];
         s.hand_cc[1] = sys.hand_cc[1];
         s.hand_inv = sys.hand_inv;
+        s.bin_mark = BIN_MARK;
+        for (j = 0; j < 4u; j++)
+            s.bin[j] = sys.bin[j];
     }
     return st_save(OBJ_SETTINGS, &s, sizeof s);
 }
@@ -461,6 +471,7 @@ static const uint8_t HAND_PAGE[NMOD][2][3] = {
     {{0, 0, 110}, {2, 0, 127}},      /* ORGANISM: FEEDBACK, CROSS */
     {{1, 0, 127}, {2, 0, 127}},      /* REVERB: its second and third (MIX stays) */
     {{0, 0, 127}, {1, 0, 127}},      /* SLOPE: RISE, FALL */
+    {{1, 0, 126}, {1, 0, 126}},      /* BINAURAL: FOCUS (BEAT stays where it is) */
 };
 static uint8_t hand_page;                        /* the module page the hand plays (the last one on the screen) */
 static uint32_t hand_air_n;
@@ -1539,7 +1550,7 @@ static void ui_input(void)
         for (j = 0; j < 6u; j++)
             if (pressed & btn_bit(BTN[j][0])) {
                 if (BTN[j][1] == MOD_FX)
-                    ui_mod = ui_mod == MOD_FX ? MOD_REVERB : ui_mod == MOD_REVERB ? MOD_OSC : MOD_FX;
+                    ui_mod = ui_mod == MOD_FX ? MOD_REVERB : ui_mod == MOD_REVERB ? MOD_EAR : ui_mod == MOD_EAR ? MOD_OSC : MOD_FX;
                 else if (BTN[j][1] == MOD_ADSR)  /* ENV: ADSR, again the SLOPE, again back to the folio */
                     ui_mod = ui_mod == MOD_ADSR ? MOD_SLOPE : ui_mod == MOD_SLOPE ? MOD_OSC : MOD_ADSR;
                 else
@@ -1569,6 +1580,14 @@ static void ui_input(void)
             ui_event_ms = 0; /* the knob speaks only through its morphing golden Voynich glyphs */
             if (ui_mod == MOD_SLOPE && j == 3u)  /* (DEST: where it goes, in words) */
                 ui_say(SLOPE_DEST_NAME[(kn[3] & 127u) * NSL / 128u]);
+            if (ui_mod == MOD_EAR && j == 0u) {  /* (BEAT: in words, how fast the ears beat against the tempo) */
+                static const char *const BEAT_NAME[9] = {"BEAT OFF", "AN EIGHTH OF THE TEMPO", "A QUARTER OF THE TEMPO",
+                    "HALF THE TEMPO", "THE TEMPO", "TWICE THE TEMPO", "FOUR TIMES THE TEMPO", "EIGHT TIMES THE TEMPO",
+                    "SIXTEEN TIMES THE TEMPO"};
+                ui_say(BEAT_NAME[kn[0] ? 1u + (kn[0] & 127u) * 8u / 128u : 0u]);
+            }
+            if (ui_mod == MOD_EAR && j == 1u && kn[1] >= 127u)
+                ui_say("FOCUS: THE WHOLE SOUND");
         }
     if ((d = ui_enc(EN_ALGO)) != 0) {         /* ALGORITHM: the model; on the FX page the hybrid, on the FILTER
                                                   * page the world; HOME + ALGORITHM: the tempo (v0.1.8) */
