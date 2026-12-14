@@ -155,14 +155,14 @@ static const character_t CHARACTERS[] = {
 #define MODEL_TRIM_OF(ch) ((int32_t)MODEL_TRIM[ch])
 #endif
 static const uint16_t MODEL_TRIM[] = {
-     274,  210,  540,  501,   /* HERBARIUM, ASTRA, ROSETTA, BALNEA */
-     196,  143,  251,  202,   /* PHYLLOTAXIS FOLD, ROOT DISTORTION, BLOOM MULTIPLIER, CHEBYSHEV BLOOM */
-     249,  224,  139,  192,   /* ROOT CHAOS, ASTRA DUAL PHASE, ORBITAL FM, ZODIAC RINGMOD */
-     194,  115,  153,  202,   /* VECTOR PHASE TERRAIN, ROSETTA HARMONIC FOLD, ROSETTA CROSS-MOD, MODAL ARCHITECTURE */
-     219,  115,  83,  217,   /* FRACTAL PHASE, HYDROPHONE, TUBE NETWORK, MERIDIAN PULSE */
-     178,  184,  164,  194,   /* VOYNICH COMPLEX, ANIMISTIC, TRIPTYCH, FOLD CASCADE */
-     174,  154,  297,  141,   /* MEDICINE, RELIGION, SERGE TRIPLEX, SERGE MIRROR */
-     175,  274,  119,  158,   /* SERGE RUNG, SERGE TRIPLE, SERGE SLOPE, SERGE WAVE MULT */
+     274,  210,  540,  501,  /* HERBARIUM, ASTRA, ROSETTA, BALNEA */
+     208,  145,  275,  182,  /* PHYLLOTAXIS FOLD, ROOT DISTORTION, BLOOM MULTIPLIER, CHEBYSHEV BLOOM */
+     216,  224,  122,  168,  /* ROOT CHAOS, ASTRA DUAL PHASE, ORBITAL FM, ZODIAC RINGMOD */
+     223,  104,  133,  158,  /* VECTOR PHASE TERRAIN, ROSETTA HARMONIC FOLD, ROSETTA CROSS-MOD, MODAL ARCHITECTURE */
+     251,  96,  84,  157,  /* FRACTAL PHASE, HYDROPHONE, TUBE NETWORK, MERIDIAN PULSE */
+     200,  206,  170,  264,  /* VOYNICH COMPLEX, ANIMISTIC, TRIPTYCH, FOLD CASCADE */
+     170,  190,  267,  156,  /* MEDICINE, RELIGION, SERGE TRIPLEX, SERGE MIRROR */
+     184,  286,  145,  267,  /* SERGE RUNG, SERGE TRIPLE, SERGE SLOPE, SERGE WAVE MULT */
 };
 #define CHAR_BOOT 0u                             /* what plays when nothing is saved: the first folio, HERBARIUM */
 #define NCHAR (sizeof CHARACTERS / sizeof CHARACTERS[0])
@@ -250,6 +250,10 @@ typedef struct {
     int32_t bloom;                               /* BLOOM / CHEBYSHEV: the bloom, opened at each note, Q15 */
     uint16_t tw[3];                              /* TUBE NETWORK: the three tubes' write places */
     int32_t qprev[10];                           /* (v0.4.2) the new models' q[0..9] of the block before (Q_RAMP) */
+    int32_t rmamp[STR_MODES];                    /* (v0.4.8) ROSETTA: the modes' amplitudes of the block before, glided
+                                                  * from there sample by sample (POSITION, MIRROR, DECAY stepped them) */
+    int32_t soft;                                /* (v0.4.8) the SOFT low-pass's state */
+    uint8_t rm_ok, qn_prev;                      /* (rmamp valid; the stage count of the block before, Q_FRAC) */
     uint8_t qprev_ok;                            /* (0 at a note's start, a model change: no glide then) */
     int32_t fold_x0, fold_fb, fold_dc;           /* the FOLD module: ADAA's last in, the last out, the rectifiers' DC */
     int32_t fl[16];                              /* filter.c: the filters' state ([12]: the last out, [13]: the FM) */
@@ -419,6 +423,7 @@ typedef struct {
     int32_t ramp[HERB_RAYS];                     /* HERBARIUM: each ray's level, Q15 after the loudness norm */
     uint32_t nm;                                 /* ROSETTA: the modes below half the sample rate */
     int32_t mamp[STR_MODES];                     /* ROSETTA: each mode's amplitude now, Q15, summing to <= 32767 */
+    int32_t dmamp[STR_MODES];                    /* (v0.4.8) ROSETTA: their step a sample */
     uint32_t incb, w16, up_g, dn_g;              /* BALNEA: B's increment; the peak (Q16), the slopes */
     int32_t kq, invs, xm, amp;                   /* BALNEA: the curve (1 - k, Q15; 0: straight), its gain, the
                                                   * cross-modulation, the level (Q15) */
@@ -507,7 +512,11 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         break;
     }
     case OSC_ROSETTA: {
-        uint32_t k = rosetta_pos(tim), n, st, tms;
+        uint32_t kq = 256u + (uint32_t)pr_div127((int32_t)((uint32_t)clamp(tim, 0, 127) * 22u * 256u)), n, st, tms;
+        /* (v0.4.8: the strike point in Q8. POSITION moved it from node to node in jumps, a click each; now it rests on
+         * each k/24 for three quarters of the way (the nodes exact, as rosetta_pos) and slides to the next in the
+         * last quarter, the modes' amplitudes glided per sample) */
+        kq = (kq & 255u) < 192u ? kq & ~255u : (kq & ~255u) + ((kq & 255u) - 192u) * 4u;
         int32_t m = clamp((mot - 64) * 32767 / 63, -32767, 32767), exc[STR_MODES], sum = 0;
         cinc = *cincp = v->inc;                  /* (no vibrato: MOTION is the mirror here) */
         if (*steps) {                            /* PLUCK: struck again on each step of the tempo's grid */
@@ -527,7 +536,7 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         tms = (uint32_t)clamp(4000 - ((int32_t)v->note - 60) * 40, 600, 8000);
         tms = tms * (uint32_t)(32 + v->dim[D_SPACE]) / 96u;   /* DECAY: 1/3 .. 1.7 x (64: as it was) */
         for (n = 0; n < STR_MODES; n++) {
-            int32_t sn = sine_at((uint32_t)((n + 1u) * k) * (0xFFFFFFFFu / 48u));   /* sin((n+1) pi k / 24) */
+            int32_t sn = sine_at((n + 1u) * kq * 349525u);   /* sin((n+1) pi k / 24), k in Q8 (2^32 / 48 / 256) */
             int32_t g = 32768 + (n & 1u ? -m : m);   /* the mirror: (1 + m (-1)^(n+1)), n + 1 the harmonic */
             exc[n] = n < o->nm ? (int32_t)((int64_t)sn * g >> 15) / (int32_t)(n + 1u) : 0;
             sum += exc[n] < 0 ? -exc[n] : exc[n];
@@ -535,9 +544,15 @@ static void osc_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uint3
         }
         if (sum < 4096)                          /* (a struck node: nothing much rings; not blown up) */
             sum = 4096;
-        for (n = 0; n < STR_MODES; n++)
-            o->mamp[n] = exc[n] * (v->mdec[n] >> 1) / (sum >> 1);
-        while (o->nm > 1u && o->mamp[o->nm - 1u] < 6 && o->mamp[o->nm - 1u] > -6)
+        for (n = 0; n < STR_MODES; n++) {        /* (v0.4.8: from the last block's amplitude to this one's, by samples) */
+            int32_t t = exc[n] * (v->mdec[n] >> 1) / (sum >> 1);
+            o->mamp[n] = v->rm_ok ? v->rmamp[n] : t;
+            o->dmamp[n] = v->rm_ok ? pr_div2k(t - o->mamp[n], 5) : 0;
+            v->rmamp[n] = t;
+        }
+        v->rm_ok = 1;
+        while (o->nm > 1u && v->rmamp[o->nm - 1u] < 6 && v->rmamp[o->nm - 1u] > -6 &&
+               o->mamp[o->nm - 1u] < 6 && o->mamp[o->nm - 1u] > -6)
             o->nm--;                             /* (the modes that have died away: not computed, v0.2.7) */
         break;
     }
@@ -752,12 +767,45 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
 static uint32_t q_ramp_mask(uint32_t osc)
 {
     switch (osc) {
-    case OSC_PHYLLO: case OSC_RCHAOS: case OSC_DUAL: case OSC_VECTOR: case OSC_COMPLEX: return 7u;
+    case OSC_RCHAOS: case OSC_DUAL: case OSC_VECTOR: case OSC_COMPLEX: return 7u;
+    case OSC_PHYLLO: case OSC_CASCADE: return 0x1Fu;   /* (+ q3 q4: the last stage's weight, 1 / count; q_frac_slot) */
     case OSC_ROOTD: return 15u;
-    case OSC_ORBFM: case OSC_ZODIAC: case OSC_HFOLD: case OSC_XMOD: case OSC_BLOOM: return 3u;   /* (BLOOM: v0.4.7) */
+    case OSC_ORBFM: case OSC_ZODIAC: case OSC_HFOLD: case OSC_XMOD: return 3u;
+    case OSC_BLOOM: return 15u;                  /* (BLOOM: v0.4.7; + q2 q3, its last tier's weight, 1 / count) */
+    case OSC_TRIPTYCH: case OSC_ANIMISTIC: case OSC_SERGE_TRIPLEX: case OSC_SERGE_MIRROR: case OSC_SERGE_RUNG:
+    case OSC_SERGE_SLOPE: return 7u;   /* (v0.4.8) */
+    case OSC_SERGE_WAVEMULT: return 7u;      /* (+ q2, the last stage's weight) */
+    case OSC_MEDICINE: return 3u;
+    case OSC_RELIGION: case OSC_MPULSE: return 15u;
+    case OSC_HYDRO: return 0x1Fu;
+    case OSC_TUBE: return 0xE7u;                 /* (v0.4.8: + the three lengths, q5..7: they glide) */
+    case OSC_SERGE_TRIPLE: return 0xEFu;
     case OSC_CHEBY: return 0x3FFu;            /* (v0.4.7: its eight weights, the drive, the mix) */
     case OSC_FRACTAL: return 1u;              /* (v0.4.7: q[1], the scale, is a choice of three) */
     default: return 0u;
+    }
+}
+
+/* SOFT (v0.4.8, the user, 14 Dec: "go through every model for crackle"): the models whose waveform has hard corners
+ * (folds, sync, wave multipliers at full drive: a sample-to-sample change up to a third of full scale, aliasing heard
+ * as crackle) run through a one-pole low-pass at ~11 kHz per voice: the corners rounded, the colour kept. The smooth
+ * ones (HERBARIUM, ROSETTA, the bloom family, ZODIAC, MODAL, HYDROPHONE, TUBE, MERIDIAN, TRIPTYCH ...) not */
+#define SOFT_MODELS ((1ull << OSC_ASTRA) | (1ull << OSC_BALNEA) | (1ull << OSC_COMPLEX) | (1ull << OSC_RCHAOS) | \
+                     (1ull << OSC_DUAL) | (1ull << OSC_ORBFM) | (1ull << OSC_VECTOR) | (1ull << OSC_HFOLD) | \
+                     (1ull << OSC_FRACTAL) | (1ull << OSC_ANIMISTIC) | (1ull << OSC_CASCADE) | (1ull << OSC_MEDICINE) | \
+                     (1ull << OSC_RELIGION) | (1ull << OSC_SERGE_TRIPLEX) | (1ull << OSC_SERGE_MIRROR) | \
+                     (1ull << OSC_SERGE_RUNG) | (1ull << OSC_SERGE_TRIPLE) | (1ull << OSC_SERGE_SLOPE) | \
+                     (1ull << OSC_SERGE_WAVEMULT))
+
+/* the models whose stage count fades its last stage in (osc_models.c mo_frac_count): the count's u index, the
+ * weight's q index (v0.4.8) */
+static int q_frac_slot(uint32_t osc, uint32_t *cnt, uint32_t *w)
+{
+    switch (osc) {
+    case OSC_PHYLLO: case OSC_CASCADE: *cnt = 0u; *w = 3u; return 1;
+    case OSC_BLOOM: *cnt = 0u; *w = 2u; return 1;
+    case OSC_SERGE_WAVEMULT: *cnt = 1u; *w = 2u; return 1;
+    default: return 0;
     }
 }
 
@@ -770,7 +818,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
     osc_t o;
     filt_t fi;
     int32_t dq[10];
-    uint32_t qm;
+    uint32_t qm, rmr, soft;
     if (v->model_id != blk.ch->osc) {          /* a live voice may outlast a folio change */
         v->xfade_from = v->last_out;
         v->xfade_left = 32u;
@@ -781,7 +829,14 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
     voice_block(v, &cinc, &pan, &steps);
     osc_setup(v, &o, &cinc, &pan, &steps);
     {   /* (Q_RAMP: start where the last block ended, a step a sample towards this block's) */
-        uint32_t k, mk = q_ramp_mask(blk.ch->osc);
+        uint32_t k, mk = q_ramp_mask(blk.ch->osc), cs, wi;
+        if (q_frac_slot(blk.ch->osc, &cs, &wi)) {   /* (a count with a fading last stage: when the count moved, the
+                                                  * weight starts from where that stage was: 0 new, whole leaving) */
+            uint32_t nn = o.u[cs];
+            if (v->qprev_ok && nn != v->qn_prev)
+                v->qprev[wi] = nn > v->qn_prev ? 0 : 32768;
+            v->qn_prev = (uint8_t)nn;
+        }
         for (k = 0; k < 10u; k++) {
             int32_t t = o.q[k];
             dq[k] = 0;
@@ -795,6 +850,8 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         }
         qm = mk;
         v->qprev_ok = mk ? 1u : 0u;
+        rmr = blk.ch->osc == OSC_ROSETTA;
+        soft = SOFT_MODELS >> blk.ch->osc & 1u;
     }
     filter_setup(v, &fi);
     for (i = 0; i < n; i++) {
@@ -824,6 +881,15 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         }
         c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i, vid);   /* (ORGANISM's
                                                   * feedback in the frequency) */
+        if (soft) {                              /* (v0.4.8, the user: no crackle: the sharp models' edges rounded) */
+            v->soft += (c - v->soft) * 26000 >> 15;
+            c = v->soft;
+        }
+        if (rmr) {                               /* (ROSETTA's amplitudes, v0.4.8) */
+            uint32_t k;
+            for (k = 0; k < o.nm; k++)
+                o.mamp[k] += o.dmamp[k];
+        }
         if (qm) {                                /* (Q_RAMP) */
             uint32_t k, m;
             for (k = 0, m = qm; m; k++, m >>= 1)
@@ -1100,6 +1166,8 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
             v->ya = v->yb = 0;
             v->bl_y = v->bl_c = v->bl_last = 0;
             v->qprev_ok = 0;
+            v->rm_ok = 0;
+            v->soft = 0;
             v->fold_x0 = v->fold_fb = v->fold_dc = 0;  /* each new note gets its own clean fold orbit */
             for (j = 0; j < BODY_AP; j++)
                 v->apx[j] = v->apy[j] = 0;

@@ -39,7 +39,7 @@ static const uint8_t FX_WORLD[NFX] = {W_NONE, W_TIME, W_PITCH, W_SPACE, W_SPACE,
                                       W_TEXTURE, W_RHYTHM, W_TAPE, W_ENSEMBLE, W_REVERSE, W_HARMONIC,
                                       W_GLASS, W_SHIMMER, W_GATE, W_FORMANT, W_ROOT, W_MERCURY, W_GRAVITY, W_ORGANISM,
                                       W_MATTER, W_MUTATION, W_SPACE, W_SPACE, W_TIME};
-static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 520, 600, 102, 512, 256, 220, 256, 230, 300, 180, 260, 240, 260, 240, 260, 220, 205, 205, 256, 256, 256};   /* (the wet levelled with
+static const uint16_t FX_GAIN[NFX] = {256, 384, 205, 102, 256, 180, 470, 600, 102, 512, 256, 220, 256, 230, 300, 180, 260, 240, 260, 240, 260, 220, 205, 205, 256, 256, 256};   /* (the wet levelled with
                                                   * the dry, measured: tests/liminal_test.c fx_tests; Q8) */
 static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while one turns) */
     {"DRY/WET", "TIME", "FEEDBACK", "MOTION"}, {"MIX", "TIME", "FEEDBACK", "MOTION"}, {"MIX", "INTERVAL", "ORBIT", "DELAY"},

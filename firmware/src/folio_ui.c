@@ -2431,9 +2431,10 @@ static const fu_layout_t FU_LAYOUT[] = {
     /* LFO / astronomical folio: the rotating figure has a clear central field and separate marginal annotations. */
     {166, 37, 34, 22, 20, {{10, 8, 220, 3}, {6, 48, 44, 5}, {190, 48, 44, 5}, {10, 204, 220, 4}, {0}},
      {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {10, 24, 230, 226}},
-    /* SEQ / recipe folio: a narrow left-hand chain of indexed marks beside repeated written entries. */
-    {58, 12, 88, 20, 20, {{76, 8, 158, 5}, {76, 54, 158, 5}, {76, 100, 158, 5}, {76, 146, 158, 5}, {76, 192, 158, 5}},
-     {{78, 24}, {78, 70}, {78, 116}, {78, 162}}, {8, 0, 68, 239}},
+    /* SEQ / recipe folio (v0.4.8, the user: "the sequencer bigger"): the sixteen entries over the whole leaf, at full
+     * size; a line of script above, the four knobs' ligatures in two lines below */
+    {256, 0, 0, 0, 0, {{10, 6, 220, 1}, {10, 224, 220, 2}, {0}, {0}, {0}},
+     {{12, 224}, {120, 224}, {12, 232}, {120, 232}}, {0, 16, 239, 221}},
     /* ARP / zodiac folio: a central wheel with twelve stations and marginal star groups. */
     {184, 28, 30, 218, 18, {{10, 8, 220, 3}, {6, 48, 44, 4}, {190, 48, 44, 4}, {10, 204, 220, 4}, {0}},
      {{18, 64}, {210, 64}, {18, 220}, {210, 220}}, {20, 22, 220, 224}},

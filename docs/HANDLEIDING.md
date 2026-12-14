@@ -438,6 +438,26 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.4.8**: harmonische modulatoren, een grotere sequencer, alle modellen nagelopen op klikken en kraak.
+  - **Harmonisch:** elke tweede oscillator / modulator staat nu op een harmonische verhouding tot de noot: hele getallen
+    en eenvoudige breuken (1/4 1/3 1/2 2/3 3/4 1 5/4 4/3 3/2 5/3 2 5/2 3 4 5 6 7 8). De knop stapt van verhouding naar
+    verhouding. Zo bij VOYNICH COMPLEX, ROOT CHAOS, ASTRA DUAL PHASE, ORBITAL FM (altijd hele verhoudingen; DRIFT laat nu
+    de index wiegen in plaats van de toonhoogte), ZODIAC (SCALE kiest 1/2, 1, 2 of 3 x de reeks, geen onharmonische meer),
+    VECTOR, BLOOM, ANIMISTIC, TRIPTYCH, MEDICINE, RELIGION en de SERGE-modellen; SERGE TRIPLE's derde pad 5/3 (was de
+    gulden snede), FRACTAL's tweede schaal 3/2 (was de gulden snede).
+  - **De sequencer** vult nu de hele pagina: de zestien stappen op volle grootte, leesbaar.
+  - **Klikken:** alle 32 modellen nagemeten met elke knop in stapjes (zoals de HAND draait). Verholpen: ROSETTA's
+    POSITION (sprong van knoop naar knoop; nu glijdt het aanslagpunt en de sterktes van de modes per sample),
+    PHYLLOTAXIS (het aantal bladen), BLOOM (het aantal lagen), FOLD CASCADE en SERGE WAVE MULT (het aantal trappen):
+    een nieuwe trap fade nu in; TUBE NETWORK's buislengtes glijden; TRIPTYCH en de SERGE-modellen glijden hun waarden.
+    Gemeten bijvoorbeeld ROSETTA 291 -> 59, PHYLLOTAXIS 1734 -> 222, TUBE 2843 -> 55, BLOOM 444 -> 104.
+  - **Kraak:** de modellen met harde hoeken in hun golfvorm (folds, sync, wave multipliers op volle drive: ASTRA, BALNEA,
+    COMPLEX, ROOT CHAOS, DUAL, ORBITAL FM, VECTOR, HARMONIC FOLD, FRACTAL, ANIMISTIC, CASCADE, MEDICINE, RELIGION en de
+    SERGE-modellen) gaan per stem door een zacht laagdoorlaatfilter rond 11 kHz: de scherpste sprongen ~30 % kleiner,
+    de klankkleur blijft. De presets zijn opnieuw op gelijk volume gezet.
+  - Nog niet glad: ROSETTA CROSS-MOD's SPREAD en TONE springen (ze kiezen een andere stem / een andere soort); ZODIAC's
+    SCALE en de verhoudingsknoppen stappen nu hoorbaar van verhouding naar verhouding (zonder klik).
+  - Niet op een FM-1 getest.
 - **v0.4.7**: geen klikjes meer bij BLOOM MULTIPLIER en CHEBYSHEV BLOOM; MODAL ARCHITECTURE blijft niet meer hangen.
   - BLOOM's SPREAD verschuift de fase van elke laag: elk stapje van de knop (of de HAND) was een sprong, een klik. Nu
     glijdt het per sample, net als bij PHYLLOTAXIS FOLD in v0.4.2. Gemeten: de grootste sprong van 461 naar 280, wat

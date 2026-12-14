@@ -123,7 +123,35 @@ static const uint16_t MODAL_R[3][8] = {          /* the modes' ratios x 256: har
     {256, 706, 1383, 2287, 3415, 4772, 6352, 8159},
     {256, 512, 614, 768, 1152, 1331, 1690, 2150}};
 static const uint16_t ZOD_MUS[8] = {4096, 5120, 6144, 8192, 4608, 6827, 10240, 12288};   /* 1 5/4 3/2 2 9/8 5/3 5/2 3 */
-static const uint16_t ZOD_INH[8] = {4096, 5793, 11305, 13640, 7027, 9452, 15485, 6649};   /* sqrt2 2.76 3.33 ... */
+
+/* HARMONIC MODULATORS (v0.4.8, the user, 14 Dec: "every modulator in a harmonic relation with the carrier"): a model's
+ * second oscillator / modulator runs at one of these ratios to the note (Q12): whole numbers and the simple fractions
+ * between them. mo_harm puts the knob's place between lo and hi on the nearest one inside that range; a turn steps from
+ * ratio to ratio (the phase runs on: no jump) */
+static const uint16_t MO_HARM[18] = {1024, 1365, 2048, 2731, 3072, 4096, 5120, 5461, 6144, 6827, 8192, 10240, 12288,
+                                     16384, 20480, 24576, 28672, 32768};   /* 1/4 1/3 1/2 2/3 3/4 1 5/4 4/3 3/2 5/3 2 5/2 3 4 5 6 7 8 */
+static uint32_t mo_harm(int32_t k, uint32_t lo, uint32_t hi)
+{
+    uint32_t t = lo + (uint32_t)pr_div127((int32_t)((hi - lo) * (uint32_t)clamp(k, 0, 127))), i, best = lo, bd = 0xFFFFFFFFu;
+    for (i = 0; i < 18u; i++) {
+        uint32_t r = MO_HARM[i], d = r > t ? r - t : t - r;
+        if (r >= lo && r <= hi && d < bd) {
+            bd = d;
+            best = r;
+        }
+    }
+    return best;
+}
+
+/* a count that a knob sets (stages, tiers), made continuous (v0.4.8: a step of the count was a click): n = the
+ * stages to run, the last weighted by frac (Q15), inv = 1 / the fractional count (Q15), for averaging the stages */
+static void mo_frac_count(int32_t k, uint32_t extra, uint32_t *n, int32_t *frac, int32_t *inv)
+{
+    int32_t nf8 = 256 + pr_div127(k * (int32_t)extra * 256);   /* 1 .. 1 + extra, Q8 */
+    *n = (uint32_t)(nf8 + 255) >> 8;
+    *frac = (nf8 - (int32_t)(*n - 1u) * 256) << 7;
+    *inv = (int32_t)((1u << 23) / (uint32_t)nf8);
+}
 
 static int32_t mo_pan(const voice_t *v)          /* (the voices spread a little: by their place in the table) */
 {
@@ -142,6 +170,8 @@ static void model_clear(voice_t *v)
     v->bloom = 0;
     v->fold_x0 = v->fold_fb = v->fold_dc = 0;
     v->qprev_ok = 0;                            /* (Q_RAMP: another model's q mean other things) */
+    v->rm_ok = 0;
+    v->soft = 0;
     for (k = 0; k < 3u; k++)
         v->tw[k] = 0;
     /* The three 1K-sample waveguides are the only large per-voice reset.
@@ -173,13 +203,13 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
     *pan = mo_pan(v);
     switch (blk.ch->osc) {
     case OSC_COMPLEX:
-        o->u[0] = mo_mul(cinc, mo_ratio(pr_div127((int32_t)(k1 * 60)) - 24));   /* B's increment */
+        o->u[0] = mo_mul(cinc, mo_harm(k1, 1024u, 32768u));   /* B's increment: 1/4 .. 8, harmonic (v0.4.8) */
         o->q[0] = k2 * 258;                      /* shared coupling: B->A PM, A->B signed ratio-FM */
         o->q[1] = 256 + k3 * 20;                 /* the folds' drive */
         o->q[2] = pr_div127((int32_t)(k4 * 6 * 256));            /* the matrix position, 0 .. 6 x 256 */
         break;
     case OSC_PHYLLO:
-        o->u[0] = 1u + (uint32_t)pr_div127((int32_t)((uint32_t)k1 * 5u));
+        mo_frac_count(k1, 5u, &o->u[0], &o->q[3], &o->q[4]);   /* (1 .. 6 leaves; the last fades in) */
         o->q[0] = (k2 - 64) * 200;               /* symmetry: a bias */
         o->q[1] = k3 * 120;                      /* leaf spacing: the offset from stage to stage */
         o->q[2] = k4 * 258;                      /* cross-mod */
@@ -197,8 +227,8 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         if (v->bloom < 0)
             v->bloom = 0;
         if (blk.ch->osc == OSC_BLOOM) {
-            o->u[0] = 1u + (uint32_t)pr_div127((int32_t)((uint32_t)k1 * 3u));
-            o->u[1] = mo_mul(cinc, 4096u + (uint32_t)k3 * 64u); /* second orbit: 1 .. 3x, SPREAD sets its phase */
+            mo_frac_count(k1, 3u, &o->u[0], &o->q[2], &o->q[3]);   /* (1 .. 4 tiers; the last fades in) */
+            o->u[1] = mo_mul(cinc, mo_harm(k3, 4096u, 12288u)); /* second orbit: 1 .. 3, harmonic; SPREAD sets its phase */
             o->q[0] = 256 + (int32_t)((int64_t)v->bloom * k2 * 24 >> 15);   /* the folds opened by the bloom */
             o->q[1] = k3 * 258;
         } else {
@@ -216,42 +246,41 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
     }
     case OSC_RCHAOS:
         o->q[0] = k1 * 460;                     /* relative FM depth 0 .. 0.89; negative swing cannot stop the oscillator */
-        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k2 * 80u);   /* B: 0.5 .. 3 x */
+        o->u[0] = mo_mul(cinc, mo_harm(k2, 2048u, 12288u));   /* B: 1/2 .. 3, harmonic (v0.4.8) */
         if (o->u[0] > 0x3FFFFFFFu)
             o->u[0] = 0x3FFFFFFFu;
         o->q[1] = k3 * 200;                      /* nonlinear feedback */
         o->q[2] = 32767 - k4 * 240;              /* TAME: a low-pass */
         break;
     case OSC_DUAL:
-        o->u[0] = mo_mul(cinc, 4096u + (uint32_t)k1 * 32u);   /* 1 .. 2 x */
+        o->u[0] = mo_mul(cinc, mo_harm(k1, 4096u, 8192u));   /* 1 .. 2, harmonic (v0.4.8) */
         o->q[0] = k2 * 180;
         o->q[1] = k3 * 258;
         o->q[2] = k4 * 120;
         break;
     case OSC_ORBFM: {
-        int32_t r = 512 + k1 * 60, lock = (127 - k3) * 258, near = (r + 128) & ~255;   /* (x 256: 2 .. 31.8) */
-        v->pc += 200000u + (uint32_t)k3 * 6000u;   /* (the drift's own slow phase) */
-        r += (int32_t)((int64_t)(near - r) * lock >> 15);   /* locked to the whole ratio, as much as DRIFT is low */
-        r += sine_at(v->pc) * k3 >> 13;
+        int32_t r = (512 + k1 * 60 + 128) & ~255;   /* (x 256: the whole ratios 2 .. 32; v0.4.8: always whole) */
+        v->pc += 200000u + (uint32_t)k3 * 6000u;   /* (the drift's own slow phase: now it sways the index, not the
+                                                  * ratio, so the modulator stays harmonic) */
         o->u[0] = (uint32_t)(((uint64_t)cinc * (uint32_t)clamp(r, 64, 8192)) >> 8);
         if (o->u[0] > 0x40000000u)
             o->u[0] = 0x40000000u;
-        o->q[0] = k2 * 258;                      /* the index */
+        o->q[0] = clamp(k2 * 258 + (sine_at(v->pc) * k3 >> 9), 0, 32767);   /* the index, swayed by DRIFT */
         o->q[1] = k4 * 200;
         break;
     }
     case OSC_ZODIAC: {
         uint32_t steps8 = RHYTHM_STEPS[(uint32_t)k3 * 6u / 128u], pos, idx;
-        int32_t f = k1 * 2;                      /* (0 musical .. 254 inharmonic) */
+        static const uint16_t ZOD_OCT[4] = {2048, 4096, 8192, 12288};   /* (v0.4.8: SCALE picks 1/2 1 2 3 x the set) */
         pos = k3 ? beat_count * steps8 + (uint32_t)(((uint64_t)blk.beat0 * steps8) >> 32) : 0u;
         idx = (pos + (v->note % 8u)) & 7u;
-        o->u[0] = mo_mul(cinc, (uint32_t)(ZOD_MUS[idx] + ((ZOD_INH[idx] - ZOD_MUS[idx]) * f >> 8)));
+        o->u[0] = mo_mul(cinc, (uint32_t)ZOD_MUS[idx] * ZOD_OCT[(uint32_t)k1 >> 5] >> 12);   /* (harmonic only) */
         o->q[0] = k2 * 258;                      /* ring .. AM */
         o->q[1] = k4 * 258;                      /* lower .. upper */
         break;
     }
     case OSC_VECTOR:
-        o->u[0] = mo_mul(cinc, mo_ratio(pr_div127((int32_t)(k1 * 24)) - 12) + 23u);   /* (a hair off: it moves) */
+        o->u[0] = mo_mul(cinc, mo_harm(k1, 2048u, 8192u));   /* 1/2 .. 2, harmonic (v0.4.8: no longer a hair off) */
         o->q[0] = 256 + k2 * 24;
         o->q[1] = 4000 + k3 * 220;
         v->pc += 100000u + (uint32_t)k4 * 40000u;
@@ -317,7 +346,7 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         v->pc += 30000u + (uint32_t)k3 * 9000u;
         o->u[0] = 1u + (uint32_t)pr_div127((int32_t)((uint32_t)k1 * 4u));
         o->q[0] = k2 * 130 * (24576 + (sine_at(v->pc) >> 2)) >> 15;
-        o->q[1] = k4 < 43 ? 512 : k4 < 86 ? 414 : 768;   /* the scale from level to level (x 256): 2, golden, 3 */
+        o->q[1] = k4 < 43 ? 512 : k4 < 86 ? 384 : 768;   /* the scale from level to level (x 256): 2, 3/2, 3 (v0.4.8) */
         break;
     case OSC_HYDRO: {
         int32_t f1 = sine_at(cinc >> 1) * 2;     /* 2 sin(pi f / fs), Q15 */
@@ -334,42 +363,42 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         uint32_t L = (uint32_t)(0xFFFFFFFFu / (cinc >> 8 ? cinc >> 8 : 1u));   /* a period, samples x 256 */
         uint32_t L2 = L * (256u + (uint32_t)k1 * 3u) >> 8, L3 = L * (256u + (uint32_t)k1 * 5u) >> 8;
         uint32_t mx = (TUBE_LEN - 4u) << 8;
-        o->u[0] = L < mx ? L : mx;
-        o->u[1] = L2 < mx ? L2 : mx;
-        o->u[2] = L3 < mx ? L3 : mx;
+        o->q[5] = (int32_t)(L < mx ? L : mx);   /* (v0.4.8: the lengths in q, so Q_RAMP glides them: no jump) */
+        o->q[6] = (int32_t)(L2 < mx ? L2 : mx);
+        o->q[7] = (int32_t)(L3 < mx ? L3 : mx);
         o->q[1] = 15000 + k3 * 45;               /* reflection: retain a bounded loop budget */
         o->q[0] = pr_div127((int32_t)(k2 * (30000 - o->q[1])));  /* coupling shares that budget; the loop stays below unity */
         o->q[2] = (7000 + k4 * 40) * (32767 - o->q[1] - o->q[0]) >> 14; /* excitation uses the remaining energy */
         break;
     }
     case OSC_ANIMISTIC:
-        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u);
+        o->u[0] = mo_mul(cinc, mo_harm(k1, 2048u, 14336u));   /* (harmonic, v0.4.8) */
         o->q[0] = k2 * 258;
         o->q[1] = (k3 - 64) * 220;
         o->q[2] = k4 * 220;
         break;
     case OSC_TRIPTYCH:
-        o->u[0] = mo_mul(cinc, 3072u + (uint32_t)k1 * 64u);
-        o->u[1] = mo_mul(cinc, 5120u + (uint32_t)k1 * 40u);
+        o->u[0] = mo_mul(cinc, mo_harm(k1, 3072u, 11264u));
+        o->u[1] = mo_mul(cinc, mo_harm(k1, 5120u, 10240u));
         o->q[0] = k2 * 258;
         o->q[1] = k3 * 258;
         o->q[2] = k4 * 258;
         break;
     case OSC_CASCADE:
-        o->u[0] = 1u + (uint32_t)pr_div127((int32_t)((uint32_t)k1 * 3u));
+        mo_frac_count(k1, 3u, &o->u[0], &o->q[3], &o->q[4]);   /* (1 .. 4 stages; the last fades in) */
         o->q[0] = 256 + k2 * 24;
         o->q[1] = k3 * 258;
         o->q[2] = k4 * 258;
         break;
     case OSC_MEDICINE:
-        o->u[0] = mo_mul(cinc, 4096u + (uint32_t)k1 * 128u); /* second vessel: 1..5 x */
-        o->u[1] = mo_mul(cinc, 8192u + (uint32_t)k4 * 64u);  /* third vessel: 2..4 x */
+        o->u[0] = mo_mul(cinc, mo_harm(k1, 4096u, 20480u)); /* second vessel: 1..5, harmonic */
+        o->u[1] = mo_mul(cinc, mo_harm(k4, 8192u, 16384u));  /* third vessel: 2..4, harmonic */
         o->q[0] = 256 + k2 * 20;             /* dose: Serge wave-multiplier drive */
         o->q[1] = k3 * 258;                  /* blend from first vessel to the multiplied chain */
         break;
     case OSC_RELIGION:
-        o->u[0] = mo_mul(cinc, 4096u + (uint32_t)k1 * 96u); /* canon B: 1..4 x */
-        o->u[1] = mo_mul(cinc, 6144u + (uint32_t)k2 * 80u); /* choir C: 1.5..4.0 x */
+        o->u[0] = mo_mul(cinc, mo_harm(k1, 4096u, 16384u)); /* canon B: 1..4, harmonic */
+        o->u[1] = mo_mul(cinc, mo_harm(k2, 6144u, 16384u)); /* choir C: 1.5..4, harmonic */
         o->q[0] = k2 * 150;                  /* choir coupling */
         o->q[1] = 256 + k3 * 18;             /* halo: wave multiplier depth */
         o->q[2] = k3 * 258;                  /* Serge cross-product mix */
@@ -386,47 +415,50 @@ static void model_setup(voice_t *v, osc_t *o, uint32_t *cincp, int32_t *pan, uin
         break;
     }
     case OSC_SERGE_TRIPLEX:
-        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u); /* B: 0.5 .. 3.3 x */
-        o->u[1] = mo_mul(cinc, 3072u + (uint32_t)k4 * 80u); /* C: 0.75 .. 2.7 x */
+        o->u[0] = mo_mul(cinc, mo_harm(k1, 2048u, 14336u)); /* B: 1/2 .. 3.5, harmonic */
+        o->u[1] = mo_mul(cinc, mo_harm(k4, 3072u, 13312u)); /* C: 3/4 .. 3, harmonic */
         o->q[0] = k2 * 220;             /* reciprocal phase/frequency coupling */
         o->q[1] = 256 + k3 * 20;        /* bounded fold drive */
         o->q[2] = k4 * 6;               /* 0..3 output matrix with interpolation */
         break;
     case OSC_SERGE_MIRROR:
-        o->u[0] = mo_mul(cinc, 4096u + (uint32_t)k2 * 48u);
+        o->u[0] = mo_mul(cinc, mo_harm(k2, 4096u, 10240u));   /* (harmonic, v0.4.8) */
         o->q[0] = 256 + k1 * 22;        /* waveshaper curvature */
         o->q[1] = k3 * 220;             /* phase-fold amount */
         o->q[2] = k4 * 258;             /* mirror blend */
         break;
     case OSC_SERGE_RUNG:
-        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u); /* independent rungler clock, 0.5..3.3x */
+        o->u[0] = mo_mul(cinc, mo_harm(k1, 2048u, 14336u)); /* the rungler's clock, 1/2 .. 3, harmonic */
         o->q[0] = k2 * 258;             /* binary ladder depth, Q15 */
         o->q[1] = 256 + k3 * 20;        /* Serge sine-fold drive */
         o->q[2] = 8192 + k4 * 128;      /* pulse width: 25..75 percent */
         break;
     case OSC_SERGE_SLOPE:
-        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u); /* independent slope orbit: 0.5 .. 3.25 */
+        o->u[0] = mo_mul(cinc, mo_harm(k1, 2048u, 14336u)); /* the slope orbit, 1/2 .. 3, harmonic */
         o->q[0] = 8192 + k2 * 128;          /* comparator width, 25 .. 75 percent */
         o->q[1] = 256 + k3 * 20;             /* fold drive */
         o->q[2] = k4 * 258;                  /* slope-to-width and cross multiplication */
         break;
     case OSC_SERGE_WAVEMULT:
-        o->u[0] = mo_mul(cinc, 2048u + (uint32_t)k1 * 96u);
-        o->u[1] = 1u + (uint32_t)pr_div127((int32_t)((uint32_t)k4 * 3u)); /* one to four multiplication stages */
+        o->u[0] = mo_mul(cinc, mo_harm(k1, 2048u, 14336u));   /* (harmonic, v0.4.8) */
+        {   /* one to four multiplication stages; the last fades in (v0.4.8) */
+            int32_t inv;
+            mo_frac_count(k4, 3u, &o->u[1], &o->q[2], &inv);
+        }
         o->q[0] = k2 * 258;                  /* wave multiplier depth */
         o->q[1] = 256 + k3 * 22;             /* each stage's fold drive */
         break;
     case OSC_SERGE_TRIPLE: {
-        uint32_t inc1 = mo_mul(cinc, 4096u + (uint32_t)pr_div127((int32_t)((uint32_t)k1 * 4096u)));
-        uint32_t inc2 = mo_mul(cinc, 6627u);       /* golden-ratio third path */
+        uint32_t inc1 = mo_mul(cinc, mo_harm(k1, 4096u, 8192u));
+        uint32_t inc2 = mo_mul(cinc, 6827u);       /* the third path at 5/3 (v0.4.8: was the golden ratio) */
         uint32_t den0 = (cinc >> 8) ? (cinc >> 8) : 1u;
         uint32_t den1 = (inc1 >> 8) ? (inc1 >> 8) : 1u;
         uint32_t den2 = (inc2 >> 8) ? (inc2 >> 8) : 1u;
         uint32_t maxd = (TUBE_LEN - 4u) << 8;
         uint32_t d0 = 0xFFFFFFFFu / den0, d1 = 0xFFFFFFFFu / den1, d2 = 0xFFFFFFFFu / den2;
-        o->u[0] = d0 < maxd ? d0 : maxd;
-        o->u[1] = d1 < maxd ? d1 : maxd;
-        o->u[2] = d2 < maxd ? d2 : maxd;
+        o->q[5] = (int32_t)(d0 < maxd ? d0 : maxd);   /* (v0.4.8: in q, glided by Q_RAMP) */
+        o->q[6] = (int32_t)(d1 < maxd ? d1 : maxd);
+        o->q[7] = (int32_t)(d2 < maxd ? d2 : maxd);
         o->q[0] = k2 * 220;             /* cross-coupling, bounded below unity */
         o->q[1] = 256 + k3 * 20;        /* Serge fold drive */
         o->q[2] = 18000 + k4 * 100;     /* loop return: 0.55 .. 0.94 */
@@ -541,9 +573,9 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             int32_t folded = pf_sine(clamp(x + o->q[0] + (int32_t)k * o->q[1], -49151, 49151), g);
             int32_t linked = pf_serge_cross(folded, prev, g);
             prev = folded + ((linked - folded) * o->q[2] >> 15); /* K4 morphs fold-only -> Serge multiplication */
-            s += prev;
+            s += k + 1u == n ? prev * o->q[3] >> 15 : prev;   /* (the last leaf by its weight) */
         }
-        y = mo_div_small(s, n);
+        y = clamp(s * o->q[4] >> 15, -32767, 32767);
         v->pa += cinc;
         break;
     }
@@ -568,9 +600,9 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             int32_t g = o->q[0] + (int32_t)k * 64;
             int32_t leaf = sine_at(v->pb + k * phase_spread);
             s = pf_serge_cross(s, leaf, g);
-            acc += s;                         /* SPREAD changes phase only, never the tier's loudness */
+            acc += k + 1u == n ? s * o->q[2] >> 15 : s;   /* SPREAD changes phase only; the last tier by its weight */
         }
-        y = clamp(mo_div_small(acc, n) + (x >> 2), -32767, 32767);
+        y = clamp((acc * o->q[3] >> 15) + (x >> 2), -32767, 32767);
         v->pa += cinc;
         v->pb += o->u[1];
         break;
@@ -830,7 +862,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             v->ms[17]--;
         }
         for (k = 0; k < 3; k++) {
-            t[k] = tube_rd(m[k], v->tw[k], o->u[k]);
+            t[k] = tube_rd(m[k], v->tw[k], (uint32_t)o->q[5 + k]);
             v->ms[k] += (t[k] - v->ms[k]) >> 2;  /* (the loss at each reflection: a low-pass) */
         }
         for (k = 0; k < 3; k++) {                /* each tube fed by the excitation, its own return, the others' */
@@ -878,10 +910,10 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
             int32_t folded = pf_sine(clamp(prev + ((int64_t)v->ms[12 + k] * o->q[2] >> 15), -65534, 65534), depth);
             v->ms[12 + k] = mo_smooth_q15(v->ms[12 + k], folded, 3000 + pr_div3(o->q[1]));
             prev = clamp(folded + ((v->ms[12 + k] - folded) * o->q[2] >> 15), -32767, 32767);
-            sum += prev;
+            sum += k + 1u == n ? prev * o->q[3] >> 15 : prev;
         }
         v->pa += cinc;
-        y = clamp(mo_div_small(sum, n), -32767, 32767);
+        y = clamp(sum * o->q[4] >> 15, -32767, 32767);
         break;
     }
     case OSC_MEDICINE: {
@@ -997,7 +1029,8 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         for (k = 0; k < o->u[1]; k++) {
             int32_t shaped = pf_sine(x + (b >> (k + 2u)), o->q[1] + (int32_t)k * 192);
             int32_t next = pf_serge_cross(shaped, b, o->q[1]);
-            x = shaped + (int32_t)((int64_t)(next - shaped) * o->q[0] >> 16);
+            int32_t nx = shaped + (int32_t)((int64_t)(next - shaped) * o->q[0] >> 16);
+            x = k + 1u == o->u[1] ? x + ((nx - x) * o->q[2] >> 15) : nx;   /* (the last stage by its weight) */
             b = (b + (shaped >> 1)) >> 1;
         }
         y = clamp(x, -32767, 32767);
@@ -1015,7 +1048,7 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
         exc = (pulse - v->ms[3]) >> 3;
         v->ms[3] = pulse;
         for (k = 0; k < 3u; k++) {
-            t[k] = tube_rd(m[k], v->tw[k], o->u[k]);
+            t[k] = tube_rd(m[k], v->tw[k], (uint32_t)o->q[5 + k]);
             shaped[k] = pf_sine(t[k], o->q[1]);
             sum += t[k];
         }

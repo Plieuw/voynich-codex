@@ -953,21 +953,25 @@ static void folio_tests(void)
         vv.dim[D_TIMBRE] = 127 * 11 / 22 + 1;    /* POSITION 12/24: the middle */
         vv.dim[D_MOTION] = 64;
         ci = vv.inc; st = 0;
+        vv.rm_ok = 0;                            /* (v0.4.8: the amplitudes glide; here the target) */
         osc_setup(&vv, &o, &ci, &pn, &st);
         check("ROSETTA: POSITION reads k/24 (the middle: 12/24)", rosetta_pos(vv.dim[D_TIMBRE]) == 12u);
         for (n = 1; n < STR_MODES; n += 2)       /* harmonics 2, 4, 6 ...: a node in the middle */
             okn &= o.mamp[n] > -40 && o.mamp[n] < 40;
         check("ROSETTA: struck in the middle, the even harmonics are silent", okn && o.mamp[0] > 4000);
         vv.dim[D_TIMBRE] = 127 * 7 / 22 + 1;     /* 8/24 = 1/3: every third harmonic silent */
+        vv.rm_ok = 0;                            /* (v0.4.8: the amplitudes glide; here the target) */
         osc_setup(&vv, &o, &ci, &pn, &st);
         for (n = 2; n < STR_MODES; n += 3)
             ok3 &= o.mamp[n] > -40 && o.mamp[n] < 40;
         check("ROSETTA: struck at 8/24 (a third), every third harmonic is silent", rosetta_pos(vv.dim[D_TIMBRE]) == 8u && ok3);
         vv.dim[D_TIMBRE] = 23; vv.dim[D_MOTION] = 127;   /* the mirror, same way: odd harmonics only */
+        vv.rm_ok = 0;                            /* (v0.4.8: the amplitudes glide; here the target) */
         osc_setup(&vv, &o, &ci, &pn, &st);
         for (n = 1; n < STR_MODES; n += 2)
             ok_odd &= o.mamp[n] > -40 && o.mamp[n] < 40;
         vv.dim[D_MOTION] = 0;                    /* the opposite way: even harmonics only */
+        vv.rm_ok = 0;                            /* (v0.4.8: the amplitudes glide; here the target) */
         osc_setup(&vv, &o, &ci, &pn, &st);
         for (n = 0; n < STR_MODES; n += 2)
             ok_even &= o.mamp[n] > -40 && o.mamp[n] < 40;

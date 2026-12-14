@@ -149,6 +149,15 @@ lines) gets them back. Before anything goes onto an FM-1:
   80), CHEBY all ten (0x3FF; q_ramp_mask returns uint32_t), FRACTAL q0. MODAL "hung": its two-pole modes' >> 24 / >> 30
   floored, a zero-input limit cycle held a buzz for ever (held note: 160 a second, constant); now rounded towards zero
   (osc_models.c, model_sample OSC_MODAL): it decays to 0..2. Other integer resonators may share it; none reported.
+- v0.4.8 (the user, 14 Dec: harmonic modulators, a bigger SEQ, every model checked for crackle, friendlier values):
+  osc_models.c MO_HARM / mo_harm (18 ratios 1/4..8; every second oscillator's ratio snapped; ORBFM whole, DRIFT sways the
+  index; ZODIAC SCALE = 1/2 1 2 3 x ZOD_MUS, ZOD_INH gone; TRIPLE 5/3; FRACTAL 2 3/2 3). mo_frac_count: stage counts
+  (PHYLLO, BLOOM, CASCADE, WAVEMULT) with a fading last stage; synth.c q_frac_slot re-aims its glide when the count
+  moves; Q_RAMP masks for most models; TUBE / TRIPLE lengths in q5..7 (glided); ROSETTA strike point in Q8 and its mode
+  amplitudes glided (voice rmamp, osc_t dmamp); SOFT_MODELS: a ~11 kHz one-pole per voice (voice soft). Survey harness
+  idea: per model and knob, max |2nd diff| stepping vs still. folio_ui.c LAY_SEQ at full scale. Presets re-levelled;
+  MODEL_TRIM re-measured (SURVEY=1); BOTANICAL ECHO's FX_GAIN 470; ROSETTA's position rests on each k/24 for 3/4 of a
+  step (the tests' nodes exact); the ROSETTA tests read the target (rm_ok = 0).
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod
