@@ -1470,54 +1470,58 @@ static void fx_pitch(uint32_t t)
     }
     (void)t;
 }
-static void fx_space(uint32_t t)                 /* SPACE (f85v - f86r): rosettes joined; the FDN's lines the four
-                                                  * clusters, pulses on the causeways (their spacing the SIZE) */
+static void fx_space(uint32_t t)                 /* SPACE (f85v - f86r): nine rosettes and their causeways */
 {
-    static const int16_t P[5][2] = {{120, 120}, {50, 50}, {190, 50}, {190, 190}, {50, 190}};
+    static const int16_t P[9][2] = {
+        {48, 48}, {120, 42}, {192, 48},
+        {48, 120}, {120, 120}, {192, 120},
+        {48, 192}, {120, 198}, {192, 192}
+    };
+    static const uint8_t LINK[12][2] = {
+        {0,1},{1,2},{3,4},{4,5},{6,7},{7,8},
+        {0,3},{1,4},{2,5},{3,6},{4,7},{5,8}
+    };
     int32_t k, size = sys.fx[0], frozen = fx.freeze;
-    for (k = 1; k < 5; k++) {
-        int32_t j, gap = 10 + size / 8;
-        {
-            int32_t q, px = P[0][0], py = P[0][1];
-            int32_t bend = ((k & 1) ? -1 : 1) * (8 + size / 10);
-            for (q = 1; q <= 12; q++) {
-                int32_t f = q * 100 / 12;
-                int32_t x = P[0][0] + (P[k][0] - P[0][0]) * f / 100;
-                int32_t y = P[0][1] + (P[k][1] - P[0][1]) * f / 100;
-                y += fu_sin((uint32_t)f * 0x00800000u, bend);
-                fu_line(px << 4, py << 4, x << 4, y << 4, T_TINT);
-                px = x; py = y;
-            }
+    /* The foldout's bridges are musical paths, not a claim about nine DSP buses. */
+    for (k = 0; k < 12; k++) {
+        int32_t a = LINK[k][0], b = LINK[k][1], x0 = P[a][0], y0 = P[a][1];
+        int32_t x1 = P[b][0], y1 = P[b][1], bend = ((k & 1) ? -1 : 1) * (5 + size / 16);
+        int32_t q, px = x0, py = y0, j, gap = 18 + size / 10;
+        for (q = 1; q <= 10; q++) {
+            int32_t f = q * 10, x = x0 + (x1 - x0) * f / 100;
+            int32_t y = y0 + (y1 - y0) * f / 100;
+            y += fu_sin((uint32_t)f * 0x00800000u, bend);
+            fu_line(px << 4, py << 4, x << 4, y << 4, T_TINT);
+            px = x; py = y;
         }
-        for (j = 0; j < 6; j++) {                /* pulses follow the bowed causeway */
-            int32_t f = ((int32_t)(frozen ? 0u : t / 6u) + j * gap) % 100;
-            int32_t x = P[0][0] + (P[k][0] - P[0][0]) * f / 100;
-            int32_t y = P[0][1] + (P[k][1] - P[0][1]) * f / 100;
-            y += fu_sin((uint32_t)f * 0x00800000u, ((k & 1) ? -1 : 1) * (8 + size / 10));
-            fu_dot(x, y, fx_e((uint32_t)(k - 1)) > 8 ? 1 : 0, T_ACCENT);
-        }
-        {   /* the cluster: a rosette, its petals with its line's energy */
-            int32_t cx = P[k][0] << 4, cy = P[k][1] << 4, i, ppx = 0, ppy = 0, amp = 24 + fx_e((uint32_t)(k - 1)) * 2;
-            for (i = 0; i <= 40; i++) {
-                uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 40u);
-                int32_t r = (20 << 4) + fu_cos(th * 6u + (frozen ? 0u : t * 600000u), amp);
-                int32_t x = cx + fu_cos(th, r), y = cy + fu_sin(th, r);
-                if (i)
-                    fu_line(ppx, ppy, x, y, frozen ? T_TEXT : T_THEME);
-                ppx = x;
-                ppy = y;
-            }
+        for (j = 0; j < 4; j++) {
+            int32_t f = frozen ? j * 25 : ((int32_t)(t / 7u) + j * gap) % 100;
+            int32_t x = x0 + (x1 - x0) * f / 100;
+            int32_t y = y0 + (y1 - y0) * f / 100;
+            y += fu_sin((uint32_t)f * 0x00800000u, bend);
+            fu_dot(x, y, fx_e((uint32_t)(k & 7)) > 8 ? 2 : 1, frozen ? T_TEXT : T_ACCENT);
         }
     }
-    fu_ellipse(120 << 4, 120 << 4, 22 << 4, 22 << 4, 28, frozen ? T_TEXT : T_ACCENT);
+    /* Each roundel has its own breathing edge; the centre remains the visual anchor. */
+    for (k = 0; k < 9; k++) {
+        int32_t cx = P[k][0] << 4, cy = P[k][1] << 4;
+        int32_t i, px = 0, py = 0, amp = 18 + fx_e((uint32_t)k) * 2;
+        for (i = 0; i <= 36; i++) {
+            uint32_t th = (uint32_t)i * (0xFFFFFFFFu / 36u);
+            int32_t r = (14 << 4) + fu_cos(th * 6u + (frozen ? 0u : t * 420000u), amp);
+            int32_t x = cx + fu_cos(th, r), y = cy + fu_sin(th, r);
+            if (i) fu_line(px, py, x, y, frozen ? T_TEXT : (k == 4 ? T_ACCENT : T_THEME));
+            px = x; py = y;
+        }
+        fu_ellipse(cx, cy, 5 << 4, 5 << 4, 14, k == 4 ? T_ACCENT : T_MID);
+    }
     if (frozen)
-        fu_ellipse(120 << 4, 120 << 4, 28 << 4, 28 << 4, 28, T_TEXT);
-    for (k = 0; k < fx_e(4) / 4; k++) {          /* the shimmer: sparks rising */
+        fu_ellipse(120 << 4, 120 << 4, 22 << 4, 22 << 4, 24, T_TEXT);
+    for (k = 0; k < fx_e(4) / 4; k++) {
         uint32_t h = fu_hash((uint32_t)k * 7u + t / 900u);
-        fu_dot(100 + (int32_t)(h % 40u), 100 - (int32_t)((t / 8u + h) % 90u), 0, T_TEXT);
+        fu_dot(110 + (int32_t)(h % 20u), 104 - (int32_t)((t / 8u + h) % 65u), 1, T_TEXT);
     }
 }
-
 static void fx_matter(uint32_t t)                /* MATTER (f75r - f84v): basins (the resonators), waves their ringing,
                                                   * the flow between them the decay, the colour the tone */
 {
