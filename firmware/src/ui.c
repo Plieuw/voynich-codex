@@ -25,6 +25,7 @@
 
 static uint8_t fm1_emu;                  /* an emulated FM-1 (a browser's): the main loop paces slower */
 static uint8_t ui_force = 1;             /* redraw everything (after the splash, the update screen) */
+extern void ui_splash_yale_page(uint32_t ms); /* folio_ui.c: Yale Beinecke MS 408 f82v frontispiece */
 static char ui_event[24];
 static uint32_t ui_event_ms;
 
@@ -270,7 +271,57 @@ static int settings_save(void)           /* 0 = saved */
 }
 
 /* ------------------------------------------------------------ screen --- */
+/* Input state shared with the manuscript renderer; main-loop owned, never read by the audio ISR. */
+static uint8_t folio_hand_pos, folio_hand_live;
 #include "folio_ui.c"                            /* (the folios drawn) */
+
+/* A small marginal apparatus shared by the non-synthesis folios. The original FM-1
+ * controls and text remain untouched; only the page furniture is redrawn in the
+ * manuscript's ink grammar. folio selects the illustration family, not a decoded meaning. */
+static void ui_folio_frame(uint32_t h, uint32_t folio)
+{
+    int32_t yb = (int32_t)h - 8;
+    uint32_t i, k;
+    cv_frame(1, 1, 238, (int32_t)h - 2, T_DIM);
+    cv_line(5, 17, 235, 17, T_MID);
+    cv_line(5, yb, 235, yb, T_TINT);
+    /* Four small marginal emblems; they stay outside the control/value columns. */
+    for (i = 0; i < 4u; i++) {
+        int32_t x = (i & 1u) ? 230 : 10;
+        int32_t y = (i & 2u) ? yb - 3 : 8;
+        if (folio >= 85u && folio <= 86u) {
+            fu_ellipse(x << 4, y << 4, 5 << 4, 5 << 4, 12, T_THEME);
+            for (k = 0; k < 6u; k++) {
+                uint32_t a = k * 0x2AAAAAAAu;
+                int32_t px = x + fu_cos(a, 7 << 4) / 16;
+                int32_t py = y + fu_sin(a, 7 << 4) / 16;
+                fu_ellipse(px << 4, py << 4, 2 << 4, 2 << 4, 8, T_TINT);
+            }
+            fu_dot(x, y, 1, T_ACCENT);
+        } else if (folio >= 67u && folio <= 74u) {
+            fu_ellipse(x << 4, y << 4, 4 << 4, 4 << 4, 12, T_THEME);
+            for (k = 0; k < 8u; k++) {
+                uint32_t a = k * 0x20000000u;
+                fu_line(x << 4, y << 4, (x << 4) + fu_cos(a, 7 << 4),
+                        (y << 4) + fu_sin(a, 7 << 4), T_TINT);
+            }
+            fu_dot(x, y, 2, T_ACCENT);
+        } else if (folio >= 103u) {
+            fu_line(x << 4, (y - 5) << 4, x << 4, (y + 5) << 4, T_THEME);
+            fu_line((x - 5) << 4, y << 4, (x + 5) << 4, y << 4, T_THEME);
+            fu_line((x - 3) << 4, (y - 3) << 4, (x + 3) << 4, (y + 3) << 4, T_TINT);
+            fu_line((x - 3) << 4, (y + 3) << 4, (x + 3) << 4, (y - 3) << 4, T_TINT);
+            fu_dot(x, y, 1, T_ACCENT);
+        } else {
+            fu_line(x << 4, (y + 6) << 4, x << 4, (y - 6) << 4, T_THEME);
+            fu_line(x << 4, y << 4, (x - 5) << 4, (y - 3) << 4, T_TINT);
+            fu_line(x << 4, y << 4, (x + 5) << 4, (y - 3) << 4, T_TINT);
+            fu_ellipse((x - 4) << 4, (y - 3) << 4, 3 << 4, 2 << 4, 8, T_MID);
+            fu_ellipse((x + 4) << 4, (y - 3) << 4, 3 << 4, 2 << 4, 8, T_MID);
+            fu_dot(x, y - 6, 1, T_ACCENT);
+        }
+    }
+}
 
 static void note_name(char *b, uint32_t n)
 {
@@ -293,6 +344,7 @@ static void draw_network(void)                   /* the top, in the NETWORK view
     uint32_t st = ble_app_status(), n = ble_app_scan_count(), i;
     char b[40];
     cv_begin(240, 116, T_BG);
+    ui_folio_frame(116u, 68u);
     cv_text(8, 4, &AF_S, "NETWORK", T_MID);
     cv_text_r(232, 4, &AF_S, "BLE MIDI", T_THEME, T_BG);
 #if !FELUCCA_BLE_RUNTIME
@@ -303,13 +355,14 @@ static void draw_network(void)                   /* the top, in the NETWORK view
     {   /* the two ends: this FM-1 and the peer, a line between them while connected */
         int on = st == BLE_APP_ST_READY || st == BLE_APP_ST_CONNECTED;
         const char *sn = BLE_ST_NAME[st < 7u ? st : 6u];
-        cv_rect(20, 22, 10, 10, T_ACCENT);
+        fu_ellipse(25 << 4, 27 << 4, 5 << 4, 5 << 4, 12, T_ACCENT);
+        fu_dot(25, 27, 2, T_ACCENT);
         if (on)
             cv_line(30, 27, 210, 27, st == BLE_APP_ST_READY ? T_THEME : T_MID);
+        fu_ellipse(215 << 4, 27 << 4, 5 << 4, 5 << 4, 12,
+                   on || st == BLE_APP_ST_CONNECTING ? (st == BLE_APP_ST_READY ? T_THEME : T_MID) : T_DIM);
         if (on || st == BLE_APP_ST_CONNECTING)
-            cv_rect(210, 22, 10, 10, st == BLE_APP_ST_READY ? T_THEME : T_MID);
-        else
-            cv_frame(210, 22, 10, 10, T_DIM);
+            fu_dot(215, 27, 2, st == BLE_APP_ST_READY ? T_THEME : T_MID);
         cv_text(ink_in(&AF_S, sn, 240), 36, &AF_S, sn, on ? T_THEME : T_TEXT);
     }
     {   /* HAWK CHUA's four cells: 1 BLE MODE, 2 SCAN, 3 DEVICE, 4 LINK (the knobs below them) */
@@ -326,10 +379,27 @@ static void draw_network(void)                   /* the top, in the NETWORK view
         } else
             str_cpy(val[2], "NO DEVICE", 24);
         str_cpy(val[3], BLE_ST_NAME[st < 7u ? st : 6u], 24);
-        for (i = 0; i < 4u; i++) {
-            int32_t x = (int32_t)(i & 1u) * 120, y = 56 + (int32_t)(i >> 1) * 28;
-            cv_text(x + 6, y, &AF_S, LBL[i], T_MID);
-            cv_text(x + 6, y + 12, &AF_S, val[i], i == 3u && st == BLE_APP_ST_READY ? T_THEME : T_TEXT);
+        /* Four marginal stations joined as one hand-drawn conduit, not four interface tiles. */
+        {
+            static const int16_t nx[4] = {28, 207, 48, 187}, ny[4] = {57, 57, 91, 91};
+            cv_line(34, 57, 201, 57, T_DIM);
+            cv_line(207, 63, 193, 91, T_DIM);
+            cv_line(181, 91, 54, 91, T_DIM);
+            cv_line(48, 85, 28, 63, T_DIM);
+            for (i = 0; i < 4u; i++) {
+                int32_t x = nx[i], y = ny[i];
+                uint16_t ink = i == 3u && st == BLE_APP_ST_READY ? T_ACCENT : T_TINT;
+                fu_ellipse(x << 4, y << 4, 7 << 4, 7 << 4, 12, ink);
+                fu_ellipse(x << 4, y << 4, 3 << 4, 3 << 4, 8, T_MID);
+                fu_dot(x, y, i == 3u && st == BLE_APP_ST_READY ? 2 : 1, ink);
+                if (i & 1u) {
+                    cv_text_r(x - 10, y - 13, &AF_S, LBL[i], T_MID, T_BG);
+                    cv_text_r(x - 10, y + 8, &AF_S, val[i], i == 3u && st == BLE_APP_ST_READY ? T_THEME : T_TEXT, T_BG);
+                } else {
+                    cv_text(x + 10, y - 13, &AF_S, LBL[i], T_MID);
+                    cv_text(x + 10, y + 8, &AF_S, val[i], T_TEXT);
+                }
+            }
         }
         (void)b;
     }
@@ -345,6 +415,7 @@ static void draw_midi(void)                      /* the MIDI page (v0.3.1), the 
     char val[4][16], b[24], v[12];
     uint32_t i, ext = sys.bpm_ext != 0u;
     cv_begin(240, 116, T_BG);
+    ui_folio_frame(116u, 107u);
     cv_text(8, 4, &AF_S, "MIDI", T_MID);
     cv_text_r(232, 4, &AF_S, "TEMPO, PORTS", T_THEME, T_BG);
     fmt_int(b, ext ? sys.bpm_ext : sys.bpm);     /* the tempo that plays, large; where it comes from under it */
@@ -357,16 +428,35 @@ static void draw_midi(void)                      /* the MIDI page (v0.3.1), the 
         ui_cat(b, sizeof b, ")");
     }
     cv_text(ink_in(&AF_S, b, 240), 40, &AF_S, b, ext ? T_THEME : T_MID);
-    if (synth_beat < 0x30000000u)                /* the beat: a light */
-        cv_rect(222, 22, 8, 8, ext ? T_THEME : T_ACCENT);
+    if (synth_beat < 0x30000000u) {              /* the beat: a small living star */
+        fu_ellipse(226 << 4, 26 << 4, 4 << 4, 4 << 4, 12, ext ? T_THEME : T_ACCENT);
+        fu_dot(226, 26, 2, ext ? T_THEME : T_ACCENT);
+    }
     str_cpy(val[0], sys.midi_trs ? "ON" : "OFF", 16);
     str_cpy(val[1], USB_MODE_NAME[sys.midi_usb & 3u], 16);
     if (sys.midi_rx) fmt_int(val[2], sys.midi_rx); else str_cpy(val[2], "ALL", 16);
     fmt_int(val[3], (sys.midi_tx & 15u) + 1);
-    for (i = 0; i < 4u; i++) {
-        int32_t x = (int32_t)(i & 1u) * 120, y = 58 + (int32_t)(i >> 1) * 28;
-        cv_text(x + 6, y, &AF_S, LBL[i], T_MID);
-        cv_text(x + 6, y + 12, &AF_S, val[i], T_TEXT);
+    /* Four ports are marginal stations around the living tempo, rather than a settings grid. */
+    {
+        static const int16_t mx[4] = {25, 215, 25, 215}, my[4] = {65, 65, 96, 96};
+        cv_line(32, 65, 208, 65, T_DIM);
+        cv_line(215, 72, 215, 89, T_DIM);
+        cv_line(208, 96, 32, 96, T_DIM);
+        cv_line(25, 89, 25, 72, T_DIM);
+        for (i = 0; i < 4u; i++) {
+            int32_t x = mx[i], y = my[i];
+            uint16_t ink = (i == 0u && sys.midi_trs) || (i == 1u && sys.midi_usb) ? T_ACCENT : T_TINT;
+            fu_ellipse(x << 4, y << 4, 7 << 4, 7 << 4, 12, ink);
+            fu_ellipse(x << 4, y << 4, 2 << 4, 2 << 4, 8, T_MID);
+            fu_dot(x, y, 1, ink);
+            if (i & 1u) {
+                cv_text_r(x - 10, y - 13, &AF_S, LBL[i], T_MID, T_BG);
+                cv_text_r(x - 10, y + 8, &AF_S, val[i], T_TEXT, T_BG);
+            } else {
+                cv_text(x + 10, y - 13, &AF_S, LBL[i], T_MID);
+                cv_text(x + 10, y + 8, &AF_S, val[i], T_TEXT);
+            }
+        }
     }
     cv_blit(0, 0);
 }
@@ -559,6 +649,7 @@ static void hand_autostart(void)
 static void hand_service(void)
 {
     int32_t sv, span, pos;
+    folio_hand_live = (uint8_t)(sys.hand_on && hand_have && (fm1_ms - hand_t_seen < 250u));
     c1_hold_service();
     hand_autostart();
     if (sys.page == PAGE_MORPHIC && !ui_matrix && hand_page != ui_mod) {   /* (another page: its knobs, at once) */
@@ -581,6 +672,8 @@ static void hand_service(void)
     pos = clamp((hand_sm_q8 - hand_lo_q8) * 127 / span, 0, 127);
     pos = pos <= 3 ? 0 : pos >= 124 ? 127 : pos;
     hand_pos = (uint8_t)pos;
+    folio_hand_pos = hand_pos;
+    folio_hand_live = 1u;
     if (hand_model != sys.character) {          /* (another model: its knobs get the hand at once) */
         hand_model = sys.character;
         hand_last[0] = hand_last[1] = 0xFFu;
@@ -765,8 +858,10 @@ static void draw_meter(void)                     /* rows 0 .. 76 of the bottom s
         fmt_int(v, ble_app_scan_count()); ui_cat(b, sizeof b, v);
         ui_cat(b, sizeof b, " DEVICES AROUND");
         cv_text(6, 22, &AF_S, b, ag < 1000u ? T_TEXT : T_DIM);
-        cv_frame(6, 42, 228, 12, T_DIM);         /* the hand, left (none) to right (near) */
-        cv_rect(7, 43, 1 + hand_pos * 225 / 127, 10, sys.hand_on ? T_ACCENT : T_DIM);
+        cv_line(8, 48, 232, 48, T_TINT);          /* the hand's place along the page, not a meter bar */
+        fu_ellipse((8 + hand_pos * 224 / 127) << 4, 48 << 4, 5 << 4, 4 << 4, 12,
+                   sys.hand_on ? T_ACCENT : T_DIM);
+        fu_dot(8 + hand_pos * 224 / 127, 48, 2, sys.hand_on ? T_THEME : T_DIM);
         return;
     }
     for (k = 0; k < n; k++) {
@@ -786,7 +881,9 @@ static void draw_meter(void)                     /* rows 0 .. 76 of the bottom s
         int32_t y0 = 56 - (int32_t)(sv[k - 1u] - lo) * 34 / span, y1 = 56 - (int32_t)(sv[k] - lo) * 34 / span;
         cv_line(x0, y0, x1, y1, T_THEME);
     }
-    cv_rect(7, 56 - hand_pos * 34 / 127, 4, 2, T_ACCENT);   /* HAND, at the left edge */
+    fu_ellipse((7 + (int32_t)(n - 1u) * 226 / 95) << 4, (56 - hand_pos * 34 / 127) << 4,
+               4 << 4, 4 << 4, 12, T_ACCENT);
+    fu_dot(7 + (int32_t)(n - 1u) * 226 / 95, 56 - hand_pos * 34 / 127, 2, T_THEME); /* newest hand reading */
 }
 
 /* the CHIP page (v0.3.3, the user's wish 12 Dec: see how the chipset does DSP): GLO a third time. On the FM-1 itself it
@@ -856,6 +953,7 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
     if (!cb_done)
         chip_bench();
     cv_begin(240, half ? 124 : 116, T_BG);
+    ui_folio_frame(half ? 124u : 116u, 85u);
     if (!half) {
         cv_text(8, 4, &AF_S, "CHIP  AC791N", T_MID);
         cv_text_r(232, 4, &AF_S, "SELECT  PRESETS", T_THEME, T_BG);
@@ -865,9 +963,19 @@ static void draw_chip(uint32_t half)             /* rows 0 .. 115, or 116 .. 239
         cv_blit(0, 0u);
         return;
     }
+    /* The nine measurements read as a marginal chain of specimens, not a settings list. */
+    {
+        int32_t first_y = half ? 13 : 29;
+        int32_t last_y = first_y + (int32_t)(k1 - k0 - 1u) * 18;
+        cv_line(9, first_y, 9, last_y, T_DIM);
+    }
     for (k = k0; k < k1; k++) {
         int32_t y = (half ? 8 : 24) + (int32_t)(k - k0) * 18;
-        cv_text(8, y, &AF_S, CB_NAME[k], k == 5u || k == 6u ? T_TEXT : T_MID);
+        uint16_t ink = k == 5u || k == 6u ? T_ACCENT : T_TINT;
+        fu_ellipse(9 << 4, (y + 5) << 4, 5 << 4, 7 << 4, 12, ink);
+        fu_ellipse(9 << 4, (y + 5) << 4, 2 << 4, 3 << 4, 8, T_MID);
+        fu_dot(9, y + 5, k == 5u || k == 6u ? 2 : 1, T_THEME);
+        cv_text(19, y, &AF_S, CB_NAME[k], k == 5u || k == 6u ? T_TEXT : T_MID);
         cb_fmt(b, cb_ns10[k]);
         if (k && cb_ns10[1]) {                   /* (and against an add) */
             ui_cat(b, sizeof b, "  x");
@@ -908,6 +1016,7 @@ static void draw_info(void)                      /* the NETWORK page, rows 116 .
 {
     char b[40], v[12];
     cv_begin(240, 124, T_BG);
+    ui_folio_frame(124u, sys.page == PAGE_NETWORK ? 78u : 103u);
     cv_rect(0, 0, 240, 1, T_LINE);
     if (sys.page == PAGE_NETWORK) {              /* (the HAND meter follows the device KNOB 3 chose) */
         if (ble_app_scan_count() && net_meter_idx != net_cursor && ble_app_meter_select(net_cursor) == 0)
@@ -1017,7 +1126,7 @@ static void splash_book_frame(uint32_t frame)
             cv_text(ink_in(&AF_L, "VOYNICH", 240), 83, &AF_L, "VOYNICH", gold_dim);
             cv_text(ink_in(&AF_L, "VOYNICH", 240), 81, &AF_L, "VOYNICH", gold);
             cv_text(ink_in(&AF_M, "CODEX", 240), 119, &AF_M, "CODEX", gold);
-            cv_text(ink_in(&AF_S, "by plieuwski", 240), 165, &AF_S, "by plieuwski", gold);
+            cv_text(ink_in(&AF_S, "PLIEUWSK", 240), 190, &AF_S, "PLIEUWSK", gold);
             fu_ellipse(120 << 4, 190 << 4, 22 << 4, 5 << 4, 24, gold_dim);
             fu_dot(120, 190, 2, gold);
         } else {
@@ -1061,14 +1170,14 @@ static void draw_splash(void)
     }
 }
 
-/* THE OPENING (v0.2.6, the user's wish: a real experience, the letters appearing as by magic, taking its time).
+/* THE OPENING: the book opens onto the checked-in Yale Beinecke MS 408 f82v crop; an illuminated Voynich-like initial
+ * and linked marginal glyphs appear over the source page. The decorative glyphs are not a transcription.
  * Drawn after the platform is up (main.c: audio and USB already run, the watchdog fed every frame), ~8.5 s:
  *     0 .. 1.5 s  the leather cover; a gilt rule draws itself round it, a spark at its head; the medallion glows up
  *   1.5 .. 2.7 s  the book opens from the spine
- *   2.7 .. 5.2 s  a spark flies over the page in an arc; under it, one by one, large Voynichese letters appear,
- *                 born gold out of a burst of sparks, settling into ink
- *   4.4 .. 6.2 s  under them VOYNICH CODEX writes itself, letter by letter, gold then ink
- *   5.6 .. 7.0 s  the maker's line fades in; a vine grows along the foot of the page, leaf by leaf
+ *   2.7 .. 4.1 s  the Yale source page appears, followed by an illuminated initial and linked italic marginal marks
+ *   4.4 .. 6.2 s  VOYNICH / CODEX writes itself above the scan, letter by letter
+ *   5.6 .. 7.0 s  PLIEUWSK appears at the foot of the page; a small vine grows along the lower rule
  *   7.0 .. 8.5 s  a last shimmer passes over the gilt; then the first folio
  * A key or button ends it, but only once the title is written (after 6.2 s). Fixed colours: the book, not the
  * palette */
@@ -1100,7 +1209,6 @@ static void sp_star(int32_t x, int32_t y, int32_t r, uint16_t c)   /* a four-poi
 static void splash_scene(uint32_t ms)
 {
     const uint16_t cover = 0x2924u, gold = 0xD5A5u, gold_dim = 0x8B6Bu, paper = 0xE6D7u, ink = 0x5943u;
-    static const uint8_t TITLE[10] = {2, 0, 12, 8, 6, 3, 14, 0, 9, 13};   /* (the Voynichese "title": fu_glyph kinds) */
     int32_t t = (int32_t)ms, k;
     if (t < 1500) {                              /* the cover */
         int32_t p = sp_ease(t, 1300), per = 4 * 212, head = per * p / 256, x = 14, y = 14, seg;
@@ -1142,33 +1250,11 @@ static void splash_scene(uint32_t ms)
         if (t < 2700)
             return;
     }
-    {   /* the spark's flight and the Voynichese letters born under it (3 x the size of the margin script) */
-        int32_t i, gx0 = 34, step = 18, fly = t - 2700, pos = fly * 1024 / 2300;   /* (glyph slots x 1024 / 10) */
-        for (i = 0; i < 10; i++) {
-            int32_t born = 2700 + i * 220, age = t - born, gx = gx0 + i * step + (i >= 5 ? 8 : 0), gy = 62;
-            if (age < 0)
-                continue;
-            fu_tx_s = 768;                       /* (the page transform: a glyph three times its size, a broad nib) */
-            fu_tx_oy = gy - gy * 3;
-            fu_tx_on = 1;
-            for (k = 0; k < 2; k++) {
-                fu_tx_ox = gx - gx * 3 + k;
-                fu_glyph(gx, gy, TITLE[i], ux_mix(gold, ink, clamp((age - 150) * 100 / 600, 0, 100)));
-            }
-            fu_tx_on = 0;
-            sp_sparks(gx + 6, gy, age, (uint32_t)i * 7919u, gold, paper);
-        }
-        if (fly < 2400) {                        /* the flying spark, in an arc over the letters, a trail behind it */
-            int32_t x = gx0 + (pos * step * 10 >> 10), y = 38 - fu_sin((uint32_t)pos * 0x00200000u, 14 << 4) / 16;
-            for (k = 1; k <= 5; k++)
-                fu_dot(x - k * 4, y + k * (k - 3) / 2, 0, ux_mix(gold, paper, k * 18));
-            sp_star(x, y, 5, gold);
-        }
-    }
+    ui_splash_yale_page(ms);                 /* Yale scan + illuminated Voynich-like marginal lettering */
     if (t >= 4400) {                             /* VOYNICH (large) and CODEX, writing themselves letter by letter */
         static const char *const word[2] = {"VOYNICH", "CODEX"};
         static const aafont_t *const font[2] = {&AF_L, &AF_M};
-        static const int16_t wy[2] = {94, 130}, start[2] = {4400, 5400};
+        static const int16_t wy[2] = {28, 45}, start[2] = {4400, 5400};
         char one[2] = {0, 0}, pre[8];
         int32_t l, i;
         for (l = 0; l < 2; l++) {
@@ -1189,15 +1275,16 @@ static void splash_scene(uint32_t ms)
             }
         }
     }
-    if (t >= 5600) {                             /* the maker's line, and a vine growing along the foot */
+    if (t >= 5600) {                             /* the maker's signature beneath the Yale folio */
         int32_t a = clamp((t - 6000) * 100 / 900, 0, 100), g = sp_ease(t - 5600, 1400), xmax = 30 + 180 * g / 256, x, px = 30,
-                py = 192;
-        cv_text(ink_in(&AF_S, "by plieuwski", 240), 156, &AF_S, "by plieuwski", ux_mix(paper, ink, a));
+                py = 220;
+        const char *sig = "PLIEUWSK";
+        cv_text(ink_in(&AF_M, sig, 240), 233, &AF_M, sig, ux_mix(paper, ink, a));
         for (x = 34; x <= xmax; x += 4) {
-            int32_t y = 192 + fu_sin((uint32_t)x * 0x04000000u, 4 << 4) / 16;
+            int32_t y = 220 + fu_sin((uint32_t)x * 0x04000000u, 3 << 4) / 16;
             fu_line(px << 4, py << 4, x << 4, y << 4, ink);
-            if ((x - 34) % 24 == 0 && x < xmax - 6)
-                fu_leaf(x << 4, y << 4, (x / 24) & 1 ? 0xD0000000u : 0x30000000u, 9 << 4, 9000, ink);
+            if ((x - 34) % 28 == 0 && x < xmax - 6)
+                fu_leaf(x << 4, y << 4, (x / 28) & 1 ? 0xD0000000u : 0x30000000u, 7 << 4, 9000, ink);
             px = x;
             py = y;
         }
@@ -1209,8 +1296,8 @@ static void splash_scene(uint32_t ms)
         for (k = 0; k < 3; k++) {
             int32_t x = 12 + p - k * 9;
             if (x > 12 && x < 228) {
-                fu_dot(x, 21, 1, ux_mix(gold, paper, k * 30));
-                fu_dot(240 - x, 219, 1, ux_mix(gold, paper, k * 30));
+                fu_dot(x, 39, 1, ux_mix(gold, paper, k * 30));
+                fu_dot(240 - x, 215, 1, ux_mix(gold, paper, k * 30));
             }
         }
     }

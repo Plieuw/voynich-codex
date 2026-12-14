@@ -816,8 +816,17 @@ static void mod_fold(uint32_t t)
         case FOLD_BUCHLA: /* BUCHLA: parallel fold stages */
             for (i=0;i<6;i++) { int32_t y=42+(int32_t)i*27; fu_line(24<<4,y<<4,216<<4,y<<4,T_DIM); fu_ellipse(cx,y<<4,(18+i*5)<<4,7<<4,24,T_TINT); }
             break;
-        case FOLD_SERGE: /* SERGE: two signals multiply through a crossing lattice */
-            for (i=0;i<9;i++) { int32_t x=(30+(int32_t)i*22)<<4; fu_line(x,38<<4,(240<<4)-x,202<<4,T_TINT); fu_line(x,202<<4,(240<<4)-x,38<<4,T_THEME); }
+        case FOLD_SERGE: /* SERGE: two living streams meet, fold and separate into sidebands */
+            for (i=0;i<5;i++) {
+                int32_t y=48+(int32_t)i*36, sway=fu_sin(t*70000u+i*0x33333333u,8<<4);
+                int32_t lx=(22<<4)+sway, rx=(218<<4)-sway;
+                fu_line(lx,y<<4,120<<4,(y+18)<<4,T_TINT);
+                fu_line(120<<4,(y+18)<<4,rx,(y+36)<<4,T_THEME);
+                fu_ellipse((58+(int32_t)i*4)<<4,(y+8)<<4,(16+i*2)<<4,5<<4,16,T_MID);
+                fu_ellipse((182-(int32_t)i*4)<<4,(y+28)<<4,(16+i*2)<<4,5<<4,16,T_MID);
+            }
+            fu_ellipse(cx,cy,30<<4,18<<4,24,T_ACCENT);
+            fu_dot(120,120,3,T_THEME);
             break;
         case FOLD_WRAP: /* WRAP: periodic return paths */
             for (i=0;i<8;i++) fu_ellipse(cx,cy,(18+i*11)<<4,(18+i*11)<<4,28,i&1?T_THEME:T_TINT);
@@ -864,36 +873,44 @@ static void mod_fold(uint32_t t)
         }
         fu_ellipse(120 << 4, 82 << 4, 90 << 4, 38 << 4, 48, T_DIM);
         fu_ellipse(120 << 4, 174 << 4, 90 << 4, 38 << 4, 48, T_DIM);
-    } else {                                    /* PATCH: modular signal route, not a generic menu */
+    } else {                                    /* PATCH: one branching manuscript conduit with three returns */
         static const int16_t px[5] = {24, 68, 116, 164, 216};
-        static const int16_t py[5] = {112, 70, 112, 70, 112};
+        static const int16_t py[5] = {112, 76, 112, 76, 112};
         static const char *const node[5] = {"OSC", "FOLD", "X-MOD", "FILTER", "FX"};
-        uint32_t k;
-        /* The horizontal spine is fixed: every folio uses the same patch grammar. */
+        uint32_t k, j;
+        /* A single stem passes through five illustrated organs; the signal is the stem,
+           not five detached menu buttons. */
         for (k = 0; k < 4u; k++) {
-            fu_line(px[k] << 4, py[k] << 4, px[k + 1u] << 4, py[k + 1u] << 4, T_ACCENT);
-            fu_ellipse(px[k] << 4, py[k] << 4, 21 << 4, 21 << 4, 32, k == 1u ? T_THEME : T_TINT);
-            cv_text(px[k] - text_w(&AF_S, node[k]) / 2, py[k] + 25, &AF_S, node[k], T_MID);
+            int32_t x0=px[k], y0=py[k], x1=px[k+1u], y1=py[k+1u];
+            fu_line(x0<<4,y0<<4,x1<<4,y1<<4,T_TINT);
+            fu_line(x0<<4,(y0+5)<<4,x1<<4,(y1+5)<<4,T_MID);
         }
-        fu_ellipse(px[4] << 4, py[4] << 4, 21 << 4, 21 << 4, 32, T_THEME);
-        cv_text(px[4] - text_w(&AF_S, node[4]) / 2, py[4] + 25, &AF_S, node[4], T_MID);
-        /* Real feedback relationships, drawn as return paths rather than extra menu items:
-           fold's own sample memory, X-MOD's previous-block voice ring, and filter A/B feedback. */
-        fu_line(68 << 4, 70 << 4, 68 << 4, 34 << 4, T_TINT);
-        fu_line(68 << 4, 34 << 4, 116 << 4, 34 << 4, T_TINT);
-        fu_line(116 << 4, 34 << 4, 116 << 4, 90 << 4, T_TINT);
-        fu_line(164 << 4, 70 << 4, 164 << 4, 24 << 4, T_ACCENT);
-        fu_line(164 << 4, 24 << 4, 116 << 4, 24 << 4, T_ACCENT);
-        fu_line(116 << 4, 24 << 4, 116 << 4, 90 << 4, T_ACCENT);
-        fu_line(164 << 4, 112 << 4, 164 << 4, 184 << 4, T_DIM);
-        fu_line(164 << 4, 184 << 4, 116 << 4, 184 << 4, T_DIM);
-        fu_line(116 << 4, 184 << 4, 116 << 4, 134 << 4, T_DIM);
-        cv_text(16, 202, &AF_S, "LOCAL / PEER / RETURN", T_TEXT);
-        for (k = 0; k < 8u; k++) {
-            uint32_t a = t * 170000u + k * 0x20000000u;
-            int32_t x = 120 + fu_cos(a, 82), y = 120 + fu_sin(a, 82) / 2;
-            fu_line(120 << 4, 120 << 4, x << 4, y << 4, k & 1u ? T_DIM : T_MID);
-            fu_dot(x, y, 2, T_ACCENT);
+        for (k = 0; k < 5u; k++) {
+            int32_t x=px[k], y=py[k], r=k==1u?24:19;
+            fu_ellipse(x<<4,y<<4,r<<4,(r*3/4)<<4,28,k==1u?T_THEME:T_TINT);
+            fu_ellipse(x<<4,y<<4,(r/2)<<4,(r/3)<<4,20,T_MID);
+            for (j=0;j<4u;j++) {
+                int32_t yy=y+(j&1u?1:-1)*(r/2);
+                fu_leaf((x+(j<2u?-1:1)*r/2)<<4,yy<<4,j*0x40000000u+t*18000u,8<<4,5000,T_THEME);
+            }
+            fu_dot(x,y,k==1u?3:2,k==1u?T_ACCENT:T_THEME);
+            cv_text(x-text_w(&AF_S,node[k])/2,y+r+7,&AF_S,node[k],T_TEXT);
+        }
+        /* The return paths are roots that rejoin the stem at their true destinations. */
+        fu_line(68<<4,76<<4,68<<4,34<<4,T_MID);
+        fu_line(68<<4,34<<4,116<<4,34<<4,T_MID);
+        fu_line(116<<4,34<<4,116<<4,88<<4,T_MID);
+        fu_line(164<<4,76<<4,164<<4,22<<4,T_ACCENT);
+        fu_line(164<<4,22<<4,116<<4,22<<4,T_ACCENT);
+        fu_line(116<<4,22<<4,116<<4,88<<4,T_ACCENT);
+        fu_line(164<<4,112<<4,164<<4,188<<4,T_DIM);
+        fu_line(164<<4,188<<4,116<<4,188<<4,T_DIM);
+        fu_line(116<<4,188<<4,116<<4,136<<4,T_DIM);
+        cv_text(16,210,&AF_S,"ROOT / CROSSING / RETURN",T_MID);
+        for (k=0;k<6u;k++) {
+            uint32_t a=t*130000u+k*0x2AAAAAAAu;
+            int32_t x=120+fu_cos(a,68), y=120+fu_sin(a,34);
+            fu_dot(x,y,1+(k&1u),T_ACCENT);
         }
     }
     if (fold_view == 0u) {
