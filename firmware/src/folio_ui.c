@@ -2124,6 +2124,7 @@ static void rev_scene(uint32_t t)
     uint32_t ph = t * (9000u + (uint32_t)sys.rev[3] * 1700u);
     if (sys.rev_algo == REV_VESSEL) {             /* VESSEL: three unequal balnea pools joined by living conduits */
         int32_t water = 150 - tail / 2;
+        static const int16_t basin_x[3] = {68, 122, 172};
         int32_t basin[3] = {15 + size / 5, 20 + size / 4, 13 + size / 6};
         int32_t level[3];
         /* A shared aqueduct feeds three differently shaped manuscript pools. */
@@ -2131,7 +2132,7 @@ static void rev_scene(uint32_t t)
         fu_line(42 << 4, 91 << 4, 42 << 4, 104 << 4, T_TINT);
         fu_line(198 << 4, 91 << 4, 198 << 4, 104 << 4, T_TINT);
         for (k = 0; k < 3; k++) {
-            int32_t x = 68 + k * 52 + (k == 1 ? 2 : 0);
+            int32_t x = basin_x[k];
             int32_t bottom = 178 - (k == 1 ? 8 : 0);
             int32_t top = 108 + (k == 1 ? -10 : k == 2 ? 5 : 0);
             int32_t wobble = fu_sin(ph + (uint32_t)k * 0x55555555u, 3 + wet / 32);
@@ -2152,8 +2153,8 @@ static void rev_scene(uint32_t t)
         }
         /* The connecting channels carry the shared decay between pools. */
         for (k = 0; k < 2; k++) {
-            int32_t x0 = 68 + k * 52 + basin[k] - 2;
-            int32_t x1 = 68 + (k + 1) * 52 - basin[k + 1] + 2;
+            int32_t x0 = basin_x[k] + basin[k] - 2;
+            int32_t x1 = basin_x[k + 1] - basin[k + 1] + 2;
             int32_t yy = (level[k] + level[k + 1]) / 2;
             fu_line(x0 << 4, (yy - 3) << 4, x1 << 4, (yy - 3) << 4, T_MID);
             fu_line(x0 << 4, (yy + 3) << 4, x1 << 4, (yy + 3) << 4, T_MID);
