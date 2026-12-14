@@ -142,6 +142,8 @@ lines) gets them back. Before anything goes onto an FM-1:
   seal (fu_folio_seal, the layouts' seal_x/y now unused) removed: the user saw an eye on every page. Untested on hardware.
   The opening from PR #8's later commits: folio_ui.c ui_splash_yale_page (f82v at 144 x 144, y 47..191), ui.c
   splash_scene: VOYNICH CODEX one AF_M line at y 21, "plieuwski" (the user: not PLIEUWSK) AF_S at y 200, the vine at 216.
+- v0.4.6 (the user, 14 Dec: "the eye is still there, the Bluetooth's output: remove it"): folio_ui.c fu_input_ink
+  draws no HAND mark any more (folio_hand_pos / live kept, unused there); the four knob anchors a dot, no ring.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod

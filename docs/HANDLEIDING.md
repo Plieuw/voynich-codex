@@ -438,6 +438,11 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.4.6**: het oog van de Bluetooth is weg.
+  - Het "oog" dat bleef staan was het teken dat de HAND zelf op elke pagina tekende (een ovaal met een stip). Dat is weg:
+    de HAND verzet de knoppen van de pagina, en de tekening volgt ze zoals bij een gedraaide knop.
+  - De vier knoptekens op de modelpagina's zijn nu alleen een stip, zonder kring eromheen.
+  - Alleen het scherm. Niet op een FM-1 getest.
 - **v0.4.5**: bij het opstarten HOST en de HAND, mét beide cores; het "oog" is weg.
   - Jouw foto: de radiostart lukte alleen als de tweede core nog niet liep ("CORE 2 WAIT"). Nu wordt core 2 vlak voor
     de radiostart echt stilgezet en 4 seconden later opnieuw gestart, op dezelfde manier als bij het opstarten. Lukt

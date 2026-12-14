@@ -2621,7 +2621,7 @@ static void fu_input_ink(uint32_t t)
 {
     uint32_t osc = (uint32_t)CHARACTERS[sys.character % NCHAR].osc;
     volatile uint8_t *knobs = mod_knobs(ui_mod);
-    int32_t p = folio_hand_pos, x, y, k;
+    int32_t p = folio_hand_pos, x, y;
     if (ui_mod == MOD_OSC) {
         static const int16_t hx[4] = {120, 84, 120, 156}, hy[4] = {198, 112, 34, 112};
         static const int16_t bx[4] = {60, 120, 180, 120}, by[4] = {80, 80, 80, 176};
@@ -2643,106 +2643,13 @@ static void fu_input_ink(uint32_t t)
             } else {
                 x = bx[i]; y = by[i] + (v - 64) / 6;
             }
-            fu_ellipse(x << 4, y << 4, (3 + v / 32) << 4, 3 << 4, 12, ink);
-            fu_dot(x, y, 1 + v / 64, T_TEXT);
+            fu_dot(x, y, 1 + v / 64, ink);       /* (v0.4.6: a dot, no ring round it: no eye) */
         }
     }
-    if (!folio_hand_live)
-        return;
-    if (ui_mod == MOD_OSC) {
-        if (osc == OSC_HERBARIUM) {              /* f1v family: a living root/leaf follows the hand */
-            y = 198 - p * 154 / 127;
-            x = 120 + fu_sin(t * 170000u + (uint32_t)p * 0x01000000u, 5);
-            fu_line(120 << 4, 198 << 4, x << 4, y << 4, T_ACCENT);
-            fu_line(x << 4, y << 4, (x + 7 + p / 24) << 4, (y - 5 - p / 32) << 4, T_ACCENT);
-            fu_line(x << 4, y << 4, (x + 7 + p / 24) << 4, (y + 5 + p / 32) << 4, T_ACCENT);
-            fu_ellipse((x + 7 + p / 24) << 4, y << 4, (4 + p / 32) << 4, (3 + p / 40) << 4, 12, T_TINT);
-        } else if (osc == OSC_ASTRA) {           /* f68r family: a star travels an unequal orbit */
-            uint32_t a = (uint32_t)p * 0x01000000u + t * 17000u;
-            x = 120 + (fu_cos(a, (62 + p / 5) << 4) >> 4);
-            y = 120 + (fu_sin(a, (62 + p / 5) << 4) >> 4);
-            fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_TINT);
-            fu_ellipse(x << 4, y << 4, 7 << 4, 7 << 4, 16, T_ACCENT);
-            fu_dot(x, y, 2, T_TEXT);
-        } else if (osc == OSC_ROSETTA) {         /* f85v-f86r: the hand moves the string's strike point */
-            x = 24 + p * 192 / 127;
-            fu_line(24 << 4, 120 << 4, 216 << 4, 120 << 4, T_TINT);
-            fu_line(x << 4, 78 << 4, x << 4, 162 << 4, T_ACCENT);
-            fu_ellipse(x << 4, 120 << 4, 7 << 4, 7 << 4, 16, T_ACCENT);
-            fu_dot(240 - x, 120, 2, T_THEME);
-        } else {                                 /* f75r-f84v: a current enters one of the connected pools */
-            k = p * 3 / 128;
-            x = 60 + k * 60;
-            y = 112 + (p & 15);
-            fu_ellipse(x << 4, y << 4, (8 + p / 16) << 4, 5 << 4, 18, T_ACCENT);
-            fu_ellipse(x << 4, y << 4, (13 + p / 12) << 4, 8 << 4, 22, T_TINT);
-            fu_dot(x, y, 2, T_TEXT);
-        }
-        return;
-    }
-    /* Module pages keep their own manuscript grammar: droplets, recipe stars and orbit marks. */
-    switch (ui_mod) {
-    case MOD_ADSR: {
-        int32_t A = sys.adsr[0], D = sys.adsr[1], S = sys.adsr[2];
-        int32_t x0 = 14, xa = x0 + 14 + A * 42 / 127, xd = xa + 10 + D * 42 / 127, xs = xd + 46;
-        int32_t ys = 206 - S * 166 / 127, q = p * 4 / 128;
-        if (q == 0) { x = x0 + (xa - x0) * p / 32; y = 206 - 166 * p / 32; }
-        else if (q == 1) { int32_t r = (p - 32) * 4; x = xa + (xd - xa) * r / 127; y = 40 + (ys - 40) * r / 127; }
-        else if (q == 2) { x = xd + (xs - xd) * (p - 64) / 64; y = ys; }
-        else { x = xs + 2; y = ys + 10; }
-        fu_ellipse(x << 4, y << 4, 6 << 4, 8 << 4, 14, T_ACCENT);
-        fu_dot(x, y, 2, T_TEXT);
-        break;
-    }
-    case MOD_SEQ: {
-        /* Recipe-chain notation: sixteen entries in a serpentine reading path. */
-        static const int16_t sx[16] = {28, 52, 76, 100, 124, 148, 172, 196, 196, 172, 148, 124, 100, 76, 52, 28};
-        static const int16_t sy[16] = {42, 42, 42, 42, 42, 42, 42, 42, 178, 178, 178, 178, 178, 178, 178, 178};
-        int32_t step = p * 15 / 127, n;
-        for (n = 0; n < 15; n++)
-            fu_line(sx[n] << 4, sy[n] << 4, sx[n + 1] << 4, sy[n + 1] << 4, T_DIM);
-        for (n = 0; n < 16; n++)
-            fu_ellipse(sx[n] << 4, sy[n] << 4, (n == step ? 7 : 3) << 4, (n == step ? 7 : 3) << 4, 12, n == step ? T_ACCENT : T_TINT);
-        fu_dot(sx[step], sy[step], 2, T_TEXT);
-        break;
-    }
-    case MOD_ARP: {
-        /* Zodiacal arp: twelve stations around a turning wheel, one station illuminated. */
-        uint32_t n;
-        int32_t step = p * 11 / 127;
-        for (n = 0; n < 12u; n++) {
-            uint32_t a = n * 0x15555555u;
-            x = 120 + (fu_cos(a, 78 << 4) >> 4);
-            y = 120 + (fu_sin(a, 78 << 4) >> 4);
-            fu_ellipse(x << 4, y << 4, (n == (uint32_t)step ? 8 : 3) << 4, (n == (uint32_t)step ? 8 : 3) << 4, 12, n == (uint32_t)step ? T_ACCENT : T_TINT);
-        }
-        {
-            uint32_t a = (uint32_t)step * 0x15555555u;
-            x = 120 + (fu_cos(a, 78 << 4) >> 4);
-            y = 120 + (fu_sin(a, 78 << 4) >> 4);
-            fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_ACCENT);
-            fu_dot(x, y, 2, T_TEXT);
-        }
-        break;
-    }
-    /* FX and REVERB deliberately have no generic overlay here. Their own scenes
-       already draw the selected DSP structure; the live parameter ligatures and
-       those algorithm-specific drawings follow the real knob/hand values. */
-    case MOD_LFO: {
-        uint32_t a = (uint32_t)p * 0x01000000u + t * 9000u;
-        x = 120 + (fu_cos(a, 76 << 4) >> 4); y = 120 + (fu_sin(a, 76 << 4) >> 4);
-        fu_line(120 << 4, 120 << 4, x << 4, y << 4, T_TINT);
-        fu_ellipse(x << 4, y << 4, 6 << 4, 6 << 4, 14, T_ACCENT);
-        fu_dot(x, y, 2, T_TEXT);
-        break;
-    }
-    case MOD_SLOPE:
-        x = 14 + p * 158 / 127; y = 150 - (p * p * 90 / (127 * 127));
-        fu_ellipse(x << 4, y << 4, 6 << 4, 8 << 4, 14, T_ACCENT);
-        break;
-    default:
-        break;
-    }
+    /* (v0.4.6, the user, 14 Dec: "that eye is still there, the Bluetooth's output: remove it"): the HAND draws no mark of
+     * its own on the page any more (it was a ringed dot, an eye, on every folio); it moves the page's knobs, and the
+     * drawing follows them as it does a turned knob */
+    (void)p; (void)t;
 }
 
 static void draw_folio(const char *say)
