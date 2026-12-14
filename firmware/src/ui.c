@@ -1126,7 +1126,7 @@ static void splash_book_frame(uint32_t frame)
             cv_text(ink_in(&AF_L, "VOYNICH", 240), 83, &AF_L, "VOYNICH", gold_dim);
             cv_text(ink_in(&AF_L, "VOYNICH", 240), 81, &AF_L, "VOYNICH", gold);
             cv_text(ink_in(&AF_M, "CODEX", 240), 119, &AF_M, "CODEX", gold);
-            cv_text(ink_in(&AF_S, "PLIEUWSK", 240), 165, &AF_S, "PLIEUWSK", gold);
+            cv_text(ink_in(&AF_S, "PLIEUWSK", 240), 190, &AF_S, "PLIEUWSK", gold);
             fu_ellipse(120 << 4, 190 << 4, 22 << 4, 5 << 4, 24, gold_dim);
             fu_dot(120, 190, 2, gold);
         } else {
@@ -1175,10 +1175,9 @@ static void draw_splash(void)
  * Drawn after the platform is up (main.c: audio and USB already run, the watchdog fed every frame), ~8.5 s:
  *     0 .. 1.5 s  the leather cover; a gilt rule draws itself round it, a spark at its head; the medallion glows up
  *   1.5 .. 2.7 s  the book opens from the spine
- *   2.7 .. 5.2 s  a spark flies over the page in an arc; under it, one by one, large Voynichese letters appear,
- *                 born gold out of a burst of sparks, settling into ink
- *   4.4 .. 6.2 s  under them VOYNICH CODEX writes itself, letter by letter, gold then ink
- *   5.6 .. 7.0 s  the maker's line fades in; a vine grows along the foot of the page, leaf by leaf
+ *   2.7 .. 4.1 s  the Yale source page appears, followed by an illuminated initial and linked italic marginal marks
+ *   4.4 .. 6.2 s  VOYNICH / CODEX writes itself above the scan, letter by letter
+ *   5.6 .. 7.0 s  PLIEUWSK appears at the foot of the page; a small vine grows along the lower rule
  *   7.0 .. 8.5 s  a last shimmer passes over the gilt; then the first folio
  * A key or button ends it, but only once the title is written (after 6.2 s). Fixed colours: the book, not the
  * palette */
