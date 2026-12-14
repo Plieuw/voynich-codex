@@ -2099,6 +2099,8 @@ void ui_splash_yale_page(uint32_t ms)
     fu_tx_on = 1;
     fu_glyph(25, 68, 2u, gold);
     fu_tx_on = 0;
+    fu_tx_s = 256;
+    fu_tx_ox = fu_tx_oy = 0;
     fu_line(25 << 4, 73 << 4, 17 << 4, 85 << 4, gold_dim);
     fu_leaf(17 << 4, 85 << 4, 0x30000000u, 8 << 4, 9000, gold_dim);
     n = (int32_t)(shown > 7u ? 7u : shown);
