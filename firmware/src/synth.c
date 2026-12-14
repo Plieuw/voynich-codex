@@ -249,7 +249,7 @@ typedef struct {
     uint8_t model_id;                             /* OSC_* whose state currently occupies this voice */
     int32_t bloom;                               /* BLOOM / CHEBYSHEV: the bloom, opened at each note, Q15 */
     uint16_t tw[3];                              /* TUBE NETWORK: the three tubes' write places */
-    int32_t qprev[4];                            /* (v0.4.2) the new models' q[0..3] of the block before (Q_RAMP) */
+    int32_t qprev[10];                           /* (v0.4.2) the new models' q[0..9] of the block before (Q_RAMP) */
     uint8_t qprev_ok;                            /* (0 at a note's start, a model change: no glide then) */
     int32_t fold_x0, fold_fb, fold_dc;           /* the FOLD module: ADAA's last in, the last out, the rectifiers' DC */
     int32_t fl[16];                              /* filter.c: the filters' state ([12]: the last out, [13]: the FM) */
@@ -749,12 +749,14 @@ static inline int32_t osc_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint
  * model's knobs a step at a time): the models whose q[0..3] are continuous amounts (a bias in a fold, a depth, a
  * gain) get them glided from the last block's to this one's over the block, a sample at a time, not a jump at the
  * block's edge. A bit per q; discrete ones (XMOD's mode, ...) are left out */
-static uint8_t q_ramp_mask(uint32_t osc)
+static uint32_t q_ramp_mask(uint32_t osc)
 {
     switch (osc) {
     case OSC_PHYLLO: case OSC_RCHAOS: case OSC_DUAL: case OSC_VECTOR: case OSC_COMPLEX: return 7u;
     case OSC_ROOTD: return 15u;
-    case OSC_ORBFM: case OSC_ZODIAC: case OSC_HFOLD: case OSC_XMOD: return 3u;
+    case OSC_ORBFM: case OSC_ZODIAC: case OSC_HFOLD: case OSC_XMOD: case OSC_BLOOM: return 3u;   /* (BLOOM: v0.4.7) */
+    case OSC_CHEBY: return 0x3FFu;            /* (v0.4.7: its eight weights, the drive, the mix) */
+    case OSC_FRACTAL: return 1u;              /* (v0.4.7: q[1], the scale, is a choice of three) */
     default: return 0u;
     }
 }
@@ -767,7 +769,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
                      * MODEL_TRIM_OF(sys.character % NCHAR) >> 3;   /* (Q12, the model's level, v0.3.9) */
     osc_t o;
     filt_t fi;
-    int32_t dq[4];
+    int32_t dq[10];
     uint32_t qm;
     if (v->model_id != blk.ch->osc) {          /* a live voice may outlast a folio change */
         v->xfade_from = v->last_out;
@@ -780,7 +782,7 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
     osc_setup(v, &o, &cinc, &pan, &steps);
     {   /* (Q_RAMP: start where the last block ended, a step a sample towards this block's) */
         uint32_t k, mk = q_ramp_mask(blk.ch->osc);
-        for (k = 0; k < 4u; k++) {
+        for (k = 0; k < 10u; k++) {
             int32_t t = o.q[k];
             dq[k] = 0;
             if (!(mk >> k & 1u))
@@ -823,7 +825,10 @@ static void voice_render(voice_t *v, uint32_t n, int32_t *l, int32_t *r)
         c = osc_sample(v, &o, cinc + (uint32_t)((int64_t)(int32_t)(cinc >> 1) * v->fl[13] >> 14), i, vid);   /* (ORGANISM's
                                                   * feedback in the frequency) */
         if (qm) {                                /* (Q_RAMP) */
-            o.q[0] += dq[0]; o.q[1] += dq[1]; o.q[2] += dq[2]; o.q[3] += dq[3];
+            uint32_t k, m;
+            for (k = 0, m = qm; m; k++, m >>= 1)
+                if (m & 1u)
+                    o.q[k] += dq[k];
         }
         if (blk.ch->osc == OSC_XMOD)              /* (only CROSS-MOD reads the voices' history: one model at a time) */
             xmod_capture(vid, i, c);

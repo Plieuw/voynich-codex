@@ -761,9 +761,14 @@ static int32_t model_sample(voice_t *v, const osc_t *o, uint32_t cinc, uint32_t 
                 /* ga is Q15 sine (|ga| <= 32767): its square fits signed 32-bit.
                  * q0 <= 9600 and q2 <= 4096, so both Q30 link coefficients
                  * fit too. Keep the wide multiply only for state x coefficient. */
-                int64_t forward = ((int64_t)prev * o->rc[8u + n]) >> 30;   /* (gains from the block's setup) */
-                int64_t back = n == 0u ? (((int64_t)v->modal_return * o->rs[8u + n]) >> 30) : 0;
-                yn = (int32_t)(((int64_t)o->rc[n] * *y1 - (int64_t)o->rs[n] * *y2) >> 24) +
+                int64_t fw = (int64_t)prev * o->rc[8u + n], bk = n == 0u ? (int64_t)v->modal_return * o->rs[8u + n] : 0;
+                int64_t forward = fw >= 0 ? fw >> 30 : -((-fw) >> 30);   /* (gains from the block's setup; towards 0) */
+                int64_t back = bk >= 0 ? bk >> 30 : -((-bk) >> 30);
+                /* (v0.4.7, the user: "the tone hangs like a frozen computer": >> 24 rounds down, so a mode never
+                 * died out but settled into a buzz of its own (a fixed-point limit cycle), held for ever; rounded
+                 * towards zero instead, every mode decays to silence) */
+                int64_t acc = (int64_t)o->rc[n] * *y1 - (int64_t)o->rs[n] * *y2;
+                yn = (int32_t)(acc >= 0 ? acc >> 24 : -((-acc) >> 24)) +
                      (exc * o->ga[n] >> 15) + (int32_t)forward + (int32_t)back;
             }
             yn = clamp(yn, -(1 << 20), 1 << 20);

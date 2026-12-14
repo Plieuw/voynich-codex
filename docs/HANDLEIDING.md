@@ -438,6 +438,17 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.4.7**: geen klikjes meer bij BLOOM MULTIPLIER en CHEBYSHEV BLOOM; MODAL ARCHITECTURE blijft niet meer hangen.
+  - BLOOM's SPREAD verschuift de fase van elke laag: elk stapje van de knop (of de HAND) was een sprong, een klik. Nu
+    glijdt het per sample, net als bij PHYLLOTAXIS FOLD in v0.4.2. Gemeten: de grootste sprong van 461 naar 280, wat
+    die klank ook stilstaand al heeft.
+  - CHEBYSHEV BLOOM: al zijn tien waarden (de acht gewichten, de drive, de menging) glijden nu ook.
+  - FRACTAL PHASE: de diepte glijdt; de klank zelf blijft grillig, dat is het model.
+  - MODAL ARCHITECTURE bleef "hangen als een vastgelopen computer": de resonatoren stierven nooit uit maar bleven op
+    een vaste zoem staan (een bekende val van rekenen in hele getallen: de afronding hield ze aan de gang). Nu rondt
+    hij af naar nul toe, en elke mode sterft uit tot stilte. Gemeten met de toets vastgehouden: na een seconde nog een
+    constante 160, nu 0 tot 2.
+  - Niet op een FM-1 getest.
 - **v0.4.6**: het oog van de Bluetooth is weg.
   - Het "oog" dat bleef staan was het teken dat de HAND zelf op elke pagina tekende (een ovaal met een stip). Dat is weg:
     de HAND verzet de knoppen van de pagina, en de tekening volgt ze zoals bij een gedraaide knop.
