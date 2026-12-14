@@ -2121,7 +2121,8 @@ static void rev_scene(uint32_t t)
     int32_t cx = 120 << 4, cy = 112 << 4;
     int32_t wet = sys.rev[0], size = 10 + sys.rev[1] * 42 / 127;
     int32_t tail = 8 + sys.rev[2] * 70 / 127, k;
-    uint32_t ph = t * (9000u + (uint32_t)sys.rev[3] * 1700u);
+    /* rev[3] is the page's motion rate only; it does not alter the reverb DSP. */
+    uint32_t motion_phase = t * (9000u + (uint32_t)sys.rev[3] * 1700u);
     if (sys.rev_algo == REV_VESSEL) {             /* VESSEL: three unequal balnea pools joined by living conduits */
         int32_t water = 150 - tail / 2;
         static const int16_t basin_x[3] = {68, 122, 172};
@@ -2135,7 +2136,7 @@ static void rev_scene(uint32_t t)
             int32_t x = basin_x[k];
             int32_t bottom = 178 - (k == 1 ? 8 : 0);
             int32_t top = 108 + (k == 1 ? -10 : k == 2 ? 5 : 0);
-            int32_t wobble = fu_sin(ph + (uint32_t)k * 0x55555555u, 3 + wet / 32);
+            int32_t wobble = fu_sin(motion_phase + (uint32_t)k * 0x55555555u, 3 + wet / 32);
             level[k] = water + (k - 1) * 5 + wobble;
             /* Open, asymmetrical basins: rim, sloping sides and rounded foot. */
             fu_line((x - basin[k]) << 4, top << 4, (x - basin[k] + 4) << 4, (bottom - 12) << 4, T_THEME);
@@ -2161,14 +2162,14 @@ static void rev_scene(uint32_t t)
             fu_line(x0 << 4, (yy - 3) << 4, x0 << 4, (yy + 3) << 4, T_TINT);
             fu_line(x1 << 4, (yy - 3) << 4, x1 << 4, (yy + 3) << 4, T_TINT);
             if (wet > 20)
-                fu_dot((x0 + x1) / 2, yy + fu_sin(ph + (uint32_t)k * 0x40000000u, 2), 1, T_ACCENT);
+                fu_dot((x0 + x1) / 2, yy + fu_sin(motion_phase + (uint32_t)k * 0x40000000u, 2), 1, T_ACCENT);
         }
         fu_line(48 << 4, 188 << 4, 192 << 4, 188 << 4, T_DIM);
     } else if (sys.rev_algo == REV_CATHEDRAL) {   /* CATHEDRAL: a vaulted nave with diffuse side chapels */
         /* Pointed ribs converge into a high nave. The tail lengthens the
          * vault and its descending reflections; size widens the side aisles.
          * Wet adds diffuse light between the ribs rather than more ring echoes. */
-        int32_t half = 30 + size, crown = 42 + tail / 2;
+        int32_t half = 30 + size, crown = 82 - tail / 2;
         for (k = 0; k < 5; k++) {
             int32_t x = 120 - half + k * (half * 2 / 4);
             int32_t peak = crown + (k == 2 ? -8 : (k & 1) ? 5 : 0);
@@ -2188,7 +2189,7 @@ static void rev_scene(uint32_t t)
                     yy << 4, T_TINT);
         }
         for (k = 0; k < 12; k++) {
-            uint32_t a = ph + (uint32_t)k * 0x15555555u;
+            uint32_t a = motion_phase + (uint32_t)k * 0x15555555u;
             int32_t x = 120 + fu_cos(a, half - 5);
             int32_t y = 112 + fu_sin(a * 3u, 24 + tail / 3);
             if (wet > 24 || (k & 3) == 0)
@@ -2215,7 +2216,7 @@ static void rev_scene(uint32_t t)
         }
         /* Unequal modal paths cross the plate; decay controls how many remain visible. */
         for (k = 0; k < 9; k++) {
-            uint32_t a = ph * (uint32_t)(k + 1) + (uint32_t)k * 0x15555555u;
+            uint32_t a = motion_phase * (uint32_t)(k + 1) + (uint32_t)k * 0x15555555u;
             int32_t reach = 20 + size + k * (tail / 9);
             int32_t x = 120 + fu_cos(a, reach);
             int32_t y = 112 + fu_sin(a * (uint32_t)(1 + (k & 1)), reach * 3 / 5);
@@ -2235,7 +2236,7 @@ static void rev_scene(uint32_t t)
             int32_t hx = 120 + ((k & 1) ? 1 : -1) * (8 + k * spread / 5);
             int32_t count = 2 + tail / 16;
             int32_t j;
-            uint32_t ha = ph * (uint32_t)(k + 1) + (uint32_t)k * 0x1C71C71Cu;
+            uint32_t ha = motion_phase * (uint32_t)(k + 1) + (uint32_t)k * 0x1C71C71Cu;
             int32_t drift = fu_sin(ha, 4 + k);
             int32_t base_y = 198 - k * 5;
             int32_t top_y = base_y - reach * (8 - k) / 8;
