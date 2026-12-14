@@ -200,7 +200,7 @@ static inline int32_t shift_read(const line_t *ln, uint32_t *ph, uint32_t step, 
 }
 static inline uint32_t shift_step(uint32_t r12, uint32_t wb)   /* (4096 - r) / 4096 of the window a sample */
 {
-    return (uint32_t)((4096 - (int32_t)r12) << (20u - wb));
+    return (uint32_t)(4096 - (int32_t)r12) << (20u - wb);
 }
 static const uint16_t SEMI[25] = {2048, 2170, 2299, 2435, 2580, 2734, 2896, 3069, 3251, 3444, 3649, 3866, 4096,
                                   4340, 4598, 4871, 5161, 5468, 5793, 6137, 6502, 6889, 7298, 7732, 8192};

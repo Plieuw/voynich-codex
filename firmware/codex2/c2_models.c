@@ -310,7 +310,7 @@ static void m_balnea(c2_voice_t *v, int32_t *o, uint32_t n)
         int32_t sine, tri, saw, b, w, cur;
         G_STEP(4)
         v->ph[0] += v->inc;
-        ph = v->ph[0] + ((uint32_t)(c2_sin(v->ph[0]) * bend) << 1);   /* BEND: the phase bent by itself */
+        ph = v->ph[0] + ((uint32_t)(c2_sin(v->ph[0]) * bend) << 1u);   /* BEND: the phase bent by itself */
         sine = c2_sin(ph);
         tri = ph < 0x40000000u ? (int32_t)(ph >> 15) : ph < 0xC0000000u ? 65536 - (int32_t)(ph >> 15)
                                                                           : (int32_t)(ph >> 15) - 131072;
@@ -360,7 +360,7 @@ static void m_fold(c2_voice_t *v, int32_t *o, uint32_t n)
     int32_t tg[4];
     uint32_t i;
     tg[0] = 256 + (kq(0) >> 4);                  /* FOLD: x 1 .. ~9 (Q8) */
-    tg[1] = (kq(1) - 16384) << 1;                /* SYMMETRY: a bias (a phase, Q15 of a quarter turn) */
+    tg[1] = (kq(1) - 16384) * 2;                /* SYMMETRY: a bias (a phase, Q15 of a quarter turn) */
     tg[2] = kq(2) >> 1;                          /* HARMONIC: the octave in the source */
     tg[3] = 4000 + (kq(3) >> 1) + (kq(3) >> 2);  /* COLOUR: the folded sound's low-pass */
     G_BEGIN(tg, 4)
@@ -441,7 +441,7 @@ static void m_herbarium(c2_voice_t *v, int32_t *o, uint32_t n)
             uint32_t ik = v->inc + d * (uint32_t)k;
             ik += (uint32_t)(sway[k] * (int32_t)(ik >> 20));
             if (ik >= 0x70000000u) break;
-            v->s[k] += (int32_t)ik;
+            v->s[k] = (int32_t)((uint32_t)v->s[k] + ik);   /* (a phase: wraps, unsigned) */
             sum += (c2_sin((uint32_t)v->s[k]) * v->g[k]) >> 15;
         }
         o[i] = sum >> 2;

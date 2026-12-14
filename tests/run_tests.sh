@@ -84,16 +84,10 @@ run "CODEX 2: the screen, every page drawn, nothing off it, settings round trip 
 # CODEX 1 (its files still here, no longer built into the firmware)
 $CC -o "$OUT/liminal_test" tests/liminal_test.c -lm -pthread
 run "keyboard, MIDI in, events, synth: notes, octave, held notes, voices, pitch, two cores bit for bit" "$OUT/liminal_test" "$OUT/liminal.wav"
+# (the sanitizers on what ships: CODEX 2's engine)
 ${CC%% *} -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
-    -o "$OUT/liminal_test_san" tests/liminal_test.c -lm -pthread
-run "the same under ASan / UBSan" san_try "$OUT/liminal_test_san"
-printf 'int main(void){return 0;}\n' > "$OUT/tsan_probe.c"
-if ${CC%% *} -fsanitize=thread -o "$OUT/tsan_probe" "$OUT/tsan_probe.c" 2>/dev/null && ${NORAND} "$OUT/tsan_probe" 2>/dev/null &&
-   ${CC%% *} -O1 -g -w -fsanitize=thread -o "$OUT/liminal_test_tsan" tests/liminal_test.c -lm -pthread 2>/dev/null; then
-    run "the second core as a real thread, under ThreadSanitizer" san_try "$OUT/liminal_test_tsan"
-else
-    echo "== skip ThreadSanitizer (not available here)"
-fi
+    -o "$OUT/c2_test_san" tests/c2_test.c -lm
+run "CODEX 2's engine under ASan / UBSan" san_try "$OUT/c2_test_san"
 
 rm -rf "$OUT/ui" && mkdir -p "$OUT/ui"
 $CC -Ibuild/gen -o "$OUT/ui_shot" tests/ui_shot.c -lm

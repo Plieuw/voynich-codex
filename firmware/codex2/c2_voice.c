@@ -132,7 +132,7 @@ void c2_block_begin(uint32_t n)
     c2.velo = (int32_t)(s->vca[2] & 127u) * 258;
     c2.fold_mix = (int32_t)(s->fold[2] & 127u) * 258;
     c2.fold_g = 256 + ((c2_eff(s->fold[0], C2_DST_FOLD) * 12) >> 8);
-    c2.fold_b = ((int32_t)(s->fold[1] & 127u) - 64) << 8;
+    c2.fold_b = ((int32_t)(s->fold[1] & 127u) - 64) * 256;
     c2.cut = (uint32_t)c2_eff(s->filt[0], C2_DST_CUTOFF) << 1;
     c2.fk = 2 * 65536 - ((c2_eff(s->filt[1], C2_DST_RESO) * 1000) >> 8);   /* RESONANCE: k 2 .. ~0.06 */
     c2.morph = (int32_t)(s->filt[2] & 127u) * 516;
@@ -171,7 +171,7 @@ void c2_render(uint32_t mask, int32_t *l, int32_t *r, uint32_t n)
             fs[i] = (fa[i] - v->fa[i]) >> 5;
         vg = 32767 - ((c2.velo * (127 - (int32_t)v->vel)) >> 7);   /* VELOCITY: how much it matters */
         vg = (int32_t)(((int64_t)vg * c2.gain) >> 12);
-        pan = 16384 + ((((int32_t)v->note - 60) * (int32_t)(s->vca[3] & 127u)) << 1);   /* SPREAD: by the note */
+        pan = 16384 + (((int32_t)v->note - 60) * (int32_t)(s->vca[3] & 127u)) * 2;   /* SPREAD: by the note */
         pan = c2_clamp(pan, 2048, 30719);
         for (i = 0; i < n; i++) {
             int32_t x = o[i], e, a;
