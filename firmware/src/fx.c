@@ -894,7 +894,13 @@ static void fx_block(int32_t *l, int32_t *r, uint32_t n)
                         fx.algo == FX_GLASS ? 10000u + (uint32_t)P0 * 30u :
                         fx.algo == FX_HARMONIC ? 10000u + (uint32_t)P2 * 50u : fx.algo == FX_ROOT ? 9000u+(uint32_t)P1*180u : fx.algo == FX_MERCURY ? 7000u+(uint32_t)P2*120u : fx.algo == FX_GRAVITY ? 5000u+(uint32_t)P2*20u : fx.algo == FX_ORGANISM ? 11000u+(uint32_t)P1*120u :
                         fx.algo == FX_SIX_VOICE ? 5000u + (uint32_t)P0 * 240u : 25000u;
-        fx.mod += rate * n / CTL * 16u;          /* (the slow motion inside: orbits, rotation, the FDN's wobble) */
+        /* (v0.5.2: locked to the beat: the cycle of 2^j beats nearest the free rate, 1/4 .. 64 beats) */
+        uint32_t want = rate / 2u, inc;
+        int32_t j = 6;
+        while (j > -2 && (j >= 0 ? blk.beat_inc >> (uint32_t)j : blk.beat_inc << (uint32_t)-j) * 3u < want * 2u)
+            j--;
+        inc = j >= 0 ? blk.beat_inc >> (uint32_t)j : blk.beat_inc << (uint32_t)-j;
+        fx.mod = sync_pll(fx.mod, inc * n, beat_shr(j));   /* (the slow motion inside: orbits, rotation, the FDN's wobble) */
     }
 }
 

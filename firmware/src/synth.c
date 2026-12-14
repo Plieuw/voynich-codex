@@ -280,6 +280,7 @@ static struct {
     int32_t lfo_val[4];                          /* LFO: the four LFOs now, Q15 (the drawing shows them too) */
     int32_t mod_src[11];                         /* the Voynich Matrix's sources: LFO A-D, velocity, pitch, beat, S&H, SEQ, ARP, LOGIC */
     int16_t mod[13];                             /* the Voynich Matrix: block-rate modulation, signed destination units */
+    int32_t spot_dt;                             /* (v0.5.1) the page's dark spot: TIMBRE's small offset */
     uint32_t fold_type;                          /* FOLD: the type (FOLD_*, 0: none), drive Q8, bias, mix Q15 */
     int32_t fold_g, fold_bias, fold_mix;
     uint32_t filt_world;                         /* filter.c: the world (FW_*) */
@@ -332,6 +333,30 @@ static uint32_t beat_count;                      /* beats since the start (HERBA
 static uint32_t synth_clock;                     /* samples rendered (the external clock's time base, keys.c) */
 static uint32_t ext_beat_inc;                    /* an external MIDI clock's beat step per sample (0: none; keys.c) */
 static uint8_t tempo(void) { return sys.bpm_ext ? sys.bpm_ext : sys.bpm; }   /* the tempo that plays (external first) */
+/* SYNC (v0.5.2, the user, 14 Dec: "as much of the DSP as possible synced to the note gate and the BPM"): the slow
+ * motions (the LFOs, the SLOPE's CYCLE, the FX's inner motion) take their phase from the beat, not their own clocks.
+ * beat_shr(j): the beat position as a phase of a cycle of 2^j beats (j < 0: 2^-j cycles a beat). beat_m192(m): the
+ * phase of a cycle of 192 / m beats (m = 3: 64 beats .. 1152: six a beat), the triplets included; computed from the
+ * beat each block (no drift), a little short of exact only in the lowest bits. sync_pll: a phase that runs at the
+ * locked rate and is pulled to the target over ~50 ms, so a knob turned (a new division) or the beat restarted (a
+ * first note) glides instead of jumping */
+static uint32_t beat_shr(int32_t j)
+{
+    if (j <= 0)
+        return synth_beat << (uint32_t)-j;
+    return (uint32_t)((((uint64_t)beat_count << 32) | synth_beat) >> (uint32_t)j);
+}
+static uint32_t beat_m192(uint32_t m)
+{
+    uint32_t r = (beat_count % 192u) * m % 192u;   /* (block rate: the divider is fine here) */
+    uint32_t whole = r * 22369621u + r / 3u;     /* (r x 2^32 / 192) */
+    return whole + (uint32_t)(((uint64_t)synth_beat * (m * 10923u)) >> 21);   /* (+ beat x m / 192) */
+}
+static uint32_t sync_pll(uint32_t ph, uint32_t inc_n, uint32_t target)
+{
+    ph += inc_n;
+    return ph + (uint32_t)((int32_t)(target - ph) >> 6);
+}
 /* the ray spacing per interval over the lowest note, 0..24 semitones: 2^(x/12), Q12 */
 static const uint16_t HERB_SPACING[25] = {4096, 4340, 4598, 4871, 5161, 5468, 5793, 6137, 6502, 6889, 7298, 7732, 8192,
                                           8679, 9195, 9742, 10321, 10935, 11585, 12274, 13004, 13777, 14596, 15464, 16384};
@@ -375,7 +400,7 @@ static void voice_targets(voice_t *v)
     dev[D_PITCH] = clamp(((int32_t)v->note - 60) * 2, -64, 64);
     for (j = 1; j < ND; j++) {
         base[j] = blk.lvl[j];
-        if (j == D_TIMBRE) base[j] += blk.mod[0];
+        if (j == D_TIMBRE) base[j] += blk.mod[0] + blk.spot_dt;
         if (j == D_MOTION) base[j] += blk.mod[1];
         if (j == D_SPACE) base[j] += blk.mod[2];
         base[j] = clamp(base[j], 0, 127);
@@ -974,14 +999,19 @@ static void lfo_settle(void)
         blk.lfo_val[k] = depth ? lfo_shape(ph, k, shape) : 0;
     }
 }
-static void lfo_advance(uint32_t n)              /* (core 0, after the block) */
+/* (v0.5.2) RATE in sixteen steps of the beat: 64 48 32 24 16 12 8 6 4 3 2 1 beats a cycle, then 2 3 4 6 cycles a
+ * beat (cycles per 192 beats below); SPREAD: the other three at whole multiples of the first (x1..x4 at 127) */
+static const uint16_t LFO_M192[16] = {3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 192, 384, 576, 768, 1152};
+static uint32_t lfo_base;
+static void lfo_advance(uint32_t n)              /* (core 0, after the block: the beat already moved on) */
 {
-    uint32_t k, r = sys.lfo[0] & 127u, spread = sys.lfo[2] & 127u;
-    uint32_t inc = (93459u << (r / 16u)) / 16u * (16u + r % 16u) * n / CTL;   /* (0.03 Hz x 2^(r / 16), a block) */
+    uint32_t k, m = LFO_M192[(sys.lfo[0] & 127u) >> 3], spread = sys.lfo[2] & 127u;
+    uint32_t inc = (uint32_t)(((uint64_t)blk.beat_inc * (m * 10923u)) >> 21);
+    lfo_base = sync_pll(lfo_base, inc * n, beat_m192(m));
     for (k = 0; k < 4u; k++) {
         uint32_t was = lfo_ph[k];
-        lfo_ph[k] += inc + inc / 4u * k * spread / 127u;
-        if (lfo_ph[k] < was)                     /* (a round: sample-and-hold takes a new value) */
+        lfo_ph[k] = lfo_base * (1u + (k * spread + 63u) / 127u);
+        if (lfo_ph[k] < was && was - lfo_ph[k] > 0x80000000u)   /* (a round: sample-and-hold takes a new value) */
             lfo_sh[k] = (int32_t)(lcg(&lfo_rnd) >> 16) - 32768;
     }
 }
@@ -997,6 +1027,8 @@ static void lfo_advance(uint32_t n)              /* (core 0, after the block) */
 static int32_t slope_v;                          /* now, 0..32767 */
 static uint8_t slope_up;                         /* TRIGGER, CYCLE: rising */
 static uint32_t slope_trig, slope_seen;          /* note ons counted (synth_note_on); those the SLOPE has seen */
+static uint32_t slope_grid;                      /* (CYCLE: the grid point last seen, and its size) */
+static int8_t slope_gj;
 static uint8_t slope_note = 60;                  /* the last note played (FOLLOW) */
 static uint16_t slope_tab[128];                  /* (v0.3.5: the step a block for each knob value, made once: synth_init) */
 static int32_t slope_step_calc(uint32_t knob, uint32_t n)   /* full scale per block: ~1 ms .. ~7 s, exponential */
@@ -1027,11 +1059,25 @@ static void slope_advance(uint32_t n)            /* (core 0, after the block) */
             slope_up = 0;
         target = slope_up ? 32767 : 0;
         break;
-    case SLOPE_CYCLE:
-        if (slope_v >= 32767) slope_up = 0;
-        else if (slope_v <= 0) slope_up = 1;
+    case SLOPE_CYCLE: {                          /* (v0.5.2: a rise and fall from every point of a beat grid: the
+                                                  * grid the shortest of 1/4 .. 16 beats the whole rise and fall fits) */
+        uint32_t len = 32767u / (uint32_t)up * n + 32767u / (uint32_t)dn * n, beat = 0xFFFFFFFFu / blk.beat_inc;
+        int32_t j = -2;
+        uint32_t idx;
+        while (j < 4 && (j < 0 ? beat >> (uint32_t)-j : beat << (uint32_t)j) < len)
+            j++;
+        idx = j < 0 ? synth_beat >> (32u + (uint32_t)j) : beat_count >> (uint32_t)j;
+        if (idx != slope_grid || j != slope_gj) {
+            if (idx != slope_grid)
+                slope_up = 1;
+            slope_grid = idx;
+            slope_gj = (int8_t)j;
+        }
+        if (slope_up && slope_v >= 32767)
+            slope_up = 0;
         target = slope_up ? 32767 : 0;
         break;
+    }
     default:                                     /* FOLLOW: two octaves under C4 .. two over, as 0 .. 1 */
         target = clamp(((int32_t)slope_note - 36) * 32767 / 48, 0, 32767);
         break;
@@ -1041,11 +1087,17 @@ static void slope_advance(uint32_t n)            /* (core 0, after the block) */
 }
 
 /* the block's shared values from the knobs (core 0, before the split); also at a note on */
+/* THE DARK SPOT (v0.5.1, the user, 14 Dec: "a dark spot in the background, moving with each of the 128 presets; its
+ * place reused for small deviations in the DSP"): folio_ui.c bakes the sheepskin from the preset's number and finds its
+ * darkest stain; its x (left .. right) tunes the notes started after it by -6 .. +6 cents (synth_spot_dx, /4096), its y
+ * (top .. bottom) moves TIMBRE by -3 .. +3 (synth_spot_dt). Main loop writes, the audio reads (single words) */
+static volatile int32_t synth_spot_dx, synth_spot_dt;
 static void synth_settle(void)
 {
     uint32_t j, ch = sys.character < NCHAR ? sys.character : 0u, rel;
     blk.ch = &CHARACTERS[ch];
     blk.coupling = sys.coupling & 127u;
+    blk.spot_dt = synth_spot_dt;
     blk.lvl[D_PITCH] = 64;
     for (j = 1; j < ND; j++)
         blk.lvl[j] = (int16_t)(sys.lvl[j - 1] & 127u);
@@ -1119,6 +1171,13 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
 {
     uint32_t k, pick = NVOICE, oldest = 0xFFFFFFFFu;
     note &= 127u;
+    if (!ext_beat_inc && !(sys.seq[0] >= 8u || sys.arp[0] != 0u)) {   /* (v0.5.2: the note gate starts the beat: the
+                                                  * first note out of silence, no external clock, no player running) */
+        for (k = 0; k < NVOICE && voice[k].stage == ST_OFF; k++)
+            ;
+        if (k == NVOICE)
+            synth_beat = beat_count = 0;
+    }
     slope_trig++;                                /* (the SLOPE's TRIGGER; FOLLOW's note) */
     slope_note = (uint8_t)note;
     synth_settle();
@@ -1182,7 +1241,8 @@ static void synth_note_on(uint32_t note, uint32_t vel, uint32_t zones)
         v->note = (uint8_t)note;
         v->vel = (uint8_t)(vel & 127u);
         v->zones = (uint8_t)(zones | ZONE_PITCH);
-        v->inc = NOTE_INC[note];
+        v->inc = (uint32_t)((uint64_t)NOTE_INC[note] * (uint32_t)(4096 + synth_spot_dx) >> 12);   /* (v0.5.1: the dark
+                                                  * spot's place across the page: a few cents, per preset) */
         v->lfo_ph = 0;
         v->rnd = 0x9E3779B9u ^ note * 2654435761u;
         voice_targets(v);
@@ -1249,7 +1309,9 @@ static void synth_kill(void)                     /* silence at once: shared by b
     fx_reset();
     rev_reset();
     slope_v = 0; slope_up = 0; slope_trig = slope_seen = 0; slope_note = 60;   /* (the SLOPE: from rest) */
+    slope_grid = 0; slope_gj = 0; lfo_base = 0;   /* (v0.5.2: the synced phases from rest) */
     beat_count = 0;
+    synth_beat = 0;                              /* (v0.5.2: the beat from its start too: the LFOs read it) */
     synth_clock = 0;
 }
 

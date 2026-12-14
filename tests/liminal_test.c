@@ -2182,6 +2182,51 @@ static void slope_tests(void)
     reset();
 }
 
+/* v0.5.2 SYNC: the LFOs, the SLOPE's CYCLE and the FX's motion take their phase from the beat; the first note out of
+ * silence starts the beat */
+static void sync_tests(void)
+{
+    uint8_t keep_lfo0 = sys.lfo[0], keep_lfo2 = sys.lfo[2], keep_bpm = sys.bpm, keep_algo = sys.slope_algo;
+    uint8_t keep_s0 = sys.slope[0], keep_s1 = sys.slope[1], keep_seq = sys.seq[0], keep_arp = sys.arp[0];
+    uint32_t b, k, worst = 0, starts = 0, last = 0, rises = 0;
+    reset();
+    sys.bpm = 120; sys.lfo[0] = 88; sys.lfo[2] = 127; sys.seq[0] = 0; sys.arp[0] = 0;   /* (1 beat a cycle; x1..x4) */
+    for (b = 0; b < 3000u; b++) {
+        block();
+        if (b > 1000u) {
+            uint32_t e = lfo_base - beat_m192(192u);
+            e = e > 0x80000000u ? 0u - e : e;
+            if (e > worst) worst = e;
+        }
+    }
+    check("SYNC: the LFO stays on the beat (within 1 %)", worst < 0x02000000u);
+    check("SYNC: SPREAD 127 = whole multiples", lfo_ph[3] == lfo_base * 4u && lfo_ph[1] == lfo_base * 2u);
+    sys.lfo[0] = 0;                              /* (a new division: it glides, then it is on the beat again) */
+    for (b = 0; b < 400u; b++) block();
+    {   uint32_t e = lfo_base - beat_m192(3u); e = e > 0x80000000u ? 0u - e : e;
+        check("SYNC: a new RATE locks again", e < 0x01000000u); }
+    reset();
+    for (b = 0; b < 100u; b++) block();
+    synth_note_on(60, 100, ZONE_ALL);
+    check("SYNC: the first note out of silence starts the beat", synth_beat == 0 && beat_count == 0);
+    for (b = 0; b < 100u; b++) block();
+    k = synth_beat;
+    synth_note_on(64, 100, ZONE_ALL);
+    check("SYNC: a note while another sounds leaves the beat", synth_beat == k);
+    synth_all_off();
+    reset();
+    sys.slope_algo = SLOPE_CYCLE; sys.slope[0] = 10; sys.slope[1] = 10;   /* (short: a quarter-beat grid) */
+    for (b = 0; b < 4000u; b++) {
+        int up0 = slope_up;
+        block();
+        if (slope_up && !up0) { rises++; if (last) { uint32_t d = b - last; if (d > starts) starts = d; } last = b; }
+    }
+    check("SLOPE CYCLE: rises on the beat grid", rises > 20u && starts >= 170u && starts <= 174u);
+    sys.lfo[0] = keep_lfo0; sys.lfo[2] = keep_lfo2; sys.bpm = keep_bpm; sys.slope_algo = keep_algo;
+    sys.slope[0] = keep_s0; sys.slope[1] = keep_s1; sys.seq[0] = keep_seq; sys.arp[0] = keep_arp;
+    reset();
+}
+
 /* v0.3.0: the presets carry the players: a good part of them play by themselves once a key is held, of every engine,
  * and a sound without a player turns the one before off */
 static void preset_player_tests(void)
@@ -2937,6 +2982,7 @@ int main(int argc, char **argv)
     patch_tests();
     preset_player_tests();
     loop_tests();
+    sync_tests();
     c1_jobs = 0;
     c1_mode = 1;
     reset();

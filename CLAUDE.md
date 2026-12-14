@@ -168,6 +168,16 @@ lines) gets them back. Before anything goes onto an FM-1:
   positions counted from that beat; the chord stays (a new one after all keys up replaces it; none: KEY_BASE_NOTE + 7 +
   12 octave); PLAY again stops; MIDI START sets the origin to 0. Tests: loop_tests(). PLAY's red LED: flicker while
   waiting, a flash each beat over the mid glow while running (green, core 2, off meanwhile).
+- v0.5.1 (the user, 14 Dec: a dark spot in the background moving per preset, its place reused for small DSP
+  deviations): folio_ui.c fu_skin seeded by sys.patch (fu_skin_seed), re-baked when the preset changes (fu_skin_for);
+  the darkest stain off the rim -> synth.c synth_spot_dx (new notes' inc x (4096 + dx) / 4096, -5..+5 cents) and
+  synth_spot_dt (TIMBRE -3..+3 via blk.spot_dt). Main loop writes, the audio reads.
+- v0.5.2 SYNC (the user, 14 Dec: "as much DSP as possible synced to the note gate and the BPM"): synth.c beat_shr /
+  beat_m192 / sync_pll (phase from the beat, pulled over ~50 ms); LFO RATE = LFO_M192 (16 steps, 64 beats .. 6 a
+  beat), SPREAD whole multiples x1..x4 (lfo_base); SLOPE CYCLE retriggers on a 2^j-beat grid (slope_grid / slope_gj);
+  fx.c fx.mod locked to 2^j beats nearest the free rate; synth_note_on restarts the beat (synth_beat = beat_count = 0)
+  on the first note out of silence (no external clock, no player); synth_kill resets synth_beat. Tests: sync_tests().
+  Left free: TAPE / HARMONIC / MIRROR delay times (ms).
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod

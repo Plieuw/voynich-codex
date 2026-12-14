@@ -143,9 +143,11 @@ static int32_t fu_noise(int32_t x, int32_t y, uint32_t sh, uint32_t seed)   /* b
     c += (d - c) * fx >> 8;
     return a + ((c - a) * fy >> 8);
 }
+static uint32_t fu_skin_seed;                    /* (v0.5.1) the preset's number: every one its own skin */
 static int32_t fu_skin(int32_t x, int32_t y)     /* the stain at (x, y): 0 .. ~(FU_SKIN_LV) x 64 */
 {
-    int32_t v = (fu_noise(x, y, 6u, 0x51u) * 5 + fu_noise(x, y, 5u, 0xA3u) * 3) >> 3;   /* 0 .. 255 */
+    int32_t v = (fu_noise(x, y, 6u, 0x51u ^ fu_skin_seed * 0x9E3779B9u) * 5 +
+                 fu_noise(x, y, 5u, 0xA3u ^ fu_skin_seed * 0x85EBCA6Bu) * 3) >> 3;   /* 0 .. 255 */
     int32_t e = x < y ? x : y, k;
     v = v > 108 ? (v - 108) * 5 >> 1 : 0;        /* (only the darker part shows: blotches on a clean skin) */
     if (239 - x < e) e = 239 - x;
@@ -164,26 +166,35 @@ static int32_t fu_skin(int32_t x, int32_t y)     /* the stain at (x, y): 0 .. ~(
 }
 static uint8_t fu_skin_map[120 * 120 / 2] __attribute__((section(".pool")));   /* a level per 2 x 2 px, two a byte */
 static uint8_t fu_skin_made;
-static void fu_skin_make(void)                   /* once: the skin's levels, ordered so the steps do not band */
+static uint32_t fu_skin_for = 0xFFFFFFFFu;       /* (the preset the skin was baked for) */
+static void fu_skin_make(void)                   /* the skin's levels, ordered so the steps do not band: per preset */
 {
     static const uint8_t ORD[2][2] = {{0, 32}, {48, 16}};
-    uint32_t bx, by;
+    uint32_t bx, by, best = 0, sx = 120, sy = 120;
+    fu_skin_seed = fu_skin_for = sys.patch;
     for (by = 0; by < 120u; by++)
         for (bx = 0; bx < 120u; bx++) {
-            int32_t v = fu_skin((int32_t)bx * 2, (int32_t)by * 2) + ORD[by & 1u][bx & 1u], l = v >> 6;
+            int32_t raw = fu_skin((int32_t)bx * 2, (int32_t)by * 2), v = raw + ORD[by & 1u][bx & 1u], l = v >> 6;
+            if (bx >= 16u && bx < 104u && by >= 16u && by < 104u && (uint32_t)raw > best) {
+                best = (uint32_t)raw;            /* (the darkest stain, off the rim: the dark spot) */
+                sx = bx * 2u;
+                sy = by * 2u;
+            }
             uint32_t at = by * 120u + bx;
             l = l < 0 ? 0 : l > FU_SKIN_LV ? FU_SKIN_LV : l;
             fu_skin_map[at >> 1] = (uint8_t)((fu_skin_map[at >> 1] & (at & 1u ? 0x0Fu : 0xF0u)) | ((uint32_t)l << (at & 1u ? 4 : 0)));
         }
     fu_skin_made = 1;
+    synth_spot_dx = ((int32_t)sx - 120) / 8;   /* (32 .. 206 -> about -11 .. +11 /4096: -5 .. +5 cents) */
+    synth_spot_dt = ((int32_t)sy - 120) / 29;  /* (-3 .. +3 of TIMBRE) */
 }
 static void fu_skin_ground(void)
 {
     uint16_t lv[FU_SKIN_LV + 1];
     int32_t y, x, k, y0 = -cv_oy, y1 = -cv_oy + (int32_t)cv_h;
     uint16_t stain = RGB(150, 104, 44);          /* (old yellowing: a brown ochre) */
-    if (!fu_skin_made)
-        fu_skin_make();
+    if (!fu_skin_made || fu_skin_for != sys.patch)
+        fu_skin_make();                          /* (a new preset: a new skin, its dark spot elsewhere) */
     for (k = 0; k <= FU_SKIN_LV; k++)
         lv[k] = swap16(ux_mix(T_BG, stain, k * 6));   /* (0 .. 36 %) */
     for (y = y0 < 0 ? 0 : y0; y < y1 && y < 240; y++) {

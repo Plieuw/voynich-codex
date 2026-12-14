@@ -438,6 +438,27 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.5.2**: alles wat langzaam beweegt loopt nu mee met de BPM en met je eerste noot.
+  - **LFO**: RATE in zestien stappen van de tel: 64, 48, 32, 24, 16, 12, 8, 6, 4, 3, 2 of 1 tel per golf, of 2, 3,
+    4 of 6 golven per tel. SPREAD zet de andere drie op 2, 3 en 4 keer de eerste (hele veelvouden), dus ze blijven
+    samen op de maat.
+  - **SLOPE CYCLE**: begint elke keer opnieuw op een tel-raster (1/4 tel tot 16 tellen; het kortste raster waarin de
+    hele RISE + FALL past).
+  - **FX**: de langzame beweging binnenin (chorus, rotatie, het wiegen van de galm) loopt in 1/4 tel tot 64 tellen per
+    rondje, het dichtst bij wat de knop eerst gaf.
+  - **Note gate**: de eerste noot uit stilte start de tel opnieuw (geen externe MIDI-klok, geen SEQ/ARP aan). LFO,
+    FX-beweging, HERBARIUM en de SLOPE beginnen dan met je noot. Een knop draaien of de tel herstarten glijdt (~50 ms),
+    het springt niet.
+  - Al gesynct: de ADSR en SLOPE GATE/TRIGGER (gate), HERBARIUM, BALNEA, MERIDIAN PULSE, ZODIAC, de delays van
+    CONSTELLATION, FRACTAL en GATE (BPM). Nog vrij: de echotijden van TAPE, HARMONIC en MIRROR (in ms).
+  - Niet op een FM-1 getest.
+- **v0.5.1**: de donkere vlek in de achtergrond verspringt per preset, en speelt mee.
+  - Het perkament (de vlekken, de randen, de waterlijnen) is voor elk van de 128 presets anders: kies je een preset,
+    dan krijgt de pagina een eigen huid.
+  - De donkerste vlek (niet aan de rand) zegt iets over de klank: hoe verder naar rechts, hoe hoger de noten
+    (-5 .. +5 cent, voor de noten die je daarna speelt), hoe lager op de pagina, hoe meer TIMBRE (-3 .. +3). Kleine
+    afwijkingen, zoals twee exemplaren van hetzelfde instrument verschillen.
+  - Niet op een FM-1 getest.
 - **v0.5.0**: LOOP: de sequencer en de arp starten met PLAY, op de volgende tel van het tempo.
   - Staat SEQ of ARP aan, dan zet **PLAY** (op elke pagina behalve NETWORK) de LOOP aan: hij begint op de volgende
     tel van de BPM, de frase vanaf stap 1, en speelt door zonder dat je een toets vasthoudt. Het laatst gespeelde
