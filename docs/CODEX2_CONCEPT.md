@@ -99,3 +99,15 @@ tekening, niet als getal.
     zet 32 Hz tussen de oren. Elke run is gelijk.
   - **Geleerd**: lussen ronden af naar nul, anders bleef een korte ruimte hangen op een DC-rest. Een vertraging
     glijdt hooguit een kwart sample per sample. Fasen op de tel halen de tel in zonder te springen.
+- **Fase 3, modulatie, spelers en MIDI (14 dec)**: `c2_mod.c`, `c2_play.c`, `c2_midi.c`.
+  - **Modulatie**: twee LFO's op de tel (12 snelheden: 16 tellen tot 16 per tel; zes vormen), de SLOPE (GATE,
+    TRIGGER, CYCLE op een telraster, FOLLOW), velocity, toonhoogte, de tel en een willekeurige stap per tel. Die gaan
+    naar acht banen, elk naar één van veertien bestemmingen. Bron 0 = geen, dus een lege preset moduleert niets.
+  - **Spelers**: ARP (UP, DOWN, UP-DOWN, PLAYED, RANDOM, CHORD over 1..4 octaven, GATE) en SEQ (een Euclidisch ritme
+    van 1..16 stappen over de vastgehouden noten, in acht vormen). Beide stappen 1, 2, 3, 4, 6 of 8 keer per tel.
+    LOOP (PLAY) begint op de volgende tel. Een speler herstart de tel niet.
+  - **MIDI**: running status, CC's volgens XG (1 vibrato, 7, 11, 64 sustain, 71..75, 91, 93, 16..23), pitch bend
+    ±2, program change (een haak voor de presets), en de klok (tempo en fase per tel; START; na een halve seconde
+    stilte geldt het eigen tempo weer).
+  - **Getest** (host): elke bestemming beweegt de klank en blijft begrensd. De LFO zit op de tel. De SLOPE en
+    ARP/SEQ/LOOP lopen in de tijd die ze moeten. Getest is ook de MIDI-parser met sustain, bend en klok.

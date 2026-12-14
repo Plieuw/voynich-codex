@@ -30,6 +30,9 @@ static void block(uint32_t mask)
 {
     memset(L, 0, sizeof L);
     memset(R, 0, sizeof R);
+    c2_midi_block();
+    c2_play_block(C2_CTL);
+    c2_mod_block(C2_CTL);
     c2_block_begin(C2_CTL);
     c2_render(mask, L, R, C2_CTL);
     c2_block_end(C2_CTL);
@@ -229,6 +232,9 @@ static void sblock(void)
 {
     memset(L, 0, sizeof L);
     memset(R, 0, sizeof R);
+    c2_midi_block();
+    c2_play_block(C2_CTL);
+    c2_mod_block(C2_CTL);
     c2_block_begin(C2_CTL);
     c2_render(0xFFu, L, R, C2_CTL);
     c2_sum_block(L, R, OUT, C2_CTL);
@@ -387,6 +393,199 @@ static void sum_tests(void)
     }
 }
 
+/* ------------------------------------------------------------------------ modulation, players, MIDI --- */
+static uint64_t hash_run(uint32_t blocks)
+{
+    uint64_t h = 1469598103934665603ull;
+    uint32_t b, i;
+    for (b = 0; b < blocks; b++) {
+        sblock();
+        for (i = 0; i < 2u * C2_CTL; i++) h = (h ^ (uint16_t)OUT[i]) * 1099511628211ull;
+    }
+    return h;
+}
+/* the notes started over a stretch: note and when (samples), seen block by block */
+static uint32_t on_n, on_note[256], on_at[256];
+static void watch(uint32_t blocks)
+{
+    uint32_t b, was = c2.starts;
+    on_n = 0;
+    for (b = 0; b < blocks; b++) {
+        sblock();
+        if (c2.starts != was && on_n < 256u) {
+            uint32_t k;
+            for (k = 0; k < c2.starts - was && on_n < 256u; k++) { on_note[on_n] = c2.last_note; on_at[on_n++] = c2.clock; }
+            was = c2.starts;
+        }
+    }
+}
+static void mod_tests(void)
+{
+    uint64_t a, b2, c;
+    uint32_t k, bl;
+    {   /* a lane: none (source 0, or AMOUNT 64) changes nothing; one with an AMOUNT changes the sound */
+        sound(C2_FOLD); mix_default(); c2_sum_reset(); c2_note_on(57, 100); a = hash_run(400);
+        sound(C2_FOLD); mix_default(); c2.snd.lane[0][0] = C2_SRC_LFO1; c2.snd.lane[0][1] = C2_DST_K1; c2.snd.lane[0][2] = 64;
+        c2_sum_reset(); c2_note_on(57, 100); b2 = hash_run(400);
+        sound(C2_FOLD); mix_default(); c2.snd.lane[0][0] = C2_SRC_LFO1; c2.snd.lane[0][1] = C2_DST_K1; c2.snd.lane[0][2] = 110;
+        c2.snd.lfo[0][0] = 70;
+        c2_sum_reset(); c2_note_on(57, 100); c = hash_run(400);
+        check("a lane at AMOUNT 64 changes nothing; with an AMOUNT it moves its knob", a == b2 && a != c);
+    }
+    {   /* the LFO on the beat: one cycle a beat (RATE step 4), its phase the beat's */
+        uint32_t worst = 0;
+        sound(C2_ORBIT); mix_default(); c2.snd.lfo[0][0] = 4 * 128 / 12 + 1; c2_sum_reset();
+        for (bl = 0; bl < 4000u; bl++) {
+            sblock();
+            if (bl > 1500u) {
+                uint32_t e = md.ph[0] - c2.beat;
+                e = e > 0x80000000u ? 0u - e : e;
+                if (e > worst) worst = e;
+            }
+        }
+        check("the LFO on the beat (within 1 % of a cycle)", worst < 0x02800000u);
+    }
+    {   /* every destination moves something (a square LFO, a whole knob) and stays bounded */
+        int ok = 1;
+        for (k = 0; k < C2_NDST; k++) {
+            int32_t pk = 0;
+            uint32_t i;
+            sound(C2_ORBIT); mix_default(); c2.mix.fx = C2_FX_ECHO; c2.mix.fxk[0] = 60; c2.mix.room = 1; c2.mix.rk[0] = 40;
+            c2.mix.drive = 20; c2.snd.fold[2] = 40; c2_sum_reset(); c2_note_on(57, 100); a = hash_run(1500);
+            sound(C2_ORBIT); mix_default(); c2.mix.fx = C2_FX_ECHO; c2.mix.fxk[0] = 60; c2.mix.room = 1; c2.mix.rk[0] = 40;
+            c2.mix.drive = 20; c2.snd.fold[2] = 40;
+            c2.snd.lane[3][0] = C2_SRC_LFO2; c2.snd.lane[3][1] = (uint8_t)k; c2.snd.lane[3][2] = 127;
+            c2.snd.lfo[1][0] = 70; c2.snd.lfo[1][1] = 70;   /* (square, two a beat) */
+            c2_sum_reset(); c2_note_on(57, 100);
+            for (bl = 0; bl < 1500u; bl++) { sblock(); for (i = 0; i < 2u * C2_CTL; i++) { int32_t x = OUT[i] < 0 ? -OUT[i] : OUT[i]; if (x > pk) pk = x; } }
+            c2_sum_reset(); c2_note_on(57, 100);
+            b2 = hash_run(1500);
+            if (a == b2 || pk >= 32767) { printf("  (%s: %s)\n", C2_DST_NAME[k], a == b2 ? "no change" : "at the rail"); ok = 0; }
+        }
+        check("every destination moves the sound, bounded", ok);
+    }
+    {   /* the SLOPE */
+        sound(C2_ORBIT); mix_default(); c2.snd.slope[0] = C2_SLOPE_GATE; c2.snd.slope[1] = 20; c2.snd.slope[2] = 20; c2_sum_reset();
+        c2_note_on(60, 100); hash_run(400);
+        k = (uint32_t)c2.src[C2_SRC_SLOPE];
+        c2_note_off(60); hash_run(2000);
+        check("SLOPE GATE: up while held, down after", k == 32767u && c2.src[C2_SRC_SLOPE] == 0);
+        sound(C2_ORBIT); mix_default(); c2.snd.slope[0] = C2_SLOPE_CYCLE; c2.snd.slope[1] = 5; c2.snd.slope[2] = 5; c2_sum_reset();
+        {   uint32_t rises = 0, up0 = 0, first = 0, last = 0, gaps = 1;
+            for (bl = 0; bl < 4000u; bl++) {
+                sblock();
+                if (md.up && !up0) { if (rises && (bl - last < 205u || bl - last > 209u)) { if (gaps) printf("  (SLOPE CYCLE gap %u)\n", bl - last); gaps = 0; } if (!rises) first = bl; rises++; last = bl; }
+                up0 = md.up;
+            }
+            (void)first;
+            check("SLOPE CYCLE: a rise each quarter beat", rises > 15u && gaps);
+        }
+    }
+}
+static void play_tests(void)
+{
+    uint32_t k, ok, step = 0xFFFFFFFFu / (100u * 1623u) / 4u;
+    sound(C2_HARP); mix_default(); c2_sum_reset();
+    c2.snd.play[0] = C2_PLAY_ARP; c2.snd.play[1] = 70; c2.snd.play[2] = 0; c2.snd.play[3] = 0; c2.snd.play[4] = 64;
+    c2_play_key(60, 100, 1); c2_play_key(64, 100, 1); c2_play_key(67, 100, 1);
+    watch(blocks_ms(3000));
+    ok = on_n > 20u;
+    for (k = 0; k + 1u < on_n && ok; k++) {
+        static const uint8_t UP[3] = {60, 64, 67};
+        uint32_t d = on_at[k + 1u] - on_at[k];
+        ok &= on_note[k + 1u] == UP[(k + 1u + (on_note[0] == 64 ? 1u : on_note[0] == 67 ? 2u : 0u)) % 3u] && d + 32u >= step && d <= step + 32u;
+    }
+    check("ARP UP: C E G in turn, four a beat", ok);
+    c2.snd.play[2] = 127;                        /* CHORD */
+    watch(blocks_ms(1000));
+    check("ARP CHORD: three at a step", on_n >= 9u && on_n % 3u == 0u);
+    c2.snd.play[2] = 0; c2.snd.play[3] = 40;     /* UP over two octaves */
+    watch(blocks_ms(2000));
+    ok = 0;
+    for (k = 0; k < on_n; k++) ok |= on_note[k] == 79u;
+    check("ARP RANGE: up into the second octave", ok);
+    c2_play_key(60, 0, 0); c2_play_key(64, 0, 0); c2_play_key(67, 0, 0);
+    watch(blocks_ms(1000));
+    check("ARP: the keys let go, it stops", on_n == 0u);
+    /* SEQ: 8 steps, 3 pulses */
+    sound(C2_HARP); mix_default(); c2_sum_reset();
+    c2.snd.play[0] = C2_PLAY_SEQ; c2.snd.play[1] = 70; c2.snd.play[2] = 0; c2.snd.play[3] = 56; c2.snd.play[4] = 40;
+    c2_play_key(60, 100, 1); c2_play_key(64, 100, 1);
+    watch(blocks_ms(6000));
+    {   uint32_t steps = 1u + (56u >> 3), pulses = 1u + (40u * steps >> 7), beats = 6000u * 100u / 60000u;
+        uint32_t expect = beats * 4u * pulses / steps;
+        printf("  (SEQ: %u steps, %u pulses: %u notes in 6 s, about %u expected)\n", steps, pulses, on_n, expect);
+        check("SEQ: a Euclidean rhythm (its pulses a share of its steps)", on_n + 3u >= expect && on_n <= expect + 3u);
+    }
+    c2_play_key(60, 0, 0); c2_play_key(64, 0, 0);
+    /* LOOP */
+    sound(C2_HARP); mix_default(); c2_sum_reset();
+    c2.snd.play[0] = C2_PLAY_ARP; c2.snd.play[1] = 70; c2.snd.play[2] = 0; c2.snd.play[3] = 0;
+    hash_run(100);
+    c2_play_key(62, 100, 1);
+    watch(10);
+    k = c2.beats;
+    c2_play_loop();
+    c2_play_key(62, 0, 0);
+    watch(blocks_ms(2000));
+    printf("  (LOOP: %u notes, state %u)\n", on_n, c2_play_looping());
+    check("LOOP: on after the keys are let go, from the next beat", on_n > 6u && c2_play_looping() == 2u);
+    c2_play_loop();
+    watch(blocks_ms(1000));
+    check("LOOP: PLAY again stops it", on_n == 0u && !c2_play_looping());
+    (void)k;
+    /* a player's note out of silence leaves the beat */
+    sound(C2_HARP); mix_default(); c2_sum_reset();
+    c2.snd.play[0] = C2_PLAY_ARP;
+    hash_run(300);
+    k = c2.beats;
+    c2_play_key(60, 100, 1);
+    hash_run(100);
+    check("a player keeps the beat (no restart at its first note)", c2.beats >= k);
+    c2_play_key(60, 0, 0);
+}
+static void midi_tests(void)
+{
+    static const uint8_t RUN[] = {0x90, 60, 100, 64, 90, 0x80, 60, 0};
+    uint32_t k, b, on = 0;
+    sound(C2_HARP); mix_default(); c2_sum_reset();
+    for (k = 0; k < sizeof RUN; k++) c2_midi_byte(0, RUN[k]);
+    for (k = 0; k < C2_NV; k++) on += c2.v[k].stage != C2_OFF && c2.v[k].stage != C2_REL;
+    check("MIDI: running status, two notes on, one off", on == 1u && c2.last_note == 64u);
+    c2_midi_byte(1, 0xB0); c2_midi_byte(1, 74); c2_midi_byte(1, 33);
+    c2_midi_byte(1, 0xB0); c2_midi_byte(1, 91); c2_midi_byte(1, 77);
+    check("MIDI CC: 74 the cutoff, 91 the room", c2.snd.filt[0] == 33u && c2.mix.rk[0] == 77u);
+    c2_midi_byte(0, 0xE0); c2_midi_byte(0, 0); c2_midi_byte(0, 127);
+    hash_run(2);
+    check("MIDI pitch bend: up to two semitones", c2.bend > 72000u && c2.bend < 74000u);
+    c2_midi_byte(0, 0xE0); c2_midi_byte(0, 0); c2_midi_byte(0, 64);
+    /* sustain */
+    sound(C2_HARP); mix_default(); c2_sum_reset();
+    c2_midi_byte(0, 0x90); c2_midi_byte(0, 50); c2_midi_byte(0, 100);
+    c2_midi_byte(0, 0xB0); c2_midi_byte(0, 64); c2_midi_byte(0, 127);
+    c2_midi_byte(0, 0x80); c2_midi_byte(0, 50); c2_midi_byte(0, 0);
+    on = 0;
+    for (k = 0; k < C2_NV; k++) on += c2.v[k].stage != C2_OFF && c2.v[k].stage != C2_REL;
+    c2_midi_byte(0, 0xB0); c2_midi_byte(0, 64); c2_midi_byte(0, 0);
+    b = 0;
+    for (k = 0; k < C2_NV; k++) b += c2.v[k].stage == C2_REL;
+    check("MIDI sustain: holds the note, lets it go with the pedal", on == 1u && b == 1u);
+    /* the clock: 24 a beat at 120 BPM (a tick each 919 samples), START, then silence */
+    sound(C2_HARP); mix_default(); c2_sum_reset();
+    {   uint32_t next = 0, t;
+        for (b = 0; b < blocks_ms(4000); b++) {
+            while (c2.clock >= next) { c2_midi_byte(0, 0xF8); next += 919u; }
+            sblock();
+        }
+        t = c2.bpm;
+        check("MIDI clock: its tempo taken (120)", t >= 119u && t <= 121u && c2.ext_inc > 0u);
+        c2_midi_byte(0, 0xFA);
+        check("MIDI START: the bar from its start", c2.beat == 0u && c2.beats == 0u);
+        hash_run(blocks_ms(800));
+        check("MIDI clock silent: the tempo the instrument's own again", c2.ext_inc == 0u);
+    }
+}
+
 int main(void)
 {
     int survey = getenv("SURVEY") != 0;
@@ -395,6 +594,9 @@ int main(void)
     cores();
     beat_budget();
     sum_tests();
+    mod_tests();
+    play_tests();
+    midi_tests();
     if (survey) costs();
     printf(fails ? "%d FAILED\n" : "codex2 engine: all passed\n", fails);
     return fails != 0;

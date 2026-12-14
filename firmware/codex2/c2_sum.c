@@ -160,7 +160,7 @@ void c2_sum_reset(void)
 /* ------------------------------------------------------------------------------------------ MATERIE --- */
 static void matter(int32_t *l, int32_t *r, uint32_t n)
 {
-    int32_t drive = c2.mix.drive & 127u, tone = ((int32_t)(c2.mix.tone & 127u) - 64) * 512, pre, inv;
+    int32_t drive = c2_eff(c2.mix.drive, C2_DST_DRIVE) >> 8, tone = ((int32_t)(c2.mix.tone & 127u) - 64) * 512, pre, inv;
     uint32_t i, c;
     if (!drive && !tone)
         return;
@@ -535,8 +535,11 @@ void c2_sum_block(int32_t *l, int32_t *r, int16_t *out, uint32_t n)
     uint32_t i, k;
     int32_t m;
     for (k = 0; k < 4u; k++) {                   /* the knobs, smoothed (~10 ms) */
-        sm.k[k] += (((int32_t)(c2.mix.fxk[k] & 127u) << 16) - sm.k[k]) >> 3;
-        sm.rk[k] += (((int32_t)(c2.mix.rk[k] & 127u) << 16) - sm.rk[k]) >> 3;
+        static const uint8_t FXD[4] = {C2_DST_FXMIX, C2_DST_FX1, C2_DST_FX2, C2_NDST};
+        int32_t f = FXD[k] < C2_NDST ? c2_eff(c2.mix.fxk[k], FXD[k]) : (int32_t)(c2.mix.fxk[k] & 127u) << 8;
+        int32_t rr = k == 0u ? c2_eff(c2.mix.rk[0], C2_DST_ROOM) : (int32_t)(c2.mix.rk[k] & 127u) << 8;
+        sm.k[k] += ((f << 8) - sm.k[k]) >> 3;
+        sm.rk[k] += ((rr << 8) - sm.rk[k]) >> 3;
     }
     for (k = 0; k < 2u; k++)
         sm.ek[k] = (int32_t)(c2.mix.ear[k] & 127u) << 16;   /* (the ear's steps are steps) */
@@ -544,7 +547,7 @@ void c2_sum_block(int32_t *l, int32_t *r, int16_t *out, uint32_t n)
     fx_block(l, r, n);
     room_block(l, r, n);
     ear_block(l, r, n);
-    m = (int32_t)(c2.mix.volume & 127u) * (int32_t)(c2.mix.expr & 127u);   /* VOLUME (100 unity) x EXPRESSION */
+    m = (c2_eff(c2.mix.volume, C2_DST_VOLUME) >> 8) * (int32_t)(c2.mix.expr & 127u);   /* VOLUME (100 unity) x EXPRESSION */
     m = (m * 41) >> 7;                           /* (100 x 127 -> ~4069, Q12) */
     for (i = 0; i < n; i++) {                    /* (x 4: a voice's mean ~2000 a side, a struck one's first peak
                                                   * ~12000; chords meet the knee) */

@@ -17,6 +17,9 @@ static const uint8_t C2_COST[C2_NMODEL] = {6, 3, 4, 7, 6, 6, 4, 4, 4, 4, 6, 4};
 
 uint32_t c2_model_cost(uint32_t model) { return C2_COST[model % C2_NMODEL]; }
 
+/* a knob as it plays: its own value and what the lanes add (Q8 knob units, 0 .. 127 << 8) */
+static inline int32_t c2_eff(uint32_t base, uint32_t d) { return c2_clamp((int32_t)((base & 127u) << 8) + c2.mod[d], 0, 127 << 8); }
+
 void c2_reset(void)
 {
     uint32_t k;
@@ -29,7 +32,15 @@ void c2_reset(void)
     c2.nmem = 0;
     c2.starts = 0;
     if (!c2.bpm) c2.bpm = 100;
-    if (!c2.budget) c2.budget = 44;               /* (8 light voices, 7 of the heaviest: to be measured on the FM-1) */
+    if (!c2.budget) c2.budget = 44;
+    c2.clock = 0;
+    c2.bend = 65536u;
+    for (k = 0; k < C2_NDST; k++) c2.mod[k] = 0;
+    c2.ext_inc = 0;
+    c2.pb = 0;
+    c2_mod_reset();
+    c2_play_reset();
+    c2_midi_reset();               /* (8 light voices, 7 of the heaviest: to be measured on the FM-1) */
 }
 
 static uint32_t cost_playing(void)
@@ -49,7 +60,7 @@ void c2_note_on(uint32_t note, uint32_t vel)
     note &= 127u;
     for (k = 0; k < C2_NV; k++)
         playing |= c2.v[k].stage != C2_OFF;
-    if (!playing)                                /* the first note out of silence starts the beat */
+    if (!playing && !c2.beat_hold)               /* the first note out of silence starts the beat (no player, no clock) */
         c2.beat = c2.beats = 0;
     for (k = 0; k < C2_NV && pick == C2_NV; k++) /* the same note again: its own voice */
         if (c2.v[k].stage != C2_OFF && c2.v[k].note == note)
@@ -78,7 +89,11 @@ void c2_note_on(uint32_t note, uint32_t vel)
     v->vel = (uint8_t)(vel & 127u);
     v->model = (uint8_t)model;
     v->age = ++c2.starts;
-    v->inc = C2_NOTE_INC[note];
+    v->inc = v->inc0 = C2_NOTE_INC[note];
+    if (c2.bend != 65536u && c2.bend)
+        v->inc = (uint32_t)(((uint64_t)v->inc0 * c2.bend) >> 16);
+    c2.last_note = (uint8_t)note;
+    c2.last_vel = (uint8_t)(vel & 127u);
     v->rnd = 0x9E3779B9u ^ (note << 16) ^ c2.starts;
     model_start(v);
     if (c2.nmem == 4u)                           /* (HERBARIUM: the last four, oldest first) */
@@ -104,7 +119,7 @@ void c2_block_begin(uint32_t n)
     int32_t lv = s->vca[0] & 127;
     (void)n;
     for (k = 0; k < 4u; k++)                     /* the knobs, smoothed (~10 ms) */
-        c2.ks[k] += (((int32_t)(s->knob[k] & 127u) << 16) - c2.ks[k]) >> 3;
+        c2.ks[k] += ((c2_eff(s->knob[k], k) << 8) - c2.ks[k]) >> 3;
     c2.atk = (uint32_t)C2_RATE[s->adsr[0] & 127u] << 8;   /* (a straight rise over the ATTACK's time) */
     c2.dec = C2_RATE[s->adsr[1] & 127u];
     c2.rel = C2_RATE[s->adsr[3] & 127u];
@@ -113,10 +128,10 @@ void c2_block_begin(uint32_t n)
     c2.curve = ((int32_t)(s->vca[1] & 127u) - 64) * 512;
     c2.velo = (int32_t)(s->vca[2] & 127u) * 258;
     c2.fold_mix = (int32_t)(s->fold[2] & 127u) * 258;
-    c2.fold_g = 256 + (int32_t)(s->fold[0] & 127u) * 12;
+    c2.fold_g = 256 + ((c2_eff(s->fold[0], C2_DST_FOLD) * 12) >> 8);
     c2.fold_b = ((int32_t)(s->fold[1] & 127u) - 64) << 8;
-    c2.cut = (uint32_t)(s->filt[0] & 127u) << 9;
-    c2.fk = 2 * 65536 - (int32_t)(s->filt[1] & 127u) * 1000;   /* RESONANCE: k 2 .. ~0.06 */
+    c2.cut = (uint32_t)c2_eff(s->filt[0], C2_DST_CUTOFF) << 1;
+    c2.fk = 2 * 65536 - ((c2_eff(s->filt[1], C2_DST_RESO) * 1000) >> 8);   /* RESONANCE: k 2 .. ~0.06 */
     c2.morph = (int32_t)(s->filt[2] & 127u) * 516;
 }
 
@@ -142,6 +157,7 @@ void c2_render(uint32_t mask, int32_t *l, int32_t *r, uint32_t n)
         uint32_t ci;
         if (!(mask >> k & 1u) || v->stage == C2_OFF)
             continue;
+        v->inc = c2.bend == 65536u ? v->inc0 : (uint32_t)(((uint64_t)v->inc0 * c2.bend) >> 16);   /* (the bend) */
         model_render(v, o, n);
         kt = ((int32_t)v->note - 60) * (int32_t)(s->filt[3] & 127u) * 4;   /* KEYTRACK: the cutoff follows the note */
         ci = (uint32_t)c2_clamp((int32_t)c2.cut + kt, 0, 255 << 8) >> 8;
@@ -216,7 +232,8 @@ void c2_render(uint32_t mask, int32_t *l, int32_t *r, uint32_t n)
 
 void c2_block_end(uint32_t n)
 {
-    uint32_t was = c2.beat, inc = c2.bpm * 1623u;   /* (2^32 / (60 x 44118): a beat at 1 BPM, a sample) */
+    uint32_t was = c2.beat, inc = c2.ext_inc ? c2.ext_inc : c2.bpm * 1623u;   /* (2^32 / (60 x 44118): a beat at 1 BPM) */
+    c2.clock += n;
     c2.beat += inc * n;
     c2.beats += c2.beat < was;
 }

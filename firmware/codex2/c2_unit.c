@@ -4,4 +4,7 @@
 #include "c2_tables.h"
 #include "c2.h"
 #include "c2_voice.c"
+#include "c2_mod.c"
+#include "c2_play.c"
+#include "c2_midi.c"
 #include "c2_sum.c"
