@@ -2145,18 +2145,27 @@ static void rev_scene(uint32_t t)
             uint32_t a = ph + (uint32_t)k * 0x15555555u;
             fu_dot(120 + fu_cos(a, 74), 110 + fu_sin(a, 56), 1 + (wet > 96), T_ACCENT);
         }
-    } else if (sys.rev_algo == REV_SILVER) {      /* SILVER: a struck plate, its modes spread as rings */
+    } else if (sys.rev_algo == REV_SILVER) {      /* SILVER: struck plate, asymmetrical modes and edge returns */
+        int32_t px = 0, py = 0;
+        /* An eight-sided plate, rather than another set of concentric reverb rings. */
+        for (k = 0; k <= 8; k++) {
+            uint32_t a = (uint32_t)(k % 8) * 0x20000000u + 0x10000000u;
+            int32_t x = 120 + fu_cos(a, 78 + (k & 1) * 8);
+            int32_t y = 112 + fu_sin(a, 48 + (k & 1) * 6);
+            if (k) fu_line(px << 4, py << 4, x << 4, y << 4, T_THEME);
+            px = x; py = y;
+        }
+        /* Unequal modal paths cross the plate; decay controls how many remain visible. */
         for (k = 0; k < 9; k++) {
-            int32_t rx = (size + k * (5 + sys.rev[1] / 18)) << 4;
-            int32_t ry = (size / 2 + k * (4 + sys.rev[1] / 22)) << 4;
-            fu_ellipse(cx, cy, rx, ry, 32, (k & 1) ? T_DIM : T_THEME);
+            uint32_t a = ph * (uint32_t)(k + 1) + (uint32_t)k * 0x15555555u;
+            int32_t reach = 20 + size + k * (tail / 9);
+            int32_t x = 120 + fu_cos(a, reach);
+            int32_t y = 112 + fu_sin(a * (uint32_t)(1 + (k & 1)), reach * 3 / 5);
+            fu_line(120 << 4, 112 << 4, x << 4, y << 4, (k < 2) ? T_MID : T_DIM);
+            if (k < 2 + tail / 12 || wet > 96)
+                fu_dot(x, y, k < 2 ? 3 : 1, k < 2 ? T_ACCENT : T_MID);
         }
-        for (k = 0; k < 8; k++) {
-            uint32_t a = ph + (uint32_t)k * 0x20000000u;
-            fu_line(120 << 4, 112 << 4, (120 + fu_cos(a, 92)) << 4,
-                    (112 + fu_sin(a, 62)) << 4, T_MID);
-            fu_dot(120 + fu_cos(a, 92), 112 + fu_sin(a, 62), 2, T_ACCENT);
-        }
+        fu_ellipse(cx, cy, 10 << 4, 7 << 4, 16, T_ACCENT);
     } else {                                      /* ASCENSION: shimmer rises through a spiral of harmonics */
         int32_t px = 120, py = 208;
         for (k = 0; k < 64; k++) {
