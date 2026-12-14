@@ -130,6 +130,11 @@ lines) gets them back. Before anything goes onto an FM-1:
   ink; ui.c folio_hand_pos / folio_hand_live, AIR freshness via hand_t_seen). Left out: its NETWORK/MIDI/CHIP redraw
   (ui_folio_frame; text through lines) and the f82v scan page (FU_YALE_SCAN 0: 96 x 96 enlarged read as blotches).
   Yale tooling (tools/*yale*, tests/yale_manifest_test.py, build/gen/yale_folios.h made by build.py and run_tests.sh).
+- v0.4.4 (the user, 14 Dec: v0.4.3 froze within 4 s and rebooted a few times until it ran): the radio's start hung now
+  and then, the watchdog restarted, and the HAND started it again. ui.c hand_autostart: 6 s into the main loop (USB,
+  settings, audio settled); no start by itself when ba_crumb's last step was BA_ST_RADIO or BA_ST_ROLE
+  (hand_last_start_hung; "BLUETOOTH HUNG LAST TIME: PLAY"). The hang's cause (an RF group, XIP; hal/fm1_ble_rf.h) is
+  unmeasured: the NETWORK page's LAST RUN STOPPED line has the step and the stop word. Untested on hardware.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod

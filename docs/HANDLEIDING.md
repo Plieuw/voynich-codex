@@ -438,6 +438,16 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.4.4**: de HAND start de radio later en niet meer in een kringetje.
+  - Jouw melding: v0.4.3 liep binnen 4 seconden vast en herstartte een paar keer tot het lukte. Dat is de radio die bij
+    het starten soms blijft hangen; de waakhond herstartte de FM-1 en de HAND probeerde het meteen weer.
+  - Nu: de HAND start de radio 6 seconden na het openingsbeeld (was 1,5), als USB, de instellingen en het geluid al
+    lopen. En bleef de vorige start hangen, dan probeert hij het niet vanzelf opnieuw: "BLUETOOTH HUNG LAST TIME:
+    PLAY" verschijnt, en PLAY op de NETWORK-pagina probeert het nog eens. Uit- en aanzetten (stroom) start weer
+    vanzelf.
+  - Als het gebeurt: maak een foto van de NETWORK-pagina ("LAST RUN STOPPED IN THE BLUETOOTH ..."): die regel zegt in
+    welke stap van de radiostart hij bleef hangen.
+  - Niet op een FM-1 getest; of de radiostart hiermee betrouwbaar is, weet ik pas met jouw test.
 - **v0.4.3**: de nieuwe folio-tekeningen (PR #8, "Living folio input ink").
   - Elke pagina volgt nu de opbouw van een bladzijde uit het manuscript waar hij bij hoort: kruidenbladen (plant aan
     één kant, tekstkolom ernaast), badbladen (tekst boven, baden eronder), sterren- en dierenriembladen (een ring met

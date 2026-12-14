@@ -510,7 +510,7 @@ static int hand_signal(int32_t *sv)
     return 0;
 }
 /* on by itself (v0.4.0, the user, 13 Dec: "on by default, no menu"): every power-on the HAND turns on and the radio
- * listens (HOST), 1.5 s after the splash, as PLAY on the NETWORK page does; PLAY there still turns it off. Not after a
+ * listens (HOST), 6 s after the splash (v0.4.4), as PLAY on the NETWORK page does; PLAY there still turns it off. Not after a
  * crash, a watchdog restart or a failed boot (ui_boot_clean, main.c): then it waits for PLAY, and the NETWORK page
  * shows the crash's numbers, so a fault in the Bluetooth cannot restart the FM-1 over and over */
 /* the radio started with the second core paused (synth.c synth_c1_hold): set, a moment so the block in flight ends
@@ -534,7 +534,7 @@ static void c1_hold_service(void)
         synth_c1_hold = 0;
     }
 }
-static uint8_t hand_auto = 1;
+static uint8_t hand_auto = 1, hand_last_start_hung;
 static uint32_t hand_auto_t0;
 static void hand_autostart(void)
 {
@@ -544,15 +544,25 @@ static void hand_autostart(void)
         hand_auto_t0 = fm1_ms | 1u;
         return;
     }
-    if (fm1_ms - hand_auto_t0 < 1500u)
+    if (fm1_ms - hand_auto_t0 < 6000u)         /* (v0.4.4: 6 s, not 1.5: USB, the settings and the first audio
+                                                  * have settled before the radio's timed start) */
         return;
     hand_auto = 0;
-    sys.hand_on = ui_boot_clean ? 1u : 0u;
+    {   /* (v0.4.4, the user, 14 Dec: "it reboots a few times until it works": the radio's start hung, the watchdog
+         * restarted the FM-1 and the HAND tried again. The breadcrumb (ble_app.c ba_crumb, .noinit) says the last
+         * run stopped while the radio or its role was starting: then no start by itself; PLAY tries again) */
+        uint32_t ms, mode, stop, st = ble_app_last_hang(&ms, &mode, &stop);
+        hand_last_start_hung = (uint8_t)(st == 1u || st == 3u);   /* (BA_ST_RADIO, BA_ST_ROLE) */
+    }
+    sys.hand_on = ui_boot_clean && !hand_last_start_hung ? 1u : 0u;
     hand_have = 0;
     hand_last[0] = hand_last[1] = 0xFFu;
     ble_app_hand(sys.hand_on);
-    if (!sys.hand_on)
+    if (!sys.hand_on) {
+        if (hand_last_start_hung)
+            ui_say("BLUETOOTH HUNG LAST TIME: PLAY");
         return;
+    }
     if (ble_app_mode() != BLE_APP_HOST && ble_mode_safe(BLE_APP_HOST) != 0) {
         sys.hand_on = 0;                         /* (a build without HOST: nothing to listen with) */
         return;
