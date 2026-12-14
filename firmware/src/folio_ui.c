@@ -2166,20 +2166,43 @@ static void rev_scene(uint32_t t)
                 fu_dot(x, y, k < 2 ? 3 : 1, k < 2 ? T_ACCENT : T_MID);
         }
         fu_ellipse(cx, cy, 10 << 4, 7 << 4, 16, T_ACCENT);
-    } else {                                      /* ASCENSION: shimmer rises through a spiral of harmonics */
-        int32_t px = 120, py = 208;
-        for (k = 0; k < 64; k++) {
-            uint32_t a = ph + (uint32_t)k * 0x04000000u;
-            int32_t radius = 4 + k * (size + 8) / 64;
-            int32_t x = 120 + fu_cos(a, radius * 2), y = 206 - k * 3;
-            if (k) fu_line(px << 4, py << 4, x << 4, y << 4, T_THEME);
-            if ((k & 7) == 0) fu_dot(x, y, 2, T_ACCENT);
-            px = x; py = y;
+    } else {                                      /* ASCENSION: upper harmonics gather as a rising, thinning cloud */
+        /* Eight partials rise from one excitation point. Each has its own
+         * unequal ladder of overtones; tail controls vertical reach, size
+         * controls lateral spread, and wet reveals the faint upper partials.
+         * This is a harmonic field, not a recirculating delay path. */
+        int32_t reach = 54 + tail;
+        int32_t spread = 12 + size;
+        for (k = 0; k < 8; k++) {
+            int32_t hx = 120 + ((k & 1) ? 1 : -1) * (8 + k * spread / 5);
+            int32_t count = 2 + tail / 16;
+            int32_t j;
+            uint32_t ha = ph * (uint32_t)(k + 1) + (uint32_t)k * 0x1C71C71Cu;
+            int32_t drift = fu_sin(ha, 4 + k);
+            int32_t base_y = 198 - k * 5;
+            int32_t top_y = base_y - reach * (8 - k) / 8;
+            fu_line(hx << 4, base_y << 4, (hx + drift) << 4, top_y << 4,
+                    k < 2 ? T_MID : T_DIM);
+            for (j = 0; j < count; j++) {
+                int32_t yy = base_y - (base_y - top_y) * (j + 1) / count;
+                int32_t wobble = fu_sin(ha + (uint32_t)j * 0x2AAAAAAAu, 2 + k / 2);
+                int32_t xx = hx + drift * (j + 1) / count + wobble;
+                if (j < 2 || wet > 72 || k < 2)
+                    fu_ellipse(xx << 4, yy << 4, (2 + (k == 0)) << 4,
+                               2 << 4, 8, (j == 0 && k < 3) ? T_ACCENT : T_MID);
+            }
+            if (k < 4 || wet > 96)
+                fu_dot(hx + drift, top_y, k < 2 ? 2 : 1, T_ACCENT);
         }
+        /* The shared source is a small vessel of light; upper marks remain
+         * sparse so the shimmer reads as harmonics accumulating in air. */
+        fu_ellipse(cx, 204 << 4, 12 << 4, 5 << 4, 18, T_THEME);
+        fu_dot(120, 198, 3, T_ACCENT);
         for (k = 0; k < 5; k++) {
-            uint32_t a = ph * (k + 1u) + (uint32_t)k * 0x33333333u;
-            fu_ellipse(cx, (150 - k * 22) << 4, (size + k * 7) << 4, (6 + k * 2) << 4, 24, T_MID);
-            fu_dot(120 + fu_cos(a, size + k * 7), 150 - k * 22, 2, T_ACCENT);
+            int32_t yy = 184 - k * (reach / 6);
+            int32_t width = 8 + k * spread / 3;
+            fu_line((120 - width) << 4, yy << 4, (120 + width) << 4,
+                    (yy - 3) << 4, T_TINT);
         }
     }
 }
