@@ -438,6 +438,43 @@ sequence van HERBARIUM.
   folio (24 harmonischen per stem), daarna HERBARIUM (zes stralen). Bij overbelasting laat de CPU-bewaking
   minder stemmen toe (minimaal 4).
 - **Ongewijzigd ten opzichte van beta 0.2**: het platform (opstarten, USB, flash, BLE).
+- **v0.5.3**: de knoppen zoals in 2.0, de DSP in de goede volgorde, geen dubbele modellen, FX of folds meer.
+  - **Eén knop per stap van de keten**. Nog eens drukken geeft de volgende pagina van die stap. SELECT bladert niet
+    meer door de pagina's.
+    - **HOME**: de folio (het model).
+    - **SCL**: FILTER → ORGANISM → FOLD.
+    - **ENV**: ADSR → VCA.
+    - **EDIT**: BINAURAL.
+    - **FX**: FX → REVERB.
+    - **LFO**: LFO → SLOPE → MATRIX. In de MATRIX wisselt EDIT naar LOGIC, zoals vroeger.
+    - **ARP**, **SEQ**: hun pagina's.
+    - **PLAY**: LOOP. **GLO**: het systeem.
+  - **De volgorde van het geluid**:
+    1. BRON: model → FOLD → FILTER (+ORGANISM) → VCA.
+    2. MATERIE: COLLECTIVE → DRIVE. De drive zit nu vóór de ruimte, zodat de galmstaart schoon blijft.
+    3. RUIMTE: FX → REVERB.
+    4. OOR: BINAURAL. Elk oor krijgt een eigen toonhoogte; BEAT staat op de tel (EDIT, standaard uit).
+    5. UIT.
+  - **Modellen**: 20 in plaats van 32, in groepen. ALGORITHM loopt ze per groep door en noemt de groep:
+    - SPECTRA: HERBARIUM, ASTRA, FRACTAL PHASE, ROOT CHAOS.
+    - BODIES: ROSETTA, MODAL, TUBE, HYDROPHONE, MERIDIAN PULSE.
+    - WAVES: BALNEA, ORBITAL FM, ZODIAC, VECTOR, VOYNICH COMPLEX, TRIPTYCH, RELIGION.
+    - FOLDS: PHYLLOTAXIS, CHEBYSHEV, BLOOM, SERGE TRIPLE.
+    - Weg, omdat ze op een ander model of op de FOLD-module lijken: ROOT DISTORTION, HARMONIC FOLD, FOLD CASCADE,
+      SERGE TRIPLEX, MIRROR, RUNG, SLOPE en WAVE MULT, DUAL PHASE, ANIMISTIC, MEDICINE en CROSS-MOD.
+  - **FX**: 12 in plaats van 26, per wereld:
+    - TIJD: MOVING CONSTELLATION, FRACTAL ECHO, SERGE FOLD ECHO, REVERSE BLOOM.
+    - TOONHOOGTE: CELESTIAL VOICE, INFINITE GARDEN.
+    - ENSEMBLE: SIX VOICE ENSEMBLE.
+    - MATERIE: LIQUID METAL, SERGE RESONANT CLOUD, ORGANIC SPACE.
+    - MUTATIE: GRAVITY WELL, VOYNICH ORGANISM.
+    - VELLUM PLATE en GATED CATHEDRAL zijn weg: de REVERB-laag heeft de ruimtes al.
+  - **FOLD-typen**: 8 in plaats van 12: SINE, LOCKHART, SERGE MULTIPLY, WAVE WRAP, SPECTRAL, CROSS, FEEDBACK en FULL
+    RECTIFY.
+  - **Presets**: de 128 opnieuw gemaakt met alleen wat overblijft, en opnieuw gelijkgezet.
+  - Oude opslagen met een verdwenen model of FX klinken nog zoals ze waren. ALGORITHM gaat daarna verder vanaf het
+    begin van de lijst.
+  - Niet op een FM-1 getest.
 - **v0.5.2**: alles wat langzaam beweegt loopt nu mee met de BPM en met je eerste noot.
   - **LFO**: RATE in zestien stappen van de tel: 64, 48, 32, 24, 16, 12, 8, 6, 4, 3, 2 of 1 tel per golf, of 2, 3,
     4 of 6 golven per tel. SPREAD zet de andere drie op 2, 3 en 4 keer de eerste (hele veelvouden), dus ze blijven

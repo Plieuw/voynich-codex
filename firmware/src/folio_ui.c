@@ -2368,6 +2368,34 @@ static void folio_matrix(uint32_t t)
     (void)t;
 }
 
+/* BINAURAL (v0.5.3): two pools, the left ear and the right (after f75r's bathing pools), each with a whirl turning its
+ * own way: the left down, the right up, as fast as the BEAT; between them the stream the sound comes by, as wide as
+ * FOCUS lets through (all of it: the whole width); BEAT off: still water */
+static void mod_ear(uint32_t t)
+{
+    uint32_t bt = sys.bin[0] & 127u, step = bt ? 1u + (bt * 8u >> 7) : 0u, k, arm;
+    int32_t focus = sys.bin[1] & 127, w = 4 + focus * 20 / 127, side;
+    uint32_t turn = step ? (synth_beat >> 4) * (1u << (step - 1u)) : 0u;
+    fu_wash(120, 96, 104, w, fu_water_wash());   /* the stream */
+    fu_line(16 << 4, (96 - w) << 4, 224 << 4, (96 - w) << 4, T_TINT);
+    fu_line(16 << 4, (96 + w) << 4, 224 << 4, (96 + w) << 4, T_TINT);
+    for (side = 0; side < 2; side++) {
+        int32_t cx = side ? 178 : 62, cy = 96;
+        uint32_t base = side ? turn : 0u - turn;
+        fu_wash(cx, cy, 44, 40, fu_water_wash());
+        fu_ellipse(cx << 4, cy << 4, 44 << 4, 40 << 4, 28, T_THEME);
+        for (arm = 0; arm < 3u; arm++)           /* the whirl: three arms, a spiral each */
+            for (k = 0; k < 10u; k++) {
+                uint32_t a0 = base + arm * 0x55555555u + k * 0x0C000000u, a1 = a0 + 0x0C000000u;
+                int32_t r0 = 4 + (int32_t)k * 3, r1 = r0 + 3;
+                fu_line((cx + fu_cos(a0, r0)) << 4, (cy + fu_sin(a0, r0 * 9 / 10)) << 4,
+                        (cx + fu_cos(a1, r1)) << 4, (cy + fu_sin(a1, r1 * 9 / 10)) << 4, step ? T_THEME : T_TINT);
+            }
+        fu_dot(cx, cy, 2, step ? T_ACCENT : T_MID);
+    }
+    (void)t;
+}
+
 static void folio_scene(uint32_t t)
 {
     switch (ui_mod) {                            /* (a module page open: its drawing) */
@@ -2382,6 +2410,7 @@ static void folio_scene(uint32_t t)
     case MOD_FOLD: mod_fold(t); return;
     case MOD_FILTER: filt_scene(t); return;
     case MOD_ORGAN: mod_organ(t); return;
+    case MOD_EAR: mod_ear(t); return;
     default: break;
     }
     if (fu_model_scene(CHARACTERS[sys.character % NCHAR].osc, t))

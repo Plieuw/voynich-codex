@@ -52,6 +52,21 @@ static const char *const FX_KNOB[NFX][4] = {   /* (the knobs' names, shown while
     {"MIX", "VOWEL", "TIME", "REGEN"}, {"MIX", "ROOTS", "GROWTH", "MUTATION"}, {"MIX", "MASS", "TENSION", "HEAT"}, {"MIX", "GRAVITY", "MASS", "ORBIT"}, {"MIX", "SPECIES", "EVOLUTION", "CHAOS"},
     {"MIX", "INTERVAL", "DAMP", "RETURN"}, {"MIX", "TIME", "FEEDBACK", "FOLD"}, {"MIX", "PREDELAY", "DECAY", "DAMP"},
     {"MIX", "SIZE", "GATE", "DECAY"}, {"MIX", "RATE", "DEPTH", "SPREAD"}};
+/* (v0.5.3, the user: no FX that sound alike) what ALGORITHM walks through, by world: TIME, PITCH, ENSEMBLE, MATTER,
+ * MUTATION. Left out as near twins: TAPE ORBIT (~ MOVING CONSTELLATION), BOTANICAL ECHO (~ FRACTAL ECHO's grains),
+ * FORMANT ECHO and MIRROR GATE (~ the echoes kept), TIME ALCHEMIST (~ REVERSE BLOOM), FRACTAL CHOIR and SHIMMER WELL
+ * (~ INFINITE GARDEN), HARMONIC ORBIT (~ CELESTIAL VOICE), RESONANT ENSEMBLE and GLASS CHORUS (~ SIX VOICE ENSEMBLE),
+ * ROOT MEMORY (~ VOYNICH ORGANISM), MERCURY ENGINE (~ GRAVITY WELL), VELLUM PLATE and GATED CATHEDRAL (the REVERB
+ * layer has rooms) */
+static const uint8_t FX_ORDER[] = {0, 1, 9, 23, 12, 2, 4, 26, 5, 22, 8, 20, 21};
+#define NFX_SHOWN (sizeof FX_ORDER)
+static uint32_t fx_pos(uint32_t a)
+{
+    uint32_t k;
+    for (k = 0; k < NFX_SHOWN; k++)
+        if (FX_ORDER[k] == a) return k;
+    return 0;
+}
 static const char *const FX_WORLD_NAME[20] = {"", "TIME", "PITCH", "SPACE", "MATTER", "MUTATION", "TEXTURE", "RHYTHM",
                                                "TAPE", "ENSEMBLE", "REVERSE", "HARMONIC", "GLASS", "SHIMMER", "GATE", "FORMANT", "ROOT", "MERCURY", "GRAVITY", "ORGANISM"};
 

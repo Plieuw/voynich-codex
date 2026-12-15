@@ -1322,11 +1322,13 @@ static void ui_leds(void)
         led_on(nl, panel.btn[B_FX]);
     if (ui_mod == MOD_FILTER || ui_mod == MOD_ORGAN || sys.filt_world || sys.org[0] || sys.org[1] || sys.org[2])
         led_on(nl, panel.btn[B_SCL]);                    /* SCL (FILTER, ORGANISM): lit while open or acting */
-    if (ui_mod == MOD_FOLD || sys.fold[3] >= 12u)        /* EDIT (FOLD): lit while open or folding */
+    if (ui_mod == MOD_FOLD)                              /* (v0.5.3: FOLD is SCL's third page) */
+        led_on(nl, panel.btn[B_SCL]);
+    if (ui_mod == MOD_EAR || sys.bin[0])                   /* EDIT (BINAURAL): lit while open or beating */
         led_on(nl, panel.btn[B_EDIT]);
-    if (ui_mod == MOD_ADSR)                              /* the module page open: its button lit */
+    if (ui_mod == MOD_ADSR || ui_mod == MOD_VCA)         /* the step's page open: its button lit */
         led_on(nl, panel.btn[B_ENV]);
-    if (ui_mod == MOD_LFO || (sys.lfo[1] && synth_beat < 0x40000000u))   /* (LFO on: it blinks on the beat) */
+    if (ui_mod == MOD_LFO || ui_mod == MOD_SLOPE || ui_matrix || (sys.lfo[1] && synth_beat < 0x40000000u))
         led_on(nl, panel.btn[B_LFO]);
     if (ui_mod == MOD_SEQ || sys.seq[0] >= 8u)          /* SEQ, ARP: lit while open or playing */
         led_on(nl, panel.btn[B_SEQ]);
@@ -1491,21 +1493,42 @@ static void ui_input(void)
         patch_apply((uint32_t)((int32_t)sys.patch + (int32_t)NPATCH * 8 + d) % NPATCH);
         ui_say(PATCHES[sys.patch].name);
     }
-    {   /* HOME let go on the folio opens the VOYNICH MATRIX (and closes it); not when it was held for the tempo
-         * (HOME + ALGORITHM) or pressed on a module page (that returns to the folio, as before) */
-        static uint8_t home_was;
-        if ((pressed & btn_bit(B_HOME)) && !ui_matrix && ui_mod != MOD_OSC)
-            ui_home_used = 1;
-        if (home_was && !home) {
-            if (!ui_home_used && sys.page == PAGE_MORPHIC) {
-                ui_matrix ^= 1u;
-                matrix_view = 0;
-                ui_force = 1;
-                ui_say(ui_matrix ? "VOYNICH MATRIX" : "RETURN TO FOLIO");
-            }
-            ui_home_used = 0;
-        }
-        home_was = (uint8_t)home;
+    /* (v0.5.3, the user: the buttons as in 2.0) one button for each step of the chain; pressed again, that step's
+     * next page; HOME the folio. SELECT no longer walks the pages (a second way to the same place).
+     *   HOME  BRON: the folio (ALGORITHM: the model, by group)
+     *   SCL   VORM: FILTER, ORGANISM, FOLD          ENV  VORM: ADSR, VCA
+     *   EDIT  OOR: BINAURAL                         FX   RUIMTE: FX, REVERB
+     *   LFO   MODULATION: LFO, SLOPE, MATRIX        ARP, SEQ: the players (their pages)
+     *   PLAY  the LOOP; GLO the system pages */
+    if (sys.page == PAGE_MORPHIC) {
+        uint32_t was = ui_mod, was_mx = ui_matrix;
+        int step = 1;
+        if (pressed & btn_bit(B_HOME)) ui_mod = MOD_OSC;
+        else if (pressed & btn_bit(B_SCL))
+            ui_mod = ui_mod == MOD_FILTER ? MOD_ORGAN : ui_mod == MOD_ORGAN ? MOD_FOLD : MOD_FILTER;
+        else if (pressed & btn_bit(B_ENV)) ui_mod = ui_mod == MOD_ADSR ? MOD_VCA : MOD_ADSR;
+        else if ((pressed & btn_bit(B_EDIT)) && !ui_matrix) ui_mod = MOD_EAR;
+        else if (pressed & btn_bit(B_FX)) ui_mod = ui_mod == MOD_FX ? MOD_REVERB : MOD_FX;
+        else if (pressed & btn_bit(B_LFO)) {
+            if (ui_matrix) { ui_matrix = 0; ui_mod = MOD_LFO; }
+            else if (ui_mod == MOD_SLOPE) { ui_matrix = 1; matrix_view = 0; }
+            else ui_mod = ui_mod == MOD_LFO ? MOD_SLOPE : MOD_LFO;
+        } else if (pressed & btn_bit(B_ARP)) ui_mod = MOD_ARP;
+        else if (pressed & btn_bit(B_SEQ)) ui_mod = MOD_SEQ;
+        else step = 0;
+        if (step && !(pressed & btn_bit(B_LFO)) && !((pressed & btn_bit(B_EDIT)) && ui_matrix))
+            ui_matrix = 0;                       /* (any other step closes the MATRIX) */
+        if (ui_matrix != was_mx) {
+            ui_force = 1;
+            ui_say(ui_matrix ? "VOYNICH MATRIX" : MOD_NAME[ui_mod]);
+        } else if (ui_mod != was)
+            ui_say(ui_mod == MOD_OSC ? CHARACTERS[sys.character % NCHAR].name :
+                   ui_mod == MOD_FX ? FX_NAME[sys.fx_algo % NFX] :
+                   ui_mod == MOD_REVERB ? REV_NAME[sys.rev_algo % NREV] :
+                   ui_mod == MOD_SEQ ? SEQ_ALGO_NAME[sys.seq_algo % NSEQ] :
+                   ui_mod == MOD_ARP ? ARP_ALGO_NAME[sys.arp_algo % NARP] :
+                   ui_mod == MOD_SLOPE ? SLOPE_ALGO_NAME[sys.slope_algo % NSLOPE] :
+                   ui_mod == MOD_FILTER ? FW_NAME[sys.filt_world % NFW] : MOD_NAME[ui_mod]);
     }
     if (sys.page == PAGE_MORPHIC && ui_matrix) {
         if (pressed & btn_bit(B_EDIT)) {
@@ -1537,38 +1560,8 @@ static void ui_input(void)
         if (!matrix_view && (d = ui_enc(EN_K4)) != 0)
             sys.lfo[1] = (uint8_t)clamp(sys.lfo[1] + d * 2, 0, 127);
     }
-    if (sys.page == PAGE_MORPHIC && !ui_matrix) { /* module pages: SELECT and their own buttons */
-        static const uint8_t BTN[6][2] = {{B_ENV, MOD_ADSR}, {B_SEQ, MOD_SEQ}, {B_ARP, MOD_ARP}, {B_LFO, MOD_LFO},
-                                          {B_FX, MOD_FX}, {B_EDIT, MOD_FOLD}};
-        uint32_t was = ui_mod;
-        if ((d = ui_enc(EN_SELECT)) != 0) {
-            if (ui_mod == MOD_FOLD)
-                folio_fold_view_step(d);         /* SELECT traverses the FOLD's four linked folios */
-            else
-                ui_mod = (uint8_t)(((int32_t)ui_mod + d + NMOD * 8) % NMOD);
-        }
-        for (j = 0; j < 6u; j++)
-            if (pressed & btn_bit(BTN[j][0])) {
-                if (BTN[j][1] == MOD_FX)
-                    ui_mod = ui_mod == MOD_FX ? MOD_REVERB : ui_mod == MOD_REVERB ? MOD_EAR : ui_mod == MOD_EAR ? MOD_OSC : MOD_FX;
-                else if (BTN[j][1] == MOD_ADSR)  /* ENV: ADSR, again the SLOPE, again back to the folio */
-                    ui_mod = ui_mod == MOD_ADSR ? MOD_SLOPE : ui_mod == MOD_SLOPE ? MOD_OSC : MOD_ADSR;
-                else
-                    ui_mod = ui_mod == BTN[j][1] ? MOD_OSC : BTN[j][1];
-            }
-        if (pressed & btn_bit(B_SCL))            /* SCL: FILTER, again ORGANISM, again back to the folio */
-            ui_mod = ui_mod == MOD_FILTER ? MOD_ORGAN : ui_mod == MOD_ORGAN ? MOD_OSC : MOD_FILTER;
-        if (pressed & btn_bit(B_HOME))             /* HOME is always a direct return to the living folio */
-            ui_mod = MOD_OSC;
-        if (ui_mod != was)
-            ui_say(ui_mod == MOD_OSC ? CHARACTERS[sys.character % NCHAR].name :
-                   ui_mod == MOD_FX ? FX_NAME[sys.fx_algo % NFX] :
-                   ui_mod == MOD_REVERB ? REV_NAME[sys.rev_algo % NREV] :
-                   ui_mod == MOD_SEQ ? SEQ_ALGO_NAME[sys.seq_algo % NSEQ] :
-                   ui_mod == MOD_ARP ? ARP_ALGO_NAME[sys.arp_algo % NARP] :
-                   ui_mod == MOD_SLOPE ? SLOPE_ALGO_NAME[sys.slope_algo % NSLOPE] :
-                   ui_mod == MOD_FILTER ? FW_NAME[sys.filt_world % NFW] : MOD_NAME[ui_mod]);
-    }
+    if (sys.page == PAGE_MORPHIC && !ui_matrix && ui_mod == MOD_FOLD && (d = ui_enc(EN_SELECT)) != 0)
+        folio_fold_view_step(d);                 /* SELECT traverses the FOLD's four linked folios */
     for (j = 0; j < 4u && sys.page == PAGE_MORPHIC && !ui_matrix; j++)   /* (the drawing shows them; the name a moment) */
         if ((d = ui_enc(EN_K1 + j)) != 0) {
             volatile uint8_t *kn = mod_knobs(ui_mod);
@@ -1597,8 +1590,8 @@ static void ui_input(void)
             if (sys.bpm_ext)                     /* (an external clock plays: this one waits for it to stop) */
                 ui_say("EXTERNAL CLOCK HAS THE TEMPO");
         }
-        else if (ui_mod == MOD_FX) {
-            sys.fx_algo = (uint8_t)(((int32_t)sys.fx_algo + d + NFX * 8) % NFX);
+        else if (ui_mod == MOD_FX) {             /* (v0.5.3: the FX offered, by world) */
+            sys.fx_algo = FX_ORDER[(uint32_t)((int32_t)fx_pos(sys.fx_algo) + d + (int32_t)NFX_SHOWN * 8) % NFX_SHOWN];
             ui_say(FX_NAME[sys.fx_algo]);
         } else if (ui_mod == MOD_REVERB) {
             sys.rev_algo = (uint8_t)(((int32_t)sys.rev_algo + d + NREV * 8) % NREV);
@@ -1616,8 +1609,12 @@ static void ui_input(void)
             sys.filt_world = (uint8_t)(((int32_t)sys.filt_world + d + NFW * 8) % NFW);
             ui_say(FW_NAME[sys.filt_world]);
         } else {
-            character_load((uint32_t)((int32_t)sys.character + NCHAR * 8 + d) % NCHAR);
-            ui_say(CHARACTERS[sys.character].name);
+            static char said[40];                /* (v0.5.3: the models offered, by group: its name and group) */
+            character_load(CHAR_ORDER[(uint32_t)((int32_t)char_pos(sys.character) + d + (int32_t)NCHAR_SHOWN * 8) % NCHAR_SHOWN]);
+            str_cpy(said, char_group(sys.character), sizeof said);
+            ui_cat(said, sizeof said, ": ");
+            ui_cat(said, sizeof said, CHARACTERS[sys.character].name);
+            ui_say(said);
         }
     }
     if ((pressed & btn_bit(B_PLAY)) && sys.page != PAGE_NETWORK) {   /* (v0.5.0) the players' LOOP */

@@ -46,6 +46,29 @@ static inline int32_t pr_div127(int32_t n)
 
 /* the dimensions (the zones of the Morphic Keyboard); a key's DNA is a mask of them (events.c) */
 enum { D_PITCH, D_TIMBRE, D_MOTION, D_RHYTHM, D_SPACE, ND };
+
+/* (v0.5.3, the user: the groups in order, no models that sound alike) what ALGORITHM walks through on the folio:
+ * SPECTRA, BODIES (strings, bars, tubes, water), WAVES (phase, FM, rings), FOLDS. Left out as near twins: ROOT
+ * DISTORTION, ROSETTA HARMONIC FOLD, FOLD CASCADE and the Serge TRIPLEX MIRROR RUNG SLOPE WAVE MULT (the FOLD module
+ * and the folds kept do these), ASTRA DUAL PHASE (~ BALNEA), ANIMISTIC and MEDICINE (~ ORBITAL FM, COMPLEX), ROSETTA
+ * CROSS-MOD (~ ZODIAC). Their code stays (old saves and presets still sound); they are no longer offered */
+static const uint8_t CHAR_ORDER[] = {0, 1, 16, 8,  2, 15, 18, 17, 19,  3, 10, 11, 12, 20, 22, 25,  4, 7, 6, 29};
+#define NCHAR_SHOWN (sizeof CHAR_ORDER)
+static const uint8_t CHAR_GROUP_START[4] = {0, 4, 9, 16};
+static const char *const CHAR_GROUP_NAME[4] = {"SPECTRA", "BODIES", "WAVES", "FOLDS"};
+static uint32_t char_pos(uint32_t c)             /* where a model is in the list (not in it: the start) */
+{
+    uint32_t k;
+    for (k = 0; k < NCHAR_SHOWN; k++)
+        if (CHAR_ORDER[k] == c) return k;
+    return 0;
+}
+static const char *char_group(uint32_t c)
+{
+    uint32_t p = char_pos(c), g = 3;
+    while (g && p < CHAR_GROUP_START[g]) g--;
+    return CHAR_GROUP_NAME[g];
+}
 enum { ZONE_PITCH = 1u << D_PITCH, ZONE_TIMBRE = 1u << D_TIMBRE, ZONE_MOTION = 1u << D_MOTION,
        ZONE_RHYTHM = 1u << D_RHYTHM, ZONE_SPACE = 1u << D_SPACE, ZONE_ALL = 31u };
 
@@ -1114,7 +1137,7 @@ static void synth_settle(void)
     blk.slope_dest = (sys.slope[3] & 127u) * NSL / 128u;   /* SLOPE: DEPTH 64 none, a whole knob each way */
     blk.slope_q8 = slope_v * (((int32_t)(sys.slope[2] & 127u) - 64) * 512) / 32768;   /* (32 bits: |x| < 2^30) */
     blk.filt_world = sys.filt_world < NFW ? sys.filt_world : 0u;
-    blk.fold_type = (sys.fold[3] & 127u) * NFOLD / 128u;   /* twelve folds (the rectifiers last), no OFF slot */
+    blk.fold_type = fold_type_of(sys.fold[3]);   /* (v0.5.3: eight folds, dsp_prim.h FOLD_ORDER) */
     blk.fold_g = 256 + slope_knob_q8(sys.fold[1], SL_FOLD) * 28 / 256;   /* DRIVE: 1 .. ~15 x */
     blk.fold_bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
     blk.fold_mix = (int32_t)(sys.fold[0] & 127u) * 258;

@@ -873,7 +873,7 @@ static void midi_cc(uint32_t cc, uint32_t v, uint32_t s)
     default:
         if (cc >= 16u && cc <= 19u) sys.lvl[cc - 16u] = (uint8_t)v;
         else if (cc >= 20u && cc <= 23u) sys.fx[cc - 20u] = (uint8_t)v;
-        else if (cc == 24u) sys.fx_algo = (uint8_t)(v * NFX / 128u);
+        else if (cc == 24u) sys.fx_algo = FX_ORDER[v * NFX_SHOWN / 128u];   /* (v0.5.3: the FX offered) */
         else if (cc >= 80u && cc <= 83u) sys.slope[cc - 80u] = (uint8_t)v;
         break;
     }

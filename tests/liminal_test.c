@@ -1557,7 +1557,7 @@ static void osc_model_tests(void)
         memcpy((void *)sys.fx, save, 4);
         check("FX: every hybrid's four knobs each change the sound", ok);
     }
-    {   /* all twelve selectable folds (the rectifiers included): no OFF slot; each is checked against a dry reference */
+    {   /* the eight folds offered (v0.5.3, FOLD_ORDER; FULL RECTIFY last): no OFF slot; each against a dry reference */
         uint32_t t, all = 1, inr = 1;
         uint64_t dry_hash;
         uint8_t kn[4] = {64, 64, 64, 64};
@@ -1567,11 +1567,11 @@ static void osc_model_tests(void)
         dry_hash = mt_hash;
         sys.fold[1] = 80;
         sys.fold[0] = 127;
-        for (t = 0; t < NFOLD; t++) {
-            sys.fold[3] = (uint8_t)((t * 128u + 64u) / NFOLD);
+        for (t = 0; t < NFOLD_SHOWN; t++) {
+            sys.fold[3] = (uint8_t)((t * 128u + 64u) / NFOLD_SHOWN);
             peak = 0;
             mt_play(CHAR_BOOT, kn, 60, 100);
-            if (blk.fold_type != t || mt_hash == dry_hash) {
+            if (blk.fold_type != FOLD_ORDER[t] || mt_hash == dry_hash) {
                 printf("  (FOLD %u: type %u, same dry %d)\n", t, blk.fold_type, mt_hash == dry_hash);
                 all = 0;
             }
@@ -1581,7 +1581,7 @@ static void osc_model_tests(void)
         sys.fold[1] = 30;
         sys.fold[2] = 64;
         sys.fold[3] = 0;
-        check("FOLD: the twelve types, each its own sound", all);
+        check("FOLD: the eight types offered, each its own sound", all);
         check("FOLD: in range", inr);
     }
     {

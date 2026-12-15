@@ -226,6 +226,13 @@ enum { FOLD_SINE, FOLD_LOCKHART, FOLD_BUCHLA, FOLD_SERGE, FOLD_WRAP, FOLD_PHASE,
 static const char *const FOLD_NAME[NFOLD] = {"SINE FOLD", "LOCKHART FOLD", "BUCHLA FOLD", "SERGE MULTIPLY",
                                              "WAVE WRAP", "PHASE FOLD", "ASYMMETRIC FOLD", "SPECTRAL FOLD", "CROSS FOLD",
                                              "FEEDBACK FOLD", "HALF RECTIFY", "FULL RECTIFY"};
+/* (v0.5.3, the user: no folds that sound alike) the eight the TYPE knob walks through: SINE, LOCKHART, SERGE
+ * MULTIPLY, WAVE WRAP, SPECTRAL, CROSS, FEEDBACK, FULL RECTIFY (BUCHLA ~ LOCKHART, PHASE and ASYMMETRIC ~ SINE with
+ * BIAS, HALF ~ FULL RECTIFY: left out) */
+#define NFOLD_SHOWN 8u
+static const uint8_t FOLD_ORDER[NFOLD_SHOWN] = {FOLD_SINE, FOLD_LOCKHART, FOLD_SERGE, FOLD_WRAP, FOLD_SPECTRAL,
+                                                FOLD_CROSS, FOLD_FEEDBACK, FOLD_FULL_RECTIFY};
+static inline uint32_t fold_type_of(uint32_t knob) { return FOLD_ORDER[(knob & 127u) * NFOLD_SHOWN >> 7]; }
 /* Rectification is phase-locked because it operates on this voice's current oscillator sample.
  * A per-voice DC tracker recentres the unipolar result; 1/256 settles within a few low-note cycles. */
 static inline int32_t pf_rectify(int32_t x, uint32_t full, int32_t *dc)

@@ -798,7 +798,7 @@ static void folio_fold_view_step(int32_t d)
 }
 static void mod_fold(uint32_t t)
 {
-    uint32_t type = (sys.fold[3] & 127u) * NFOLD / 128u, i;
+    uint32_t type = fold_type_of(sys.fold[3]), i;
     int32_t g = 256 + (int32_t)(sys.fold[1] & 127u) * 28;
     int32_t bias = ((int32_t)(sys.fold[2] & 127u) - 64) * 512;
     int32_t mix = (int32_t)(sys.fold[0] & 127u) * 258;

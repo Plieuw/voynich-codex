@@ -178,6 +178,14 @@ lines) gets them back. Before anything goes onto an FM-1:
   fx.c fx.mod locked to 2^j beats nearest the free rate; synth_note_on restarts the beat (synth_beat = beat_count = 0)
   on the first note out of silence (no external clock, no player); synth_kill resets synth_beat. Tests: sync_tests().
   Left free: TAPE / HARMONIC / MIRROR delay times (ms).
+- v0.5.3 (the user, 15 Dec: "continue v0.5.2: the groups, buttons as in 2.0, the DSP blocks in order, no duplicate
+  FX or folders/shapers"): ui.c one button per chain step (HOME folio; SCL FILTER ORGANISM FOLD; ENV ADSR VCA; EDIT
+  BINAURAL; FX FX REVERB; LFO LFO SLOPE MATRIX; ARP; SEQ), SELECT no longer walks pages (FOLD folios, MATRIX lanes
+  only), HOME no longer toggles the MATRIX. synth.c CHAR_ORDER (20 of 32, groups SPECTRA BODIES WAVES FOLDS,
+  char_pos / char_group), fx.c FX_ORDER (12 + OFF, by world; MIDI CC 24 through it), dsp_prim.h FOLD_ORDER /
+  fold_type_of (8 of 12). The rest's code stays for old saves. The sum: COLLECTIVE, DRIVE (matter_drive, before the
+  space), FX, REVERB, BINAURAL (ear_block, Hilbert all-pass pair), UIT (from wip/binaural-0.5.3). folio_ui.c mod_ear.
+  tools/gen_patches.py BOOKS only from the lists; presets regenerated and levelled.
 - The branch experiment/serge-cross-multiply (the user's, 12 Dec) merged in v0.3.6: six SERGE models after RELIGION
   (osc_models.c, folio_models_ui.c mo_serge_*), five FX after VOYNICH ORGANISM (fx.c; MIX stays knob 1), FOLD
   HALF/FULL RECTIFY (twelve types, no OFF; voice fold_dc), the VOYNICH MATRIX (sys.matrix[12], matrix_logic[6]; blk.mod
